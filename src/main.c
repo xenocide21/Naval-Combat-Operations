@@ -1,0 +1,975 @@
+/*
+ * Naval Combat Operations - alpha 0.1
+ * Nintendo 64, libdragon (preview branch, OpenGL).
+ *
+ * HMS King George V vs Bismarck on a 10 km sea with islands.
+ * Player 1 commands King George V. Player 2 (controller 2) commands Bismarck
+ * in split screen; with no second controller, Bismarck is computer-controlled.
+ */
+#include <libdragon.h>
+#include <GL/gl.h>
+#include <GL/glu.h>
+#include <GL/gl_integration.h>
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+#include "game.h"
+
+#define FONT_HUD 1
+
+/* ---------------------------------------------------------------- tables */
+
+static const char *TELEGRAPH_NAME[NUM_TELEGRAPH] = {
+    "FULL ASTERN", "HALF ASTERN", "ALL STOP", "SLOW AHEAD", "HALF AHEAD", "STANDARD", "FULL AHEAD"
+};
+static const float TELEGRAPH_FRAC[NUM_TELEGRAPH] = { -0.45f, -0.25f, 0.0f, 0.25f, 0.5f, 0.75f, 1.0f };
+#define TELEGRAPH_STOP 2
+
+/* Third-person zoom levels 1-3: camera distance back and height. */
+static const float TP_BACK[3]   = { 60.0f, 42.0f, 30.0f };
+static const float TP_UP[3]     = { 24.0f, 17.0f, 12.0f };
+static const float TP_FOGEND[3] = { 480.0f, 520.0f, 560.0f };
+/* Scope zoom levels 4-10: field of view in degrees. */
+static const float SCOPE_FOV[7] = { 32.0f, 22.0f, 15.0f, 10.0f, 7.0f, 4.8f, 3.2f };
+
+typedef struct { float x, z, r, h; } island_t;
+static const island_t ISLANDS[] = {
+    {    0.0f,    0.0f, 40.0f, 14.0f },
+    { -180.0f,  120.0f, 30.0f, 10.0f },
+    {  170.0f, -140.0f, 35.0f, 12.0f },
+    { -260.0f, -230.0f, 25.0f,  9.0f },
+    {  250.0f,  260.0f, 28.0f, 10.0f },
+    {   70.0f,  190.0f, 18.0f,  7.0f },
+    {  -95.0f, -150.0f, 20.0f,  8.0f },
+};
+#define NUM_ISLANDS (int)(sizeof(ISLANDS) / sizeof(ISLANDS[0]))
+
+/* ---------------------------------------------------------------- state */
+
+typedef struct {
+    bool active;
+    float x, y, z, vx, vy, vz;
+    int owner;
+    float dmg;
+    bool big;
+} shell_t;
+
+enum { P_SPLASH_BIG, P_SPLASH_SMALL, P_EXPLOSION, P_FLASH, P_DUST };
+typedef struct {
+    bool active;
+    int type;
+    float x, y, z, t, life;
+} particle_t;
+
+#define MAX_SHELLS    96
+#define MAX_PARTICLES 64
+
+static ship_t ships[MAX_SHIPS];
+static shell_t shells[MAX_SHELLS];
+static particle_t parts[MAX_PARTICLES];
+
+enum { ST_TITLE, ST_PLAY, ST_OVER };
+static int game_state = ST_TITLE;
+static bool paused = false;
+static bool two_player = false;
+static int winner = -1;
+
+static float frand(void) { return (float)rand() / (float)RAND_MAX; }
+static float srand1(void) { return frand() * 2.0f - 1.0f; }
+
+/* ---------------------------------------------------------------- ballistics */
+
+static float range_for_elev(float v, float e) { return v * v * sinf(2.0f * e) / GRAVITY; }
+static float max_range(float v) { return v * v / GRAVITY; }
+
+/* Low-arc elevation that lands a shell at distance d, or -1 if out of range. */
+static float elev_for_range(float v, float d)
+{
+    float s = d * GRAVITY / (v * v);
+    if (s > 1.0f) return -1.0f;
+    return 0.5f * asinf(s);
+}
+
+static float ship_speed_ups(const ship_t *s) { return s->speed_kn * KNOTS_TO_UPS; }
+
+/* Solve for where to aim at a moving target: returns elevation (or -1) and
+ * writes the predicted impact point. */
+static float solve_lead(const ship_t *from, const ship_t *to, float v, float *px, float *pz)
+{
+    float tx = to->x, tz = to->z;
+    float tv = ship_speed_ups(to);
+    float e = -1.0f;
+    for (int i = 0; i < 4; i++) {
+        float dx = tx - from->x, dz = tz - from->z;
+        float d = sqrtf(dx * dx + dz * dz);
+        e = elev_for_range(v, d);
+        if (e < 0.0f) break;
+        float tf = d / (v * cosf(e));
+        tx = to->x + sinf(to->h) * tv * tf;
+        tz = to->z + cosf(to->h) * tv * tf;
+    }
+    *px = tx; *pz = tz;
+    return e;
+}
+
+/* ---------------------------------------------------------------- geometry */
+
+static void ship_local(const ship_t *s, float wx, float wz, float *lx, float *lz)
+{
+    float dx = wx - s->x, dz = wz - s->z;
+    float c = cosf(s->h), sn = sinf(s->h);
+    *lx = dx * c - dz * sn;
+    *lz = dx * sn + dz * c;
+}
+
+/* Is a world point inside a ship's hull/superstructure volume? */
+static bool ship_contains(const ship_t *s, float wx, float wy, float wz)
+{
+    if (s->sinking && s->sink_t > 4.0f) return false;
+    float lx, lz;
+    ship_local(s, wx, wz, &lx, &lz);
+    float hl = s->c->length * 0.5f;
+    if (lz < -hl || lz > hl) return false;
+    float taper = lz > hl * 0.4f ? (hl - lz) / (hl * 0.6f) : 1.0f;
+    if (fabsf(lx) > s->c->beam * 0.5f * taper + 0.2f) return false;
+    return wy > -0.8f && wy < 6.0f;
+}
+
+static bool island_hit(float x, float y, float z, int *which)
+{
+    for (int i = 0; i < NUM_ISLANDS; i++) {
+        const island_t *is = &ISLANDS[i];
+        if (y > is->h) continue;
+        float dx = x - is->x, dz = z - is->z;
+        float rr = is->r * (1.0f - 0.55f * (y > 0.0f ? y : 0.0f) / is->h);
+        if (dx * dx + dz * dz < rr * rr) { if (which) *which = i; return true; }
+    }
+    return false;
+}
+
+/* ---------------------------------------------------------------- spawning */
+
+static void spawn_particle(int type, float x, float y, float z)
+{
+    static const float LIFE[] = { 1.6f, 0.9f, 1.0f, 0.25f, 0.8f };
+    for (int i = 0; i < MAX_PARTICLES; i++) {
+        if (!parts[i].active) {
+            parts[i] = (particle_t){ .active = true, .type = type, .x = x, .y = y, .z = z, .t = 0.0f, .life = LIFE[type] };
+            return;
+        }
+    }
+}
+
+static int spawn_shell(int owner, float x, float y, float z, float yaw, float elev, float v, float dmg, bool big)
+{
+    for (int i = 0; i < MAX_SHELLS; i++) {
+        if (!shells[i].active) {
+            float ce = cosf(elev);
+            shells[i] = (shell_t){
+                .active = true, .x = x, .y = y, .z = z,
+                .vx = v * ce * sinf(yaw), .vy = v * sinf(elev), .vz = v * ce * cosf(yaw),
+                .owner = owner, .dmg = dmg, .big = big,
+            };
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* Fly a copy of the shell forward against the target's current course and
+ * speed. Used to decide whether bullet cam should follow it. */
+static bool predict_hit(const shell_t *sh, const ship_t *target)
+{
+    shell_t s = *sh;
+    ship_t t = *target;
+    float tv = ship_speed_ups(&t);
+    const float dt = 1.0f / 60.0f;
+    for (int step = 0; step < 60 * 25; step++) {
+        s.vy -= GRAVITY * dt;
+        s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
+        t.x += sinf(t.h) * tv * dt;
+        t.z += cosf(t.h) * tv * dt;
+        if (ship_contains(&t, s.x, s.y, s.z)) return true;
+        if (s.y < 0.0f) return false;
+        if (island_hit(s.x, s.y, s.z, NULL)) return false;
+    }
+    return false;
+}
+
+/* ---------------------------------------------------------------- weapons */
+
+static bool turret_on_target(const ship_t *s, int i)
+{
+    const turret_def_t *td = &s->c->tur[i];
+    float want = wrap_angle(s->aim_rel - td->facing);
+    if (fabsf(want) > 2.6f) return false;          /* blocked by own superstructure */
+    if (fabsf(want - s->tur[i].rel) > 0.02f) return false;
+    return fabsf(s->cur_elev - s->aim_elev) < 0.01f;
+}
+
+static void fire_main(int si)
+{
+    ship_t *s = &ships[si];
+    ship_t *enemy = &ships[1 - si];
+    const shipclass_t *c = s->c;
+    int first_new = -1, last_new = -1;
+    bool fired = false;
+
+    for (int i = 0; i < c->nturrets; i++) {
+        if (s->tur[i].reload > 0.0f || !turret_on_target(s, i)) continue;
+        const turret_def_t *td = &c->tur[i];
+        float tyaw = s->h + td->facing + s->tur[i].rel;
+        float tx = s->x + sinf(s->h) * td->z;
+        float tz = s->z + cosf(s->h) * td->z;
+        float ty = 1.1f + td->y + 0.4f;
+        float bx = tx + sinf(tyaw) * c->barrel_len;
+        float bz = tz + cosf(tyaw) * c->barrel_len;
+        for (int b = 0; b < td->barrels; b++) {
+            int idx = spawn_shell(si, bx, ty + sinf(s->cur_elev) * c->barrel_len, bz,
+                                  tyaw + srand1() * 0.006f,
+                                  s->cur_elev + srand1() * 0.004f,
+                                  c->shell_speed * (1.0f + srand1() * 0.008f),
+                                  c->main_damage, true);
+            if (idx >= 0) { if (first_new < 0) first_new = idx; last_new = idx; }
+        }
+        spawn_particle(P_FLASH, bx, ty + 0.5f, bz);
+        s->tur[i].reload = c->main_reload;
+        fired = true;
+    }
+
+    /* Bullet cam: follow the first shell of this salvo that will hit. */
+    if (fired && !s->ai && s->cam_shell < 0 && first_new >= 0) {
+        for (int i = first_new; i <= last_new; i++) {
+            if (shells[i].active && shells[i].owner == si && predict_hit(&shells[i], enemy)) {
+                s->cam_shell = i;
+                s->cam_hold = 0.0f;
+                break;
+            }
+        }
+    }
+    if (fired && s->ai) s->ai_err = srand1() * 0.035f;
+}
+
+static bool secondary_in_range(const ship_t *s, const ship_t *t)
+{
+    float dx = t->x - s->x, dz = t->z - s->z;
+    return sqrtf(dx * dx + dz * dz) < max_range(s->c->sec_speed) * 0.95f;
+}
+
+static void fire_secondary(int si)
+{
+    ship_t *s = &ships[si];
+    ship_t *t = &ships[1 - si];
+    if (s->sec_reload > 0.0f || !secondary_in_range(s, t) || t->sinking) return;
+    float px, pz;
+    float e = solve_lead(s, t, s->c->sec_speed, &px, &pz);
+    if (e < 0.0f) return;
+    float yaw = atan2f(px - s->x, pz - s->z);
+    /* fire from whichever side faces the target */
+    float rel = wrap_angle(yaw - s->h);
+    float side = rel > 0.0f ? 1.0f : -1.0f;      /* +1 = port (+X local) */
+    float ox = cosf(s->h) * side * s->c->beam * 0.5f;
+    float oz = -sinf(s->h) * side * s->c->beam * 0.5f;
+    for (int i = 0; i < s->c->sec_shells; i++) {
+        float along = (i - s->c->sec_shells * 0.5f) * 1.6f;
+        spawn_shell(si, s->x + ox + sinf(s->h) * along, 1.6f, s->z + oz + cosf(s->h) * along,
+                    yaw + srand1() * 0.012f, e + srand1() * 0.006f, s->c->sec_speed, 1.0f, false);
+    }
+    s->sec_reload = s->c->sec_reload;
+}
+
+/* ---------------------------------------------------------------- setup */
+
+static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float z, float h, bool ai)
+{
+    memset(s, 0, sizeof(*s));
+    s->c = c; s->team = team;
+    s->x = x; s->z = z; s->h = h;
+    s->telegraph = 3;
+    s->speed_kn = c->max_knots * TELEGRAPH_FRAC[3];
+    s->hp = c->hp;
+    s->aim_elev = DEG2RAD(10.0f);
+    s->cur_elev = s->aim_elev;
+    s->zoom = 1;
+    s->ai = ai;
+    s->cam_shell = -1;
+    for (int i = 0; i < WAKE_POINTS; i++) s->wake_age[i] = 99.0f;
+}
+
+static void new_game(void)
+{
+    memset(shells, 0, sizeof(shells));
+    memset(parts, 0, sizeof(parts));
+    reset_ship(&ships[0], &CLASS_KGV, 0, 0.0f, -330.0f, 0.0f, false);
+    reset_ship(&ships[1], &CLASS_BISMARCK, 1, 30.0f, 330.0f, PI_F, !two_player);
+    winner = -1;
+    paused = false;
+    game_state = ST_PLAY;
+}
+
+/* ---------------------------------------------------------------- input / AI */
+
+static void cancel_bullet_cam(ship_t *s) { s->cam_shell = -1; s->cam_hold = 0.0f; }
+
+static void player_input(int si, joypad_port_t port, float dt)
+{
+    ship_t *s = &ships[si];
+    joypad_buttons_t pr = joypad_get_buttons_pressed(port);
+    joypad_buttons_t hd = joypad_get_buttons_held(port);
+    joypad_inputs_t in = joypad_get_inputs(port);
+
+    if (s->sinking) return;
+
+    if (pr.d_up && s->telegraph < NUM_TELEGRAPH - 1) s->telegraph++;
+    if (pr.d_down && s->telegraph > 0) s->telegraph--;
+    if (pr.b) s->telegraph = TELEGRAPH_STOP;
+
+    float sx = in.stick_x;
+    if (fabsf(sx) < 8.0f) sx = 0.0f;
+    s->rudder = s->rudder + (clampf(sx / 70.0f, -1.0f, 1.0f) - s->rudder) * clampf(dt * 3.0f, 0.0f, 1.0f);
+
+    if (hd.c_left)  s->aim_rel = wrap_angle(s->aim_rel + 0.8f * dt);
+    if (hd.c_right) s->aim_rel = wrap_angle(s->aim_rel - 0.8f * dt);
+    if (hd.c_up)    s->aim_elev += DEG2RAD(6.0f) * dt;
+    if (hd.c_down)  s->aim_elev -= DEG2RAD(6.0f) * dt;
+    s->aim_elev = clampf(s->aim_elev, 0.0f, DEG2RAD(45.0f));
+
+    if (pr.r && s->zoom < ZOOM_LEVELS) { s->zoom++; cancel_bullet_cam(s); }
+    if (pr.l && s->zoom > 1)           { s->zoom--; cancel_bullet_cam(s); }
+
+    if (pr.a) fire_main(si);
+    if (pr.z) fire_secondary(si);
+}
+
+static void ai_update(int si, float dt)
+{
+    ship_t *s = &ships[si];
+    ship_t *t = &ships[1 - si];
+    if (s->sinking) return;
+
+    float dx = t->x - s->x, dz = t->z - s->z;
+    float dist = sqrtf(dx * dx + dz * dz);
+    float bearing = atan2f(dx, dz);
+
+    /* Manoeuvre: close to ~380 units then run broadside. */
+    float side = wrap_angle(s->h - bearing) >= 0.0f ? 1.0f : -1.0f;
+    float desired;
+    if (dist > 460.0f)      desired = bearing + 0.6f * side;
+    else if (dist < 280.0f) desired = bearing + 2.3f * side;
+    else                    desired = bearing + (PI_F * 0.5f) * side;
+
+    /* Avoid islands ahead */
+    float ax = s->x + sinf(s->h) * 70.0f, az = s->z + cosf(s->h) * 70.0f;
+    for (int i = 0; i < NUM_ISLANDS; i++) {
+        float ix = ax - ISLANDS[i].x, iz = az - ISLANDS[i].z;
+        if (ix * ix + iz * iz < (ISLANDS[i].r + 30.0f) * (ISLANDS[i].r + 30.0f)) {
+            float to_island = atan2f(ISLANDS[i].x - s->x, ISLANDS[i].z - s->z);
+            desired = s->h + (wrap_angle(s->h - to_island) >= 0.0f ? 1.2f : -1.2f);
+        }
+    }
+    /* Stay off the map edge */
+    if (fabsf(s->x) > MAP_HALF - 90.0f || fabsf(s->z) > MAP_HALF - 90.0f)
+        desired = atan2f(-s->x, -s->z);
+
+    s->rudder = clampf(-wrap_angle(desired - s->h) * 2.5f, -1.0f, 1.0f);
+    s->telegraph = 5;
+
+    /* Gunnery */
+    float px, pz;
+    float e = solve_lead(s, t, s->c->shell_speed, &px, &pz);
+    s->aim_rel = wrap_angle(atan2f(px - s->x, pz - s->z) - s->h);
+    if (e >= 0.0f && !t->sinking) {
+        s->aim_elev = clampf(e * (1.0f + s->ai_err), 0.0f, DEG2RAD(45.0f));
+        fire_main(si);
+        if (frand() < dt * 0.8f) fire_secondary(si);
+    } else {
+        s->aim_elev = DEG2RAD(20.0f);
+    }
+}
+
+/* ---------------------------------------------------------------- simulation */
+
+static void update_ship(ship_t *s, float dt)
+{
+    const shipclass_t *c = s->c;
+
+    if (s->sinking) {
+        s->sink_t += dt;
+        s->speed_kn *= (1.0f - clampf(dt * 0.5f, 0.0f, 1.0f));
+    } else {
+        float target = c->max_knots * TELEGRAPH_FRAC[s->telegraph];
+        float acc = 1.3f * dt;
+        if (s->speed_kn < target) s->speed_kn = fminf(s->speed_kn + acc, target);
+        else                      s->speed_kn = fmaxf(s->speed_kn - acc * 1.4f, target);
+    }
+
+    float v = ship_speed_ups(s);
+    float ox = s->x, oz = s->z;
+    s->h = wrap_angle(s->h - s->rudder * v / c->turn_radius * dt);
+    s->x += sinf(s->h) * v * dt;
+    s->z += cosf(s->h) * v * dt;
+
+    /* Grounding on islands: check bow, centre and stern. */
+    for (int p = -1; p <= 1; p++) {
+        float px = s->x + sinf(s->h) * p * c->length * 0.45f;
+        float pz = s->z + cosf(s->h) * p * c->length * 0.45f;
+        if (island_hit(px, 0.0f, pz, NULL)) { s->x = ox; s->z = oz; s->speed_kn = 0.0f; break; }
+    }
+    float lim = MAP_HALF - 12.0f;
+    if (fabsf(s->x) > lim || fabsf(s->z) > lim) {
+        s->x = clampf(s->x, -lim, lim); s->z = clampf(s->z, -lim, lim);
+        s->speed_kn = 0.0f;
+    }
+
+    /* Turrets traverse toward the commanded bearing within their arcs. */
+    for (int i = 0; i < c->nturrets; i++) {
+        float want = clampf(wrap_angle(s->aim_rel - c->tur[i].facing), -2.6f, 2.6f);
+        float step = 0.35f * dt;
+        float d = want - s->tur[i].rel;
+        s->tur[i].rel += clampf(d, -step, step);
+        if (s->tur[i].reload > 0.0f) s->tur[i].reload -= dt;
+    }
+    float es = DEG2RAD(8.0f) * dt;
+    s->cur_elev += clampf(s->aim_elev - s->cur_elev, -es, es);
+    if (s->sec_reload > 0.0f) s->sec_reload -= dt;
+
+    /* Wake */
+    for (int i = 0; i < WAKE_POINTS; i++) s->wake_age[i] += dt;
+    s->wake_timer += dt;
+    if (s->wake_timer > 0.35f && fabsf(v) > 0.6f && !s->sinking) {
+        s->wake_timer = 0.0f;
+        s->wake_x[s->wake_head] = s->x - sinf(s->h) * c->length * 0.5f;
+        s->wake_z[s->wake_head] = s->z - cosf(s->h) * c->length * 0.5f;
+        s->wake_age[s->wake_head] = 0.0f;
+        s->wake_head = (s->wake_head + 1) % WAKE_POINTS;
+    }
+
+    if (s->cam_hold > 0.0f) s->cam_hold -= dt;
+}
+
+static void shell_ended(int idx, bool hit, float x, float y, float z, const shell_t *sh)
+{
+    for (int i = 0; i < MAX_SHIPS; i++) {
+        ship_t *s = &ships[i];
+        if (s->cam_shell != idx) continue;
+        s->cam_shell = -1;
+        s->cam_hold = hit ? 2.0f : 1.2f;
+        /* Hold a short distance back along the shell's path, a little above. */
+        float hv = sqrtf(sh->vx * sh->vx + sh->vz * sh->vz);
+        float nx = hv > 0.01f ? sh->vx / hv : 0.0f, nz = hv > 0.01f ? sh->vz / hv : 1.0f;
+        s->hold_eye[0] = x - nx * 15.0f + nz * 4.0f;
+        s->hold_eye[1] = 5.0f;
+        s->hold_eye[2] = z - nz * 15.0f - nx * 4.0f;
+        s->hold_at[0] = x; s->hold_at[1] = y > 1.0f ? y : 1.0f; s->hold_at[2] = z;
+    }
+}
+
+static void update_shells(float dt)
+{
+    const int SUB = 3;
+    float sdt = dt / SUB;
+    for (int i = 0; i < MAX_SHELLS; i++) {
+        shell_t *sh = &shells[i];
+        if (!sh->active) continue;
+        for (int k = 0; k < SUB && sh->active; k++) {
+            sh->vy -= GRAVITY * sdt;
+            sh->x += sh->vx * sdt; sh->y += sh->vy * sdt; sh->z += sh->vz * sdt;
+
+            for (int t = 0; t < MAX_SHIPS; t++) {
+                if (t == sh->owner) continue;
+                ship_t *target = &ships[t];
+                if (ship_contains(target, sh->x, sh->y, sh->z)) {
+                    if (!target->sinking) {
+                        target->hp -= sh->dmg;
+                        if (target->hp <= 0.0f) { target->hp = 0.0f; target->sinking = true; target->sink_t = 0.0f; }
+                    }
+                    spawn_particle(P_EXPLOSION, sh->x, sh->y, sh->z);
+                    sh->active = false;
+                    shell_ended(i, true, sh->x, sh->y, sh->z, sh);
+                    break;
+                }
+            }
+            if (!sh->active) break;
+            if (island_hit(sh->x, sh->y, sh->z, NULL)) {
+                spawn_particle(P_DUST, sh->x, sh->y, sh->z);
+                sh->active = false;
+                shell_ended(i, false, sh->x, sh->y, sh->z, sh);
+            } else if (sh->y < 0.0f) {
+                spawn_particle(sh->big ? P_SPLASH_BIG : P_SPLASH_SMALL, sh->x, 0.0f, sh->z);
+                sh->active = false;
+                shell_ended(i, false, sh->x, 0.0f, sh->z, sh);
+            } else if (fabsf(sh->x) > 800.0f || fabsf(sh->z) > 800.0f) {
+                sh->active = false;
+                shell_ended(i, false, sh->x, sh->y, sh->z, sh);
+            }
+        }
+    }
+    for (int i = 0; i < MAX_PARTICLES; i++) {
+        if (!parts[i].active) continue;
+        parts[i].t += dt;
+        if (parts[i].t >= parts[i].life) parts[i].active = false;
+    }
+}
+
+/* ---------------------------------------------------------------- drawing */
+
+static void quad_y(float x0, float z0, float x1, float z1, float y)
+{
+    glVertex3f(x0, y, z0); glVertex3f(x1, y, z0); glVertex3f(x1, y, z1); glVertex3f(x0, y, z1);
+}
+
+static void cube(float x, float y, float z, float hw, float h, float r, float g, float b)
+{
+    glBegin(GL_QUADS);
+    glColor3f(r, g, b);
+    quad_y(x - hw, z - hw, x + hw, z + hw, y + h);
+    glColor3f(r * 0.8f, g * 0.8f, b * 0.8f);
+    glVertex3f(x - hw, y, z - hw); glVertex3f(x - hw, y + h, z - hw); glVertex3f(x - hw, y + h, z + hw); glVertex3f(x - hw, y, z + hw);
+    glVertex3f(x + hw, y, z - hw); glVertex3f(x + hw, y, z + hw); glVertex3f(x + hw, y + h, z + hw); glVertex3f(x + hw, y + h, z - hw);
+    glColor3f(r * 0.65f, g * 0.65f, b * 0.65f);
+    glVertex3f(x - hw, y, z + hw); glVertex3f(x - hw, y + h, z + hw); glVertex3f(x + hw, y + h, z + hw); glVertex3f(x + hw, y, z + hw);
+    glVertex3f(x - hw, y, z - hw); glVertex3f(x + hw, y, z - hw); glVertex3f(x + hw, y + h, z - hw); glVertex3f(x - hw, y + h, z - hw);
+    glEnd();
+}
+
+static void draw_sea(float fx, float fz)
+{
+    glDepthMask(GL_FALSE);
+    glBegin(GL_QUADS);
+    glColor3f(0.12f, 0.28f, 0.43f);
+    quad_y(fx - 2000.0f, fz - 2000.0f, fx + 2000.0f, fz + 2000.0f, 0.0f);
+    /* checker tiles near the focus point give a sense of motion */
+    const float T = 30.0f;
+    int cx = (int)floorf(fx / T), cz = (int)floorf(fz / T);
+    glColor3f(0.14f, 0.31f, 0.47f);
+    for (int i = -8; i <= 8; i++) {
+        for (int j = -8; j <= 8; j++) {
+            if (((cx + i + cz + j) & 1) == 0) continue;
+            float x0 = (cx + i) * T, z0 = (cz + j) * T;
+            quad_y(x0, z0, x0 + T, z0 + T, 0.0f);
+        }
+    }
+    glEnd();
+
+    /* wakes */
+    glBegin(GL_QUADS);
+    glColor3f(0.85f, 0.90f, 0.95f);
+    for (int s = 0; s < MAX_SHIPS; s++) {
+        for (int i = 0; i < WAKE_POINTS; i++) {
+            float a = ships[s].wake_age[i];
+            if (a > 7.0f) continue;
+            float w = 0.8f + a * 0.6f;
+            quad_y(ships[s].wake_x[i] - w, ships[s].wake_z[i] - w, ships[s].wake_x[i] + w, ships[s].wake_z[i] + w, 0.0f);
+        }
+    }
+    glEnd();
+    glDepthMask(GL_TRUE);
+}
+
+static void draw_islands(void)
+{
+    const int SEG = 10;
+    for (int k = 0; k < NUM_ISLANDS; k++) {
+        const island_t *is = &ISLANDS[k];
+        float rr[3] = { is->r, is->r * 0.85f, is->r * 0.45f };
+        float yy[3] = { -0.5f, 1.2f, is->h * 0.7f };
+        glBegin(GL_QUADS);
+        for (int ring = 0; ring < 2; ring++) {
+            if (ring == 0) glColor3f(0.70f, 0.64f, 0.45f);
+            else           glColor3f(0.28f, 0.45f, 0.22f);
+            for (int i = 0; i < SEG; i++) {
+                float a0 = TWO_PI_F * i / SEG, a1 = TWO_PI_F * (i + 1) / SEG;
+                glVertex3f(is->x + sinf(a0) * rr[ring], yy[ring], is->z + cosf(a0) * rr[ring]);
+                glVertex3f(is->x + sinf(a1) * rr[ring], yy[ring], is->z + cosf(a1) * rr[ring]);
+                glVertex3f(is->x + sinf(a1) * rr[ring + 1], yy[ring + 1], is->z + cosf(a1) * rr[ring + 1]);
+                glVertex3f(is->x + sinf(a0) * rr[ring + 1], yy[ring + 1], is->z + cosf(a0) * rr[ring + 1]);
+            }
+        }
+        glEnd();
+        glBegin(GL_TRIANGLES);
+        glColor3f(0.22f, 0.36f, 0.18f);
+        for (int i = 0; i < SEG; i++) {
+            float a0 = TWO_PI_F * i / SEG, a1 = TWO_PI_F * (i + 1) / SEG;
+            glVertex3f(is->x + sinf(a0) * rr[2], yy[2], is->z + cosf(a0) * rr[2]);
+            glVertex3f(is->x + sinf(a1) * rr[2], yy[2], is->z + cosf(a1) * rr[2]);
+            glVertex3f(is->x, is->h, is->z);
+        }
+        glEnd();
+    }
+}
+
+static void draw_boundary(void)
+{
+    for (int i = -5; i <= 5; i++) {
+        float p = i * 100.0f;
+        cube(p, -MAP_HALF, 0.0f, 0.6f, 8.0f, 0.8f, 0.15f, 0.12f);
+        cube(p,  MAP_HALF, 0.0f, 0.6f, 8.0f, 0.8f, 0.15f, 0.12f);
+        cube(-MAP_HALF, p, 0.0f, 0.6f, 8.0f, 0.8f, 0.15f, 0.12f);
+        cube( MAP_HALF, p, 0.0f, 0.6f, 8.0f, 0.8f, 0.15f, 0.12f);
+    }
+}
+
+static void draw_effects(void)
+{
+    for (int i = 0; i < MAX_SHELLS; i++) {
+        if (!shells[i].active) continue;
+        float sz = shells[i].big ? 0.35f : 0.2f;
+        cube(shells[i].x, shells[i].y - sz, shells[i].z, sz, sz * 2.0f, 1.0f, 0.85f, 0.4f);
+    }
+    for (int i = 0; i < MAX_PARTICLES; i++) {
+        particle_t *p = &parts[i];
+        if (!p->active) continue;
+        float f = p->t / p->life;
+        switch (p->type) {
+        case P_SPLASH_BIG:
+            cube(p->x, 0.0f, p->z, 1.3f, 12.0f * sinf(f * PI_F), 0.92f, 0.95f, 1.0f);
+            break;
+        case P_SPLASH_SMALL:
+            cube(p->x, 0.0f, p->z, 0.5f, 4.0f * sinf(f * PI_F), 0.92f, 0.95f, 1.0f);
+            break;
+        case P_EXPLOSION: {
+            float s = 1.0f + f * 3.0f;
+            cube(p->x, p->y - s * 0.5f, p->z, s, s * 1.5f, 1.0f, 0.55f - f * 0.4f, 0.1f);
+            break; }
+        case P_FLASH:
+            cube(p->x, p->y - 1.0f, p->z, 1.5f, 2.0f, 1.0f, 0.9f, 0.5f);
+            break;
+        case P_DUST:
+            cube(p->x, p->y - 1.0f, p->z, 1.0f + f * 2.0f, 3.0f, 0.55f, 0.48f, 0.35f);
+            break;
+        }
+    }
+}
+
+/* Enemy marker: a coloured triangle over each other ship, scaled with
+ * distance so it stays readable across the map. Drawn without fog. */
+static void draw_markers(int viewer, const float eye[3])
+{
+    glDisable(GL_FOG);
+    glDisable(GL_DEPTH_TEST);
+    glBegin(GL_TRIANGLES);
+    for (int i = 0; i < MAX_SHIPS; i++) {
+        if (i == viewer || (ships[i].sinking && ships[i].sink_t > 4.0f)) continue;
+        float dx = ships[i].x - eye[0], dz = ships[i].z - eye[2];
+        float d = sqrtf(dx * dx + dz * dz);
+        float s = fmaxf(1.5f, d * 0.018f);
+        float yaw = atan2f(dx, dz);
+        float rx = cosf(yaw) * s, rz = -sinf(yaw) * s;
+        float y = 10.0f + s;
+        if (ships[i].team == 0) glColor3f(0.3f, 0.6f, 1.0f);
+        else                    glColor3f(1.0f, 0.3f, 0.25f);
+        glVertex3f(ships[i].x - rx, y + s * 1.4f, ships[i].z - rz);
+        glVertex3f(ships[i].x + rx, y + s * 1.4f, ships[i].z + rz);
+        glVertex3f(ships[i].x, y, ships[i].z);
+    }
+    glEnd();
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_FOG);
+}
+
+typedef struct {
+    float eye[3], at[3];
+    float fov, znear, zfar, fog_start, fog_end;
+    bool scope;
+    bool bullet;
+} view_t;
+
+static view_t compute_view(const ship_t *s)
+{
+    view_t v = { .fov = 60.0f, .znear = 1.5f, .zfar = 1500.0f };
+    float yaw = s->h + s->aim_rel;
+    float dx = sinf(yaw), dz = cosf(yaw);
+
+    if (s->cam_hold > 0.0f) {
+        memcpy(v.eye, s->hold_eye, sizeof(v.eye));
+        memcpy(v.at, s->hold_at, sizeof(v.at));
+        v.fov = 45.0f; v.fog_start = 300.0f; v.fog_end = 900.0f; v.bullet = true;
+        return v;
+    }
+    if (s->cam_shell >= 0 && shells[s->cam_shell].active) {
+        const shell_t *sh = &shells[s->cam_shell];
+        float sp = sqrtf(sh->vx * sh->vx + sh->vy * sh->vy + sh->vz * sh->vz);
+        float nx = sh->vx / sp, ny = sh->vy / sp, nz = sh->vz / sp;
+        v.eye[0] = sh->x - nx * 6.0f; v.eye[1] = sh->y - ny * 6.0f + 1.5f; v.eye[2] = sh->z - nz * 6.0f;
+        v.at[0] = sh->x + nx * 10.0f; v.at[1] = sh->y + ny * 10.0f; v.at[2] = sh->z + nz * 10.0f;
+        v.fov = 50.0f; v.fog_start = 400.0f; v.fog_end = 1100.0f; v.bullet = true;
+        return v;
+    }
+    if (s->zoom <= 3) {
+        int k = s->zoom - 1;
+        v.eye[0] = s->x - dx * TP_BACK[k]; v.eye[1] = TP_UP[k]; v.eye[2] = s->z - dz * TP_BACK[k];
+        v.at[0] = s->x + dx * 40.0f;       v.at[1] = 2.0f;      v.at[2] = s->z + dz * 40.0f;
+        v.fog_end = TP_FOGEND[k];
+        v.fog_start = v.fog_end * 0.35f;
+        v.zfar = 1500.0f;
+        return v;
+    }
+    /* Scope: look from the bridge toward where the guns will land. */
+    float D = fmaxf(range_for_elev(s->c->shell_speed, s->aim_elev), 40.0f);
+    v.eye[0] = s->x + sinf(s->h) * 2.0f; v.eye[1] = 9.0f; v.eye[2] = s->z + cosf(s->h) * 2.0f;
+    v.at[0] = s->x + dx * D;             v.at[1] = 0.0f; v.at[2] = s->z + dz * D;
+    v.fov = SCOPE_FOV[s->zoom - 4];
+    v.znear = 4.0f;
+    v.fog_end = clampf(D + 300.0f, 650.0f, 1450.0f);
+    v.fog_start = v.fog_end * 0.6f;
+    v.zfar = v.fog_end + 50.0f;
+    v.scope = true;
+    return v;
+}
+
+static const GLfloat SKY[4] = { 0.67f, 0.75f, 0.83f, 1.0f };
+
+static void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t *out)
+{
+    ship_t *s = &ships[viewer];
+    view_t v = compute_view(s);
+    *out = v;
+
+    glViewport(vx, vy, vw, vh);
+    glScissor(vx, vy, vw, vh);
+
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    gluPerspective(v.fov, (float)vw / (float)vh, v.znear, v.zfar);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    gluLookAt(v.eye[0], v.eye[1], v.eye[2], v.at[0], v.at[1], v.at[2], 0.0f, 1.0f, 0.0f);
+
+    glFogf(GL_FOG_START, v.fog_start);
+    glFogf(GL_FOG_END, v.fog_end);
+    glFogfv(GL_FOG_COLOR, SKY);
+
+    float fx = v.scope ? v.at[0] : (v.bullet ? v.at[0] : s->x);
+    float fz = v.scope ? v.at[2] : (v.bullet ? v.at[2] : s->z);
+    draw_sea(fx, fz);
+    draw_islands();
+    draw_boundary();
+    for (int i = 0; i < MAX_SHIPS; i++) {
+        if (i == viewer && v.scope) continue;   /* don't look through our own mast */
+        draw_ship(&ships[i]);
+    }
+    draw_effects();
+    draw_markers(viewer, v.eye);
+}
+
+/* ---------------------------------------------------------------- 2D overlay */
+
+static void fill_rect(int x0, int y0, int x1, int y1)
+{
+    if (x1 > x0 && y1 > y0) rdpq_fill_rectangle(x0, y0, x1, y1);
+}
+
+/* Large round scope: black outside a circle filling most of the view. */
+static void draw_scope_mask(int top, int w, int h)
+{
+    float cx = w * 0.5f, cy = h * 0.5f, R = h * 0.48f;
+    rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+    for (int y = 0; y < h; y++) {
+        float dy = y + 0.5f - cy;
+        if (fabsf(dy) >= R) { fill_rect(0, top + y, w, top + y + 1); continue; }
+        float half = sqrtf(R * R - dy * dy);
+        fill_rect(0, top + y, (int)(cx - half), top + y + 1);
+        fill_rect((int)(cx + half), top + y, w, top + y + 1);
+    }
+    /* crosshair with range ticks */
+    rdpq_set_mode_fill(RGBA32(20, 20, 20, 255));
+    int icx = (int)cx, icy = top + (int)cy, r = (int)R;
+    fill_rect(icx - r, icy, icx - 4, icy + 1);
+    fill_rect(icx + 4, icy, icx + r, icy + 1);
+    fill_rect(icx, icy - r, icx + 1, icy - 4);
+    fill_rect(icx, icy + 4, icx + 1, icy + r);
+    for (int t = 1; t <= 4; t++) {
+        int o = t * r / 5;
+        fill_rect(icx - 2, icy + o, icx + 3, icy + o + 1);
+        fill_rect(icx - o, icy - 2, icx - o + 1, icy + 3);
+        fill_rect(icx + o, icy - 2, icx + o + 1, icy + 3);
+    }
+}
+
+static void draw_hud(int viewer, int top, int w, int h, const view_t *v)
+{
+    ship_t *s = &ships[viewer];
+    ship_t *t = &ships[1 - viewer];
+    const shipclass_t *c = s->c;
+
+    if (v->scope) draw_scope_mask(top, w, h);
+    rdpq_set_mode_standard();
+
+    int hull_pct = (int)(100.0f * s->hp / c->hp + 0.5f);
+    rdpq_text_printf(NULL, FONT_HUD, 6, top + 10, "%s  HULL %d%%", c->name, hull_pct);
+    int rud = (int)(fabsf(s->rudder) * 35.0f + 0.5f);
+    rdpq_text_printf(NULL, FONT_HUD, 6, top + 20, "%s %4.1fkn  RUD %2d%s",
+                     TELEGRAPH_NAME[s->telegraph], s->speed_kn, rud,
+                     rud == 0 ? "" : (s->rudder > 0.0f ? "S" : "P"));
+
+    int brg = (int)(RAD2DEG(-s->aim_rel) + 360.5f) % 360;
+    float rng_km = range_for_elev(c->shell_speed, s->aim_elev) * 0.01f;
+    float tdx = t->x - s->x, tdz = t->z - s->z;
+    float tgt_km = sqrtf(tdx * tdx + tdz * tdz) * 0.01f;
+    rdpq_text_printf(NULL, FONT_HUD, 6, top + h - 14, "BRG %03d EL %4.1f RNG %3.1fkm TGT %3.1fkm",
+                     brg, RAD2DEG(s->aim_elev), rng_km, tgt_km);
+
+    char line[64];
+    int n = snprintf(line, sizeof(line), "Z%d MAIN", s->zoom);
+    for (int i = 0; i < c->nturrets && n < (int)sizeof(line) - 8; i++) {
+        if (s->tur[i].reload <= 0.0f)
+            n += snprintf(line + n, sizeof(line) - n, " %c:%s", c->turret_letters[i],
+                          turret_on_target(s, i) ? "RDY" : "TRN");
+        else
+            n += snprintf(line + n, sizeof(line) - n, " %c:%2d", c->turret_letters[i], (int)(s->tur[i].reload + 0.99f));
+    }
+    if (s->sec_reload > 0.0f) snprintf(line + n, sizeof(line) - n, " SEC:%d", (int)(s->sec_reload + 0.99f));
+    else snprintf(line + n, sizeof(line) - n, " SEC:%s", secondary_in_range(s, t) ? "RDY" : "OOR");
+    rdpq_text_printf(NULL, FONT_HUD, 6, top + h - 4, "%s", line);
+
+    if (v->bullet)
+        rdpq_text_printf(NULL, FONT_HUD, w / 2 - 40, top + 34, "^01BULLET CAM");
+    if (s->sinking)
+        rdpq_text_printf(NULL, FONT_HUD, w / 2 - 60, top + h / 2, "^02%s IS SINKING", c->short_name);
+}
+
+static void draw_center_text(void)
+{
+    if (game_state == ST_OVER) {
+        const char *msg = winner == 0 ? "VICTORY: ROYAL NAVY" : "VICTORY: KRIEGSMARINE";
+        rdpq_text_printf(NULL, FONT_HUD, 160 - 80, 108, "^01%s", msg);
+        rdpq_text_printf(NULL, FONT_HUD, 160 - 68, 124, "PRESS START TO RESTART");
+    } else if (paused) {
+        rdpq_text_printf(NULL, FONT_HUD, 160 - 24, 116, "^01PAUSED");
+    }
+}
+
+static void render_game(void)
+{
+    surface_t *disp = display_get();
+    surface_t *zbuf = display_get_zbuf();
+    rdpq_attach(disp, zbuf);
+
+    gl_context_begin();
+    glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, 320, 240);
+    glClearColor(SKY[0], SKY[1], SKY[2], SKY[3]);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_SCISSOR_TEST);
+    glEnable(GL_DEPTH_TEST);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_FOG);
+    glShadeModel(GL_FLAT);
+
+    view_t v0, v1;
+    if (two_player) {
+        render_world_view(0, 0, 120, 320, 120, &v0);
+        render_world_view(1, 0, 0, 320, 120, &v1);
+    } else {
+        render_world_view(0, 0, 0, 320, 240, &v0);
+    }
+    glDisable(GL_SCISSOR_TEST);
+    gl_context_end();
+
+    if (two_player) {
+        draw_hud(0, 0, 320, 120, &v0);
+        draw_hud(1, 120, 320, 120, &v1);
+        rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+        rdpq_fill_rectangle(0, 119, 320, 121);
+        rdpq_set_mode_standard();
+    } else {
+        draw_hud(0, 0, 320, 240, &v0);
+    }
+    draw_center_text();
+    rdpq_detach_show();
+}
+
+static void render_title(void)
+{
+    surface_t *disp = display_get();
+    rdpq_attach(disp, NULL);
+    rdpq_set_mode_fill(RGBA32(12, 22, 40, 255));
+    rdpq_fill_rectangle(0, 0, 320, 240);
+    rdpq_set_mode_fill(RGBA32(30, 60, 95, 255));
+    rdpq_fill_rectangle(0, 150, 320, 240);
+    rdpq_set_mode_standard();
+    rdpq_text_printf(NULL, FONT_HUD, 68, 40, "^01NAVAL COMBAT OPERATIONS");
+    rdpq_text_printf(NULL, FONT_HUD, 96, 54, "ALPHA 0.1  by Xenocide21");
+    rdpq_text_printf(NULL, FONT_HUD, 40, 76, "HMS KING GEORGE V  vs  BISMARCK");
+    rdpq_text_printf(NULL, FONT_HUD, 16, 100, "STICK      RUDDER     D-PAD  TELEGRAPH");
+    rdpq_text_printf(NULL, FONT_HUD, 16, 112, "B          ALL STOP   C <>   TRAIN GUNS");
+    rdpq_text_printf(NULL, FONT_HUD, 16, 124, "C ^v       ELEVATION  A      MAIN GUNS");
+    rdpq_text_printf(NULL, FONT_HUD, 16, 136, "Z          SECONDARY  R / L  ZOOM +/-");
+    joypad_poll();
+    bool p2 = joypad_is_connected(JOYPAD_PORT_2);
+    rdpq_text_printf(NULL, FONT_HUD, 40, 170, p2 ? "2 PLAYERS: P2 COMMANDS BISMARCK"
+                                                 : "1 PLAYER: BISMARCK IS AI");
+    rdpq_text_printf(NULL, FONT_HUD, 108, 200, "^01PRESS START");
+    rdpq_detach_show();
+}
+
+/* ---------------------------------------------------------------- main */
+
+int main(void)
+{
+    debug_init_emulog();
+    debug_init_usblog();
+
+    display_init(RESOLUTION_320x240, DEPTH_16_BPP, 3, GAMMA_NONE, FILTERS_RESAMPLE_ANTIALIAS_DEDITHER);
+    rdpq_init();
+    gl_init();
+    joypad_init();
+
+    rdpq_font_t *font = rdpq_font_load_builtin(FONT_BUILTIN_DEBUG_MONO);
+    rdpq_font_style(font, 1, &(rdpq_fontstyle_t){ .color = RGBA32(255, 215, 80, 255) });
+    rdpq_font_style(font, 2, &(rdpq_fontstyle_t){ .color = RGBA32(255, 90, 70, 255) });
+    rdpq_text_register_font(FONT_HUD, font);
+
+    glFogi(GL_FOG_MODE, GL_LINEAR);
+
+    srand((unsigned)get_ticks());
+    uint64_t last = get_ticks_us();
+
+    while (1) {
+        uint64_t now = get_ticks_us();
+        float dt = (float)(now - last) / 1000000.0f;
+        last = now;
+        dt = clampf(dt, 0.001f, 0.1f);
+
+        if (game_state == ST_TITLE) {
+            render_title();
+            joypad_buttons_t pr = joypad_get_buttons_pressed(JOYPAD_PORT_1);
+            if (pr.start) {
+                two_player = joypad_is_connected(JOYPAD_PORT_2);
+                new_game();
+            }
+            continue;
+        }
+
+        joypad_poll();
+        joypad_buttons_t p1 = joypad_get_buttons_pressed(JOYPAD_PORT_1);
+
+        if (game_state == ST_OVER) {
+            if (p1.start) game_state = ST_TITLE;
+        } else {
+            if (p1.start) paused = !paused;
+            if (!paused) {
+                player_input(0, JOYPAD_PORT_1, dt);
+                if (two_player) player_input(1, JOYPAD_PORT_2, dt);
+                else            ai_update(1, dt);
+                for (int i = 0; i < MAX_SHIPS; i++) update_ship(&ships[i], dt);
+                update_shells(dt);
+                for (int i = 0; i < MAX_SHIPS; i++) {
+                    if (ships[i].sinking && ships[i].sink_t > 8.0f && game_state == ST_PLAY) {
+                        game_state = ST_OVER;
+                        winner = 1 - i;
+                    }
+                }
+            }
+        }
+        if (game_state == ST_OVER) {
+            /* keep the sea alive behind the result screen */
+            for (int i = 0; i < MAX_SHIPS; i++) update_ship(&ships[i], dt);
+            update_shells(dt);
+        }
+        render_game();
+    }
+}
