@@ -88,6 +88,7 @@ typedef struct {
     int zoom;                  /* 1..10 */
     bool ai;
     float ai_think, ai_err;
+    int   next_gun;            /* next turret in the firing rotation */
     /* bullet cam: follow a shell predicted to hit, then hold on the impact */
     int   cam_shell;           /* shell index being followed, or -1 */
     float cam_hold;            /* seconds left holding on the impact */

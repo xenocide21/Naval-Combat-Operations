@@ -216,8 +216,12 @@ static void fire_main(int si)
     int first_new = -1, last_new = -1;
     bool fired = false;
 
-    for (int i = 0; i < c->nturrets; i++) {
+    /* One salvo per press: the next loaded turret in the rotation that is
+     * trained on the reticle fires; the others keep their loads. */
+    for (int k = 0; k < c->nturrets && !fired; k++) {
+        int i = (s->next_gun + k) % c->nturrets;
         if (s->tur[i].reload > 0.0f || !turret_on_target(s, i)) continue;
+        s->next_gun = (i + 1) % c->nturrets;
         const turret_def_t *td = &c->tur[i];
         float tyaw = s->h + td->facing + s->tur[i].rel;
         float tx = s->x + sinf(s->h) * td->z;
@@ -312,35 +316,88 @@ static void new_game(void)
 
 static void cancel_bullet_cam(ship_t *s) { s->cam_shell = -1; s->cam_hold = 0.0f; }
 
-static void player_input(int si, joypad_port_t port, float dt)
+static void apply_pad(int si, joypad_buttons_t pr, joypad_buttons_t hd, joypad_inputs_t in, float dt)
 {
     ship_t *s = &ships[si];
-    joypad_buttons_t pr = joypad_get_buttons_pressed(port);
-    joypad_buttons_t hd = joypad_get_buttons_held(port);
-    joypad_inputs_t in = joypad_get_inputs(port);
 
     if (s->sinking) return;
 
-    if (pr.d_up && s->telegraph < NUM_TELEGRAPH - 1) s->telegraph++;
-    if (pr.d_down && s->telegraph > 0) s->telegraph--;
-    if (pr.b) s->telegraph = TELEGRAPH_STOP;
+    /* Engine telegraph: C-up / C-down */
+    if (pr.c_up && s->telegraph < NUM_TELEGRAPH - 1) s->telegraph++;
+    if (pr.c_down && s->telegraph > 0) s->telegraph--;
 
-    float sx = in.stick_x;
-    if (fabsf(sx) < 8.0f) sx = 0.0f;
-    s->rudder = s->rudder + (clampf(sx / 70.0f, -1.0f, 1.0f) - s->rudder) * clampf(dt * 3.0f, 0.0f, 1.0f);
+    /* Rudder: hold C-left / C-right; it eases back amidships when released.
+     * Rudder +1 is starboard (right). */
+    float want_rudder = hd.c_right ? 1.0f : (hd.c_left ? -1.0f : 0.0f);
+    float rstep = (want_rudder == 0.0f ? 1.5f : 1.0f) * dt;
+    s->rudder += clampf(want_rudder - s->rudder, -rstep, rstep);
 
-    if (hd.c_left)  s->aim_rel = wrap_angle(s->aim_rel + 0.8f * dt);
-    if (hd.c_right) s->aim_rel = wrap_angle(s->aim_rel - 0.8f * dt);
-    if (hd.c_up)    s->aim_elev += DEG2RAD(6.0f) * dt;
-    if (hd.c_down)  s->aim_elev -= DEG2RAD(6.0f) * dt;
-    s->aim_elev = clampf(s->aim_elev, 0.0f, DEG2RAD(45.0f));
+    /* Reticle: analog stick, with a curve so small movements are fine aim.
+     * Left/right trains the guns, up/down sets elevation (range). */
+    float sx = in.stick_x, sy = in.stick_y;
+    if (fabsf(sx) < 7.0f) sx = 0.0f;
+    if (fabsf(sy) < 7.0f) sy = 0.0f;
+    float ax = clampf(sx / 80.0f, -1.0f, 1.0f), ay = clampf(sy / 80.0f, -1.0f, 1.0f);
+    ax = ax * fabsf(ax); ay = ay * fabsf(ay);
+    s->aim_rel = wrap_angle(s->aim_rel - ax * 0.7f * dt);
+    s->aim_elev = clampf(s->aim_elev + ay * DEG2RAD(9.0f) * dt, 0.0f, DEG2RAD(45.0f));
 
-    if (pr.r && s->zoom < ZOOM_LEVELS) { s->zoom++; cancel_bullet_cam(s); }
-    if (pr.l && s->zoom > 1)           { s->zoom--; cancel_bullet_cam(s); }
+    /* Zoom: A in, B out */
+    if (pr.a && s->zoom < ZOOM_LEVELS) { s->zoom++; cancel_bullet_cam(s); }
+    if (pr.b && s->zoom > 1)           { s->zoom--; cancel_bullet_cam(s); }
 
-    if (pr.a) fire_main(si);
-    if (pr.z) fire_secondary(si);
+    if (pr.z) fire_main(si);
+    if (pr.r) fire_secondary(si);
 }
+
+static void player_input(int si, joypad_port_t port, float dt)
+{
+    apply_pad(si, joypad_get_buttons_pressed(port), joypad_get_buttons_held(port),
+              joypad_get_inputs(port), dt);
+}
+
+#ifdef AUTOTEST
+/* Demo "player": builds controller input like a person would and feeds it
+ * through the same code as a real pad, so the demo exercises the controls. */
+static void scripted_pad(int si, float t, float dt)
+{
+    ship_t *s = &ships[si];
+    ship_t *e = &ships[1 - si];
+    joypad_buttons_t pr = {0}, hd = {0};
+    joypad_inputs_t in = {0};
+    static float last_z = 0.0f, last_zoom = 0.0f;
+    static int tele_presses = 0;
+
+    /* engine: two C-up presses to Standard */
+    if (tele_presses < 2 && t > 1.0f + tele_presses) { pr.c_up = 1; tele_presses++; }
+
+    /* rudder: steer to keep the enemy about 70 degrees off the bow */
+    float brg = atan2f(e->x - s->x, e->z - s->z);
+    float side = wrap_angle(s->h - brg) >= 0.0f ? 1.0f : -1.0f;
+    float want = wrap_angle(brg + side * 1.2f - s->h);
+    if (want > 0.08f) hd.c_left = 1; else if (want < -0.08f) hd.c_right = 1;
+
+    /* stick: push the reticle toward the lead point, proportionally */
+    float px, pz;
+    float el = solve_lead(s, e, s->c->shell_speed, &px, &pz);
+    float rel = wrap_angle(atan2f(px - s->x, pz - s->z) - s->h);
+    float dx = wrap_angle(rel - s->aim_rel), dy = (el >= 0.0f ? el : DEG2RAD(30.0f)) - s->aim_elev;
+    in.stick_x = (int8_t)clampf(-dx * 400.0f, -80.0f, 80.0f);
+    in.stick_y = (int8_t)clampf(dy * 2500.0f, -80.0f, 80.0f);
+
+    /* fire: Z every 1.5 s once roughly on target */
+    if (el >= 0.0f && fabsf(dx) < 0.03f && t - last_z > 1.5f) { pr.z = 1; last_z = t; }
+    if (fmodf(t, 9.0f) < dt) pr.r = 1;
+
+    /* zoom: A steps in to level 7, then B steps back out, repeating */
+    if (s->cam_shell < 0 && s->cam_hold <= 0.0f && t - last_zoom > 1.2f) {
+        float cyc = fmodf(t, 40.0f);
+        if (cyc > 8.0f && cyc < 25.0f && s->zoom < 7) { pr.a = 1; last_zoom = t; }
+        else if (cyc > 32.0f && s->zoom > 1)         { pr.b = 1; last_zoom = t; }
+    }
+    apply_pad(si, pr, hd, in, dt);
+}
+#endif
 
 static void ai_update(int si, float dt)
 {
@@ -381,7 +438,11 @@ static void ai_update(int si, float dt)
     s->aim_rel = wrap_angle(atan2f(px - s->x, pz - s->z) - s->h);
     if (e >= 0.0f && !t->sinking) {
         s->aim_elev = clampf(e * (1.0f + s->ai_err), 0.0f, DEG2RAD(45.0f));
-        fire_main(si);
+        s->ai_think -= dt;
+        if (s->ai_think <= 0.0f) {
+            fire_main(si);
+            s->ai_think = s->c->main_reload / s->c->nturrets * 0.9f;
+        }
         if (frand() < dt * 0.8f) fire_secondary(si);
     } else {
         s->aim_elev = DEG2RAD(20.0f);
@@ -841,9 +902,9 @@ static void draw_hud(int viewer, int top, int w, int h, const view_t *v)
     rdpq_set_mode_standard();
 
     int hull_pct = (int)(100.0f * s->hp / c->hp + 0.5f);
-    rdpq_text_printf(NULL, FONT_HUD, 6, top + 10, "%s  HULL %d%%", c->name, hull_pct);
+    rdpq_text_printf(NULL, FONT_HUD, 14, top + 16, "%s  HULL %d%%", c->name, hull_pct);
     int rud = (int)(fabsf(s->rudder) * 35.0f + 0.5f);
-    rdpq_text_printf(NULL, FONT_HUD, 6, top + 20, "%s %4.1fkn  RUD %2d%s",
+    rdpq_text_printf(NULL, FONT_HUD, 14, top + 26, "%s %4.1fkn  RUD %2d%s",
                      TELEGRAPH_NAME[s->telegraph], s->speed_kn, rud,
                      rud == 0 ? "" : (s->rudder > 0.0f ? "S" : "P"));
 
@@ -851,24 +912,45 @@ static void draw_hud(int viewer, int top, int w, int h, const view_t *v)
     float rng_km = range_for_elev(c->shell_speed, s->aim_elev) * 0.01f;
     float tdx = t->x - s->x, tdz = t->z - s->z;
     float tgt_km = sqrtf(tdx * tdx + tdz * tdz) * 0.01f;
-    rdpq_text_printf(NULL, FONT_HUD, 6, top + h - 14, "BRG %03d EL %4.1f RNG %3.1fkm TGT %3.1fkm",
+    rdpq_text_printf(NULL, FONT_HUD, 14, top + h - 22, "BRG %03d EL %4.1f RNG %3.1fkm TGT %3.1fkm",
                      brg, RAD2DEG(s->aim_elev), rng_km, tgt_km);
 
-    char line[64];
-    int n = snprintf(line, sizeof(line), "Z%d MAIN", s->zoom);
-    for (int i = 0; i < c->nturrets && n < (int)sizeof(line) - 8; i++) {
-        if (s->tur[i].reload <= 0.0f)
-            n += snprintf(line + n, sizeof(line) - n, " %c:%s", c->turret_letters[i],
-                          turret_on_target(s, i) ? "RDY" : "TRN");
-        else
-            n += snprintf(line + n, sizeof(line) - n, " %c:%2d", c->turret_letters[i], (int)(s->tur[i].reload + 0.99f));
+    /* Gun bars: one per main turret. Each empties when that turret fires and
+     * refills over its reload. Green = loaded and on the reticle, yellow =
+     * loaded but still training (or blocked), orange = reloading. A white
+     * tick marks the turret that fires next. */
+    const int BAR_W = 26, BAR_H = 6, CELL = 38, BX0 = 38;
+    int by0 = top + h - 19;
+    for (int i = 0; i < c->nturrets; i++) {
+        int bx = BX0 + i * CELL + 9;
+        rdpq_set_mode_fill(RGBA32(40, 40, 48, 255));
+        rdpq_fill_rectangle(bx, by0, bx + BAR_W, by0 + BAR_H);
+        float frac = 1.0f - clampf(s->tur[i].reload / c->main_reload, 0.0f, 1.0f);
+        color_t col = s->tur[i].reload > 0.0f ? RGBA32(230, 130, 40, 255)
+                    : turret_on_target(s, i) ? RGBA32(80, 220, 90, 255)
+                                             : RGBA32(235, 210, 60, 255);
+        int fw = (int)(frac * BAR_W + 0.5f);
+        if (fw > 0) {
+            rdpq_set_mode_fill(col);
+            rdpq_fill_rectangle(bx, by0, bx + fw, by0 + BAR_H);
+        }
+        if (i == s->next_gun) {
+            rdpq_set_mode_fill(RGBA32(255, 255, 255, 255));
+            rdpq_fill_rectangle(bx, by0 + BAR_H + 1, bx + BAR_W, by0 + BAR_H + 2);
+        }
     }
-    if (s->sec_reload > 0.0f) snprintf(line + n, sizeof(line) - n, " SEC:%d", (int)(s->sec_reload + 0.99f));
-    else snprintf(line + n, sizeof(line) - n, " SEC:%s", secondary_in_range(s, t) ? "RDY" : "OOR");
-    rdpq_text_printf(NULL, FONT_HUD, 6, top + h - 4, "%s", line);
+    rdpq_set_mode_standard();
+    rdpq_text_printf(NULL, FONT_HUD, 14, top + h - 12, "Z%d", s->zoom);
+    for (int i = 0; i < c->nturrets; i++)
+        rdpq_text_printf(NULL, FONT_HUD, BX0 + i * CELL, top + h - 12, "%c", c->turret_letters[i]);
+    int sx0 = BX0 + c->nturrets * CELL + 4;
+    if (s->sec_reload > 0.0f)
+        rdpq_text_printf(NULL, FONT_HUD, sx0, top + h - 12, "SEC %d", (int)(s->sec_reload + 0.99f));
+    else
+        rdpq_text_printf(NULL, FONT_HUD, sx0, top + h - 12, "SEC %s", secondary_in_range(s, t) ? "RDY" : "OOR");
 
     if (v->bullet)
-        rdpq_text_printf(NULL, FONT_HUD, w / 2 - 40, top + 34, "^01BULLET CAM");
+        rdpq_text_printf(NULL, FONT_HUD, w / 2 - 40, top + 40, "^01BULLET CAM");
     if (s->sinking)
         rdpq_text_printf(NULL, FONT_HUD, w / 2 - 60, top + h / 2 + 24, "^02%s IS SINKING", c->short_name);
 }
@@ -939,10 +1021,10 @@ static void render_title(void)
     rdpq_text_printf(NULL, FONT_HUD, 68, 40, "^01NAVAL COMBAT OPERATIONS");
     rdpq_text_printf(NULL, FONT_HUD, 96, 54, "ALPHA 0.1  by Xenocide21");
     rdpq_text_printf(NULL, FONT_HUD, 40, 76, "HMS KING GEORGE V  vs  BISMARCK");
-    rdpq_text_printf(NULL, FONT_HUD, 16, 100, "STICK      RUDDER     D-PAD  TELEGRAPH");
-    rdpq_text_printf(NULL, FONT_HUD, 16, 112, "B          ALL STOP   C <>   TRAIN GUNS");
-    rdpq_text_printf(NULL, FONT_HUD, 16, 124, "C UP/DN    ELEVATION  A      MAIN GUNS");
-    rdpq_text_printf(NULL, FONT_HUD, 16, 136, "Z          SECONDARY  R / L  ZOOM +/-");
+    rdpq_text_printf(NULL, FONT_HUD, 16, 100, "STICK      AIM GUNS   Z      FIRE SALVO");
+    rdpq_text_printf(NULL, FONT_HUD, 16, 112, "C UP/DN    ENGINE     R      SECONDARY");
+    rdpq_text_printf(NULL, FONT_HUD, 16, 124, "C LT/RT    RUDDER     A / B  ZOOM IN/OUT");
+    rdpq_text_printf(NULL, FONT_HUD, 16, 136, "START      PAUSE");
     rdpq_text_printf(NULL, FONT_HUD, 40, 170, two_player ? "2 PLAYERS: P2 COMMANDS BISMARCK"
                                                          : "1 PLAYER: BISMARCK IS AI");
     rdpq_text_printf(NULL, FONT_HUD, 40, 182, two_player ? "(P2: START AGAIN TO LEAVE)"
@@ -1014,16 +1096,11 @@ int main(void)
             if (p1.start) paused = !paused;
             if (!paused) {
 #ifdef AUTOTEST
-                /* Hands-free demo: AI drives KGV; zoom cycles through chase
-                 * and scope views. ai stays false so bullet cam still runs. */
+                /* Hands-free demo: scripted controller input drives KGV. */
                 {
                     static float demo_t = 0.0f;
                     demo_t += dt;
-                    ai_update(0, dt);
-                    if (ships[0].cam_shell < 0 && ships[0].cam_hold <= 0.0f) {
-                        float cyc = fmodf(demo_t, 30.0f);
-                        ships[0].zoom = cyc < 10.0f ? 1 : (cyc < 20.0f ? 6 : 9);
-                    }
+                    scripted_pad(0, demo_t, dt);
                 }
 #else
                 player_input(0, JOYPAD_PORT_1, dt);

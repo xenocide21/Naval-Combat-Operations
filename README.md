@@ -15,19 +15,21 @@ A WWII naval battle game for the Nintendo 64, built with [libdragon](https://git
 
 ## Controls
 
+Hold the control stick with your left hand and the C buttons with your right.
+
 | Input | Action |
 | --- | --- |
-| Control stick left/right | Rudder |
-| D-pad up/down | Engine telegraph up/down |
-| B | All stop |
-| C-left / C-right | Train the main guns |
-| C-up / C-down | Raise / lower gun elevation (sets range) |
-| A | Fire main battery (turrets marked RDY) |
-| Z | Fire secondary battery |
-| R / L | Zoom level up / down |
-| Start | Start game, pause |
+| Control stick | Move the reticle: left/right trains the guns, up/down sets elevation (range) |
+| C-up / C-down | Engine telegraph up / down |
+| C-left / C-right | Rudder (hold to turn; eases back amidships when released) |
+| Z | Fire one salvo from the next loaded turret |
+| R | Fire secondary battery |
+| A / B | Zoom in / out |
+| Start | Start game, pause; player 2 presses Start on the title screen to join |
 
-HUD: `BRG` gun bearing from the bow, `EL` elevation, `RNG` where shells will land, `TGT` range to the enemy, and each main turret as `RDY` (loaded and on bearing), `TRN` (still training) or seconds left to reload.
+**Gun bars:** each main turret has a bar. It empties when that turret fires and refills over the reload time. Green = loaded and on the reticle, yellow = loaded but still training, orange = reloading. A white tick marks the turret that fires next. Each press of Z fires the next loaded turret, so well-timed shots keep a steady stream of fire going: King George V has 3 turrets, Bismarck 4.
+
+The HUD also shows `BRG` gun bearing from the bow, `EL` elevation, `RNG` where shells will land, and `TGT` range to the enemy.
 
 ## Building
 
