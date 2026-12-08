@@ -11,7 +11,7 @@ A WWII naval battle game for the Nintendo 64, built with [libdragon](https://git
 - Secondary battery: aims itself at the enemy when in range
 - 10 zoom levels: levels 1 to 3 are chase views, 4 to 10 are a large round scope from the bridge that looks where your guns will land
 - Bullet cam: when a salvo will hit, the camera rides the shell in, then holds on the impact for two seconds
-- 1 player vs an AI Bismarck, or 2 players in split screen (controller 2 commands Bismarck)
+- 1 player vs an AI Bismarck, or 2 players in split screen: player 2 presses Start on the title screen to join and command Bismarck
 
 ## Controls
 

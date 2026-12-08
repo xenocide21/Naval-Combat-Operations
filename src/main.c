@@ -465,6 +465,28 @@ static void shell_ended(int idx, bool hit, float x, float y, float z, const shel
     }
 }
 
+/* Bullet cam: once the followed shell is ~30 units (300 m) from its target,
+ * stop following and hold the frame there so the hit plays out in view. */
+static void update_bullet_cams(void)
+{
+    for (int i = 0; i < MAX_SHIPS; i++) {
+        ship_t *s = &ships[i];
+        if (s->cam_shell < 0) continue;
+        const shell_t *sh = &shells[s->cam_shell];
+        if (!sh->active) continue;
+        const ship_t *t = &ships[1 - i];
+        float dx = t->x - sh->x, dz = t->z - sh->z;
+        if (dx * dx + dz * dz > 30.0f * 30.0f) continue;
+        float sp = sqrtf(sh->vx * sh->vx + sh->vy * sh->vy + sh->vz * sh->vz);
+        s->hold_eye[0] = sh->x - sh->vx / sp * 6.0f;
+        s->hold_eye[1] = fmaxf(sh->y - sh->vy / sp * 6.0f + 1.5f, 3.0f);
+        s->hold_eye[2] = sh->z - sh->vz / sp * 6.0f;
+        s->hold_at[0] = t->x; s->hold_at[1] = 2.0f; s->hold_at[2] = t->z;
+        s->cam_hold = 2.6f;     /* remaining flight plus two seconds on the hit */
+        s->cam_shell = -1;
+    }
+}
+
 static void update_shells(float dt)
 {
     const int SUB = 3;
@@ -536,21 +558,40 @@ static void cube(float x, float y, float z, float hw, float h, float r, float g,
 static void draw_sea(float fx, float fz)
 {
     glDepthMask(GL_FALSE);
-    glBegin(GL_QUADS);
-    glColor3f(0.12f, 0.28f, 0.43f);
-    quad_y(fx - 2000.0f, fz - 2000.0f, fx + 2000.0f, fz + 2000.0f, 0.0f);
-    /* checker tiles near the focus point give a sense of motion */
-    const float T = 30.0f;
+    /* libdragon's RSP vertex format is 16-bit fixed point (about +/-1024
+     * units), so the sea is drawn relative to the snapped focus point with
+     * every vertex kept well inside that range. Fog is per vertex, so the near
+     * sea is small tiles; checker tiles also give a sense of motion. */
+    const float T = 60.0f;
+    const int N = 8;
     int cx = (int)floorf(fx / T), cz = (int)floorf(fz / T);
-    glColor3f(0.14f, 0.31f, 0.47f);
-    for (int i = -8; i <= 8; i++) {
-        for (int j = -8; j <= 8; j++) {
-            if (((cx + i + cz + j) & 1) == 0) continue;
-            float x0 = (cx + i) * T, z0 = (cz + j) * T;
+    glPushMatrix();
+    glTranslatef(cx * T, 0.0f, cz * T);
+    glBegin(GL_QUADS);
+    for (int i = -N; i <= N; i++) {
+        for (int j = -N; j <= N; j++) {
+            if ((cx + i + cz + j) & 1) glColor3f(0.14f, 0.31f, 0.47f);
+            else                        glColor3f(0.12f, 0.28f, 0.43f);
+            float x0 = i * T, z0 = j * T;
             quad_y(x0, z0, x0 + T, z0 + T, 0.0f);
         }
     }
+    /* Outer ring out to ~990 units, beyond the fog on the far side. */
+    const float I0 = -N * T, I1 = (N + 1) * T, O0 = -990.0f, O1 = 990.0f;
+    glColor3f(0.12f, 0.28f, 0.43f);
+    for (int k = 0; k < 2; k++) {
+        float a = k ? I1 : O0, b = k ? O1 : I0;
+        for (float x = O0; x < O1; x += 220.0f) {          /* north/south strips */
+            float x1 = fminf(x + 220.0f, O1);
+            quad_y(x, a, x1, b, 0.0f);
+        }
+        for (float z = I0; z < I1; z += 220.0f) {          /* east/west strips */
+            float z1 = fminf(z + 220.0f, I1);
+            quad_y(a, z, b, z1, 0.0f);
+        }
+    }
     glEnd();
+    glPopMatrix();
 
     /* wakes */
     glBegin(GL_QUADS);
@@ -610,11 +651,14 @@ static void draw_boundary(void)
     }
 }
 
-static void draw_effects(void)
+static void draw_effects(const float eye[3])
 {
     for (int i = 0; i < MAX_SHELLS; i++) {
         if (!shells[i].active) continue;
-        float sz = shells[i].big ? 0.35f : 0.2f;
+        /* shells right next to the camera (bullet cam) would fill the screen */
+        float ex = shells[i].x - eye[0], ey = shells[i].y - eye[1], ez = shells[i].z - eye[2];
+        if (ex * ex + ey * ey + ez * ez < 14.0f * 14.0f) continue;
+        float sz = shells[i].big ? 0.2f : 0.12f;
         cube(shells[i].x, shells[i].y - sz, shells[i].z, sz, sz * 2.0f, 1.0f, 0.85f, 0.4f);
     }
     for (int i = 0; i < MAX_PARTICLES; i++) {
@@ -629,14 +673,14 @@ static void draw_effects(void)
             cube(p->x, 0.0f, p->z, 0.5f, 4.0f * sinf(f * PI_F), 0.92f, 0.95f, 1.0f);
             break;
         case P_EXPLOSION: {
-            float s = 1.0f + f * 3.0f;
+            float s = 0.8f + f * 1.6f;
             cube(p->x, p->y - s * 0.5f, p->z, s, s * 1.5f, 1.0f, 0.55f - f * 0.4f, 0.1f);
             break; }
         case P_FLASH:
             cube(p->x, p->y - 1.0f, p->z, 1.5f, 2.0f, 1.0f, 0.9f, 0.5f);
             break;
         case P_DUST:
-            cube(p->x, p->y - 1.0f, p->z, 1.0f + f * 2.0f, 3.0f, 0.55f, 0.48f, 0.35f);
+            cube(p->x, p->y - 0.5f, p->z, 0.6f + f * 1.0f, 2.0f, 0.55f, 0.48f, 0.35f);
             break;
         }
     }
@@ -684,7 +728,7 @@ static view_t compute_view(const ship_t *s)
     if (s->cam_hold > 0.0f) {
         memcpy(v.eye, s->hold_eye, sizeof(v.eye));
         memcpy(v.at, s->hold_at, sizeof(v.at));
-        v.fov = 45.0f; v.fog_start = 300.0f; v.fog_end = 900.0f; v.bullet = true;
+        v.fov = 45.0f; v.fog_start = 450.0f; v.fog_end = 1000.0f; v.bullet = true;
         return v;
     }
     if (s->cam_shell >= 0 && shells[s->cam_shell].active) {
@@ -693,7 +737,7 @@ static view_t compute_view(const ship_t *s)
         float nx = sh->vx / sp, ny = sh->vy / sp, nz = sh->vz / sp;
         v.eye[0] = sh->x - nx * 6.0f; v.eye[1] = sh->y - ny * 6.0f + 1.5f; v.eye[2] = sh->z - nz * 6.0f;
         v.at[0] = sh->x + nx * 10.0f; v.at[1] = sh->y + ny * 10.0f; v.at[2] = sh->z + nz * 10.0f;
-        v.fov = 50.0f; v.fog_start = 400.0f; v.fog_end = 1100.0f; v.bullet = true;
+        v.fov = 50.0f; v.fog_start = 450.0f; v.fog_end = 1000.0f; v.bullet = true;
         return v;
     }
     if (s->zoom <= 3) {
@@ -711,9 +755,9 @@ static view_t compute_view(const ship_t *s)
     v.at[0] = s->x + dx * D;             v.at[1] = 0.0f; v.at[2] = s->z + dz * D;
     v.fov = SCOPE_FOV[s->zoom - 4];
     v.znear = 4.0f;
-    v.fog_end = clampf(D + 300.0f, 650.0f, 1450.0f);
+    v.fog_end = clampf(D + 300.0f, 650.0f, 1000.0f);  /* RSP fog limit ~1023 */
     v.fog_start = v.fog_end * 0.6f;
-    v.zfar = v.fog_end + 50.0f;
+    v.zfar = v.fog_end + 20.0f;
     v.scope = true;
     return v;
 }
@@ -749,7 +793,7 @@ static void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t
         if (i == viewer && v.scope) continue;   /* don't look through our own mast */
         draw_ship(&ships[i]);
     }
-    draw_effects();
+    draw_effects(v.eye);
     draw_markers(viewer, v.eye);
 }
 
@@ -826,13 +870,14 @@ static void draw_hud(int viewer, int top, int w, int h, const view_t *v)
     if (v->bullet)
         rdpq_text_printf(NULL, FONT_HUD, w / 2 - 40, top + 34, "^01BULLET CAM");
     if (s->sinking)
-        rdpq_text_printf(NULL, FONT_HUD, w / 2 - 60, top + h / 2, "^02%s IS SINKING", c->short_name);
+        rdpq_text_printf(NULL, FONT_HUD, w / 2 - 60, top + h / 2 + 24, "^02%s IS SINKING", c->short_name);
 }
 
 static void draw_center_text(void)
 {
     if (game_state == ST_OVER) {
-        const char *msg = winner == 0 ? "VICTORY: ROYAL NAVY" : "VICTORY: KRIEGSMARINE";
+        const char *msg = winner == 0 ? "VICTORY: ROYAL NAVY"
+                        : winner == 1 ? "VICTORY: KRIEGSMARINE" : "BOTH SHIPS LOST: DRAW";
         rdpq_text_printf(NULL, FONT_HUD, 160 - 80, 108, "^01%s", msg);
         rdpq_text_printf(NULL, FONT_HUD, 160 - 68, 124, "PRESS START TO RESTART");
     } else if (paused) {
@@ -896,13 +941,13 @@ static void render_title(void)
     rdpq_text_printf(NULL, FONT_HUD, 40, 76, "HMS KING GEORGE V  vs  BISMARCK");
     rdpq_text_printf(NULL, FONT_HUD, 16, 100, "STICK      RUDDER     D-PAD  TELEGRAPH");
     rdpq_text_printf(NULL, FONT_HUD, 16, 112, "B          ALL STOP   C <>   TRAIN GUNS");
-    rdpq_text_printf(NULL, FONT_HUD, 16, 124, "C ^v       ELEVATION  A      MAIN GUNS");
+    rdpq_text_printf(NULL, FONT_HUD, 16, 124, "C UP/DN    ELEVATION  A      MAIN GUNS");
     rdpq_text_printf(NULL, FONT_HUD, 16, 136, "Z          SECONDARY  R / L  ZOOM +/-");
-    joypad_poll();
-    bool p2 = joypad_is_connected(JOYPAD_PORT_2);
-    rdpq_text_printf(NULL, FONT_HUD, 40, 170, p2 ? "2 PLAYERS: P2 COMMANDS BISMARCK"
-                                                 : "1 PLAYER: BISMARCK IS AI");
-    rdpq_text_printf(NULL, FONT_HUD, 108, 200, "^01PRESS START");
+    rdpq_text_printf(NULL, FONT_HUD, 40, 170, two_player ? "2 PLAYERS: P2 COMMANDS BISMARCK"
+                                                         : "1 PLAYER: BISMARCK IS AI");
+    rdpq_text_printf(NULL, FONT_HUD, 40, 182, two_player ? "(P2: START AGAIN TO LEAVE)"
+                                                         : "(P2: PRESS START TO JOIN)");
+    rdpq_text_printf(NULL, FONT_HUD, 84, 208, "^01P1: PRESS START");
     rdpq_detach_show();
 }
 
@@ -912,16 +957,22 @@ int main(void)
 {
     debug_init_emulog();
     debug_init_usblog();
+    debugf("NCO: boot\n");
 
     display_init(RESOLUTION_320x240, DEPTH_16_BPP, 3, GAMMA_NONE, FILTERS_RESAMPLE_ANTIALIAS_DEDITHER);
+    debugf("NCO: display ok\n");
     rdpq_init();
+    debugf("NCO: rdpq ok\n");
     gl_init();
+    debugf("NCO: gl ok\n");
     joypad_init();
+    debugf("NCO: joypad ok\n");
 
     rdpq_font_t *font = rdpq_font_load_builtin(FONT_BUILTIN_DEBUG_MONO);
     rdpq_font_style(font, 1, &(rdpq_fontstyle_t){ .color = RGBA32(255, 215, 80, 255) });
     rdpq_font_style(font, 2, &(rdpq_fontstyle_t){ .color = RGBA32(255, 90, 70, 255) });
     rdpq_text_register_font(FONT_HUD, font);
+    debugf("NCO: font ok, entering loop\n");
 
     glFogi(GL_FOG_MODE, GL_LINEAR);
 
@@ -935,14 +986,20 @@ int main(void)
         dt = clampf(dt, 0.001f, 0.1f);
 
         if (game_state == ST_TITLE) {
+            joypad_poll();
+            /* Player 2 joins by pressing Start: some emulators report a
+             * controller in every port, so "connected" alone isn't enough. */
+            if (joypad_get_buttons_pressed(JOYPAD_PORT_2).start) two_player = !two_player;
             render_title();
             joypad_buttons_t pr = joypad_get_buttons_pressed(JOYPAD_PORT_1);
 #ifdef AUTOTEST
             static int title_frames = 0;
             if (++title_frames > 90) pr.start = 1;
 #endif
+#ifdef AUTOTEST
+            two_player = false;
+#endif
             if (pr.start) {
-                two_player = joypad_is_connected(JOYPAD_PORT_2);
                 new_game();
             }
             continue;
@@ -975,10 +1032,12 @@ int main(void)
                 else            ai_update(1, dt);
                 for (int i = 0; i < MAX_SHIPS; i++) update_ship(&ships[i], dt);
                 update_shells(dt);
+                update_bullet_cams();
                 for (int i = 0; i < MAX_SHIPS; i++) {
                     if (ships[i].sinking && ships[i].sink_t > 8.0f && game_state == ST_PLAY) {
                         game_state = ST_OVER;
-                        winner = 1 - i;
+                        /* both going down counts as a draw */
+                        winner = ships[1 - i].sinking ? 2 : 1 - i;
                     }
                 }
             }
