@@ -937,6 +937,10 @@ int main(void)
         if (game_state == ST_TITLE) {
             render_title();
             joypad_buttons_t pr = joypad_get_buttons_pressed(JOYPAD_PORT_1);
+#ifdef AUTOTEST
+            static int title_frames = 0;
+            if (++title_frames > 90) pr.start = 1;
+#endif
             if (pr.start) {
                 two_player = joypad_is_connected(JOYPAD_PORT_2);
                 new_game();
@@ -952,7 +956,21 @@ int main(void)
         } else {
             if (p1.start) paused = !paused;
             if (!paused) {
+#ifdef AUTOTEST
+                /* Hands-free demo: AI drives KGV; zoom cycles through chase
+                 * and scope views. ai stays false so bullet cam still runs. */
+                {
+                    static float demo_t = 0.0f;
+                    demo_t += dt;
+                    ai_update(0, dt);
+                    if (ships[0].cam_shell < 0 && ships[0].cam_hold <= 0.0f) {
+                        float cyc = fmodf(demo_t, 30.0f);
+                        ships[0].zoom = cyc < 10.0f ? 1 : (cyc < 20.0f ? 6 : 9);
+                    }
+                }
+#else
                 player_input(0, JOYPAD_PORT_1, dt);
+#endif
                 if (two_player) player_input(1, JOYPAD_PORT_2, dt);
                 else            ai_update(1, dt);
                 for (int i = 0; i < MAX_SHIPS; i++) update_ship(&ships[i], dt);

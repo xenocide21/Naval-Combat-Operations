@@ -10,6 +10,12 @@ ifeq ($(N64_INST),)
 endif
 include $(N64_INST)/include/n64.mk
 
+# `make AUTOTEST=1 BUILD_DIR=build_test ROMNAME=naval_autotest` builds a
+# hands-free demo ROM for emulator screenshots (AI drives both ships).
+ifeq ($(AUTOTEST),1)
+  CFLAGS += -DAUTOTEST
+endif
+
 all: $(ROMNAME).z64
 .PHONY: all
 
