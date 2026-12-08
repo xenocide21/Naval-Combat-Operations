@@ -8,7 +8,7 @@ A WWII naval battle game for the Nintendo 64, built with [libdragon](https://git
 - HMS King George V (10 x 14-inch guns in A quad, B twin and Y quad turrets) vs Bismarck (8 x 15-inch guns in Anton, Bruno, Caesar and Dora)
 - Engine telegraph from Full Astern to Full Ahead, rudder, island grounding
 - Main battery: turrets train toward your gun bearing within their firing arcs, barrels elevate, shells fly real arcs with dispersion and flight time
-- Secondary battery: aims itself at the enemy when in range
+- Secondary battery: the medium guns along each side (not the main turrets, not AA). Fires from the side facing the enemy, aims itself with lead, reaches about 2.2 km, low damage per volley, 4-second reload
 - 10 zoom levels: levels 1 to 3 are chase views, 4 to 10 are a large round scope from the bridge that looks where your guns will land
 - Bullet cam: when a salvo will hit, the camera rides the shell in, then holds on the impact for two seconds
 - 1 player vs an AI Bismarck, or 2 players in split screen: player 2 presses Start on the title screen to join and command Bismarck
@@ -30,6 +30,15 @@ Hold the control stick with your left hand and the C buttons with your right.
 **Gun bars:** each main turret has a bar. It empties when that turret fires and refills over the reload time. Green = loaded and on the reticle, yellow = loaded but still training, orange = reloading. A white tick marks the turret that fires next. Each press of Z fires the next loaded turret, so well-timed shots keep a steady stream of fire going: King George V has 3 turrets, Bismarck 4.
 
 The HUD also shows `BRG` gun bearing from the bow, `EL` elevation, `RNG` where shells will land, and `TGT` range to the enemy.
+
+## Not in yet
+
+- AA guns (will fire automatically at aircraft once carriers and planes are added, with upgrades)
+- Torpedoes (cruisers, submarines and carrier torpedo runs; destroyers and battleships won't carry them)
+- The other 18 ships of the roster, credits, upgrades, and four players
+- AI tuning (it currently holds about 3.8 km and turns broadside, so it rarely enters secondary range on its own)
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each build.
 
 ## Building
 

@@ -1,0 +1,21 @@
+# Changelog
+
+## Alpha 0.2 (2026-12-08)
+
+- New control scheme: analog stick aims the reticle (bearing and elevation); C-up/C-down engine telegraph; C-left/C-right rudder; Z fires one salvo; R secondary battery; A/B zoom in/out
+- Z fires one turret at a time, rotating to the next loaded turret, so well-timed shots keep up continuous fire
+- HUD gun bars, one per main turret: empty on firing and refill over the reload (green ready, yellow training or blocked, orange reloading; white tick marks the next gun)
+- AI ripple-fires one turret at a time
+- HUD moved into the TV-safe area
+- Demo build (`make AUTOTEST=1`) drives KGV through simulated controller input
+
+## Alpha 0.1 (2026-12-08)
+
+- First playable build: HMS King George V vs Bismarck on a 10 km sea with seven islands
+- Engine telegraph, rudder, island grounding, map edge
+- Main battery with turret arcs, traverse and elevation, ballistic shells with dispersion and flight time
+- Secondary battery with automatic lead (about 2.2 km range)
+- 10 zoom levels: chase views (1-3) and a round scope from the bridge (4-10)
+- Bullet cam: follows a shell predicted to hit, then holds about 300 m short of the target to show the impact
+- 1 player vs AI Bismarck, or 2-player split screen (player 2 presses Start to join)
+- Fixes found in Ares: title-screen text escape crash, sea and fog exceeding the RSP fixed-point range, mutual destruction shown as a draw
