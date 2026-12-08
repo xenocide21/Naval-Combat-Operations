@@ -2,7 +2,7 @@
 
 A WWII naval battle game for the Nintendo 64, built with [libdragon](https://github.com/DragonMinded/libdragon) (preview branch, OpenGL). By Xenocide21, built with AI assistance (Claude).
 
-## Alpha 0.1
+## Alpha 0.2
 
 - One 10 km x 10 km sea with seven islands and a marked map edge
 - HMS King George V (10 x 14-inch guns in A quad, B twin and Y quad turrets) vs Bismarck (8 x 15-inch guns in Anton, Bruno, Caesar and Dora)

@@ -1,5 +1,5 @@
 /*
- * Naval Combat Operations - alpha 0.1
+ * Naval Combat Operations - alpha 0.2
  * Nintendo 64, libdragon (preview branch, OpenGL).
  *
  * HMS King George V vs Bismarck on a 10 km sea with islands.
@@ -1019,7 +1019,7 @@ static void render_title(void)
     rdpq_fill_rectangle(0, 150, 320, 240);
     rdpq_set_mode_standard();
     rdpq_text_printf(NULL, FONT_HUD, 68, 40, "^01NAVAL COMBAT OPERATIONS");
-    rdpq_text_printf(NULL, FONT_HUD, 96, 54, "ALPHA 0.1  by Xenocide21");
+    rdpq_text_printf(NULL, FONT_HUD, 96, 54, "ALPHA 0.2  by Xenocide21");
     rdpq_text_printf(NULL, FONT_HUD, 40, 76, "HMS KING GEORGE V  vs  BISMARCK");
     rdpq_text_printf(NULL, FONT_HUD, 16, 100, "STICK      AIM GUNS   Z      FIRE SALVO");
     rdpq_text_printf(NULL, FONT_HUD, 16, 112, "C UP/DN    ENGINE     R      SECONDARY");
