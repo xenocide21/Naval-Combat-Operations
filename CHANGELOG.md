@@ -1,5 +1,14 @@
 # Changelog
 
+## Alpha 0.3 (2026-12-08)
+
+- Aim reticle in every view: a white cross on the water where shells will land, visible even when not zoomed
+- Gun marker showing where the next turret actually points (green on target, yellow training, orange reloading)
+- Smoother, quicker aiming: the reticle moves at a steady on-screen speed at every zoom level, eases in and out, and up/down moves the aim point by range
+- Turrets traverse at a slower, realistic rate (KGV about 10 degrees/s, Bismarck about 11, in game time), separate from the reticle
+- Bullet cam only on the salvo predicted to sink the target
+- Test build switch `KILLCAM=1` starts Bismarck nearly sunk
+
 ## Alpha 0.2 (2026-12-08)
 
 - New control scheme: analog stick aims the reticle (bearing and elevation); C-up/C-down engine telegraph; C-left/C-right rudder; Z fires one salvo; R secondary battery; A/B zoom in/out

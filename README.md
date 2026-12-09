@@ -2,7 +2,7 @@
 
 A WWII naval battle game for the Nintendo 64, built with [libdragon](https://github.com/DragonMinded/libdragon) (preview branch, OpenGL). By Xenocide21, built with AI assistance (Claude).
 
-## Alpha 0.2
+## Alpha 0.3
 
 - One 10 km x 10 km sea with seven islands and a marked map edge
 - HMS King George V (10 x 14-inch guns in A quad, B twin and Y quad turrets) vs Bismarck (8 x 15-inch guns in Anton, Bruno, Caesar and Dora)
@@ -10,7 +10,7 @@ A WWII naval battle game for the Nintendo 64, built with [libdragon](https://git
 - Main battery: turrets train toward your gun bearing within their firing arcs, barrels elevate, shells fly real arcs with dispersion and flight time
 - Secondary battery: the medium guns along each side (not the main turrets, not AA). Fires from the side facing the enemy, aims itself with lead, reaches about 2.2 km, low damage per volley, 4-second reload
 - 10 zoom levels: levels 1 to 3 are chase views, 4 to 10 are a large round scope from the bridge that looks where your guns will land
-- Bullet cam: when a salvo will hit, the camera rides the shell in, then holds on the impact for two seconds
+- Bullet cam: on the salvo predicted to sink the enemy, the camera rides the shell in, then holds about 300 m short of the target to show the impact
 - 1 player vs an AI Bismarck, or 2 players in split screen: player 2 presses Start on the title screen to join and command Bismarck
 
 ## Controls
@@ -19,7 +19,7 @@ Hold the control stick with your left hand and the C buttons with your right.
 
 | Input | Action |
 | --- | --- |
-| Control stick | Move the reticle: left/right trains the guns, up/down sets elevation (range) |
+| Control stick | Move the reticle: left/right swings it, up/down moves it out/in by range. It moves at a steady on-screen speed at every zoom level |
 | C-up / C-down | Engine telegraph up / down |
 | C-left / C-right | Rudder (hold to turn; eases back amidships when released) |
 | Z | Fire one salvo from the next loaded turret |
@@ -28,6 +28,8 @@ Hold the control stick with your left hand and the C buttons with your right.
 | Start | Start game, pause; player 2 presses Start on the title screen to join |
 
 **Gun bars:** each main turret has a bar. It empties when that turret fires and refills over the reload time. Green = loaded and on the reticle, yellow = loaded but still training, orange = reloading. A white tick marks the turret that fires next. Each press of Z fires the next loaded turret, so well-timed shots keep a steady stream of fire going: King George V has 3 turrets, Bismarck 4.
+
+**Reticles:** a white cross on the water marks where your shells will land (in the scope, the crosshair centre does this). A small square marks where the next turret is actually pointing right now: green when it's on the reticle, yellow while it trains, orange while reloading. The reticle moves quickly; the turrets follow at their real, slower traverse speed.
 
 The HUD also shows `BRG` gun bearing from the bow, `EL` elevation, `RNG` where shells will land, and `TGT` range to the enemy.
 

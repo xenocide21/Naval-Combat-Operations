@@ -15,6 +15,10 @@ include $(N64_INST)/include/n64.mk
 ifeq ($(AUTOTEST),1)
   CFLAGS += -DAUTOTEST
 endif
+# KILLCAM=1 (with AUTOTEST=1): Bismarck starts nearly sunk, to test the kill-shot bullet cam
+ifeq ($(KILLCAM),1)
+  CFLAGS += -DAUTOTEST_KILLCAM
+endif
 
 all: $(ROMNAME).z64
 .PHONY: all

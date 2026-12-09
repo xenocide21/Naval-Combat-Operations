@@ -1,5 +1,5 @@
 /*
- * Naval Combat Operations - alpha 0.2
+ * Naval Combat Operations - alpha 0.3
  * Nintendo 64, libdragon (preview branch, OpenGL).
  *
  * HMS King George V vs Bismarck on a 10 km sea with islands.
@@ -53,6 +53,7 @@ typedef struct {
     int owner;
     float dmg;
     bool big;
+    bool will_hit;     /* predicted at launch to hit the enemy (player shells) */
 } shell_t;
 
 enum { P_SPLASH_BIG, P_SPLASH_SMALL, P_EXPLOSION, P_FLASH, P_DUST };
@@ -242,14 +243,23 @@ static void fire_main(int si)
         fired = true;
     }
 
-    /* Bullet cam: follow the first shell of this salvo that will hit. */
-    if (fired && !s->ai && s->cam_shell < 0 && first_new >= 0) {
+    /* Bullet cam, killing shot only: predict which of this salvo's shells
+     * will hit, add up damage from every one of our shells still in the air
+     * that is going to hit, and follow this salvo only if that sinks her. */
+    if (fired && !s->ai && first_new >= 0 && !enemy->sinking) {
+        int follow = -1;
         for (int i = first_new; i <= last_new; i++) {
-            if (shells[i].active && shells[i].owner == si && predict_hit(&shells[i], enemy)) {
-                s->cam_shell = i;
-                s->cam_hold = 0.0f;
-                break;
+            if (shells[i].active && shells[i].owner == si) {
+                shells[i].will_hit = predict_hit(&shells[i], enemy);
+                if (shells[i].will_hit) follow = i;
             }
+        }
+        float pending = 0.0f;
+        for (int i = 0; i < MAX_SHELLS; i++)
+            if (shells[i].active && shells[i].owner == si && shells[i].will_hit) pending += shells[i].dmg;
+        if (follow >= 0 && s->cam_shell < 0 && s->cam_hold <= 0.0f && enemy->hp - pending <= 0.0f) {
+            s->cam_shell = follow;
+            s->cam_hold = 0.0f;
         }
     }
     if (fired && s->ai) s->ai_err = srand1() * 0.035f;
@@ -295,6 +305,7 @@ static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float
     s->hp = c->hp;
     s->aim_elev = DEG2RAD(10.0f);
     s->cur_elev = s->aim_elev;
+    s->aim_range = range_for_elev(c->shell_speed, s->aim_elev);
     s->zoom = 1;
     s->ai = ai;
     s->cam_shell = -1;
@@ -307,6 +318,9 @@ static void new_game(void)
     memset(parts, 0, sizeof(parts));
     reset_ship(&ships[0], &CLASS_KGV, 0, 0.0f, -330.0f, 0.0f, false);
     reset_ship(&ships[1], &CLASS_BISMARCK, 1, 30.0f, 330.0f, PI_F, !two_player);
+#ifdef AUTOTEST_KILLCAM
+    ships[1].hp = 20.0f;   /* test build: Bismarck starts nearly sunk */
+#endif
     winner = -1;
     paused = false;
     game_state = ST_PLAY;
@@ -335,12 +349,27 @@ static void apply_pad(int si, joypad_buttons_t pr, joypad_buttons_t hd, joypad_i
     /* Reticle: analog stick, with a curve so small movements are fine aim.
      * Left/right trains the guns, up/down sets elevation (range). */
     float sx = in.stick_x, sy = in.stick_y;
-    if (fabsf(sx) < 7.0f) sx = 0.0f;
-    if (fabsf(sy) < 7.0f) sy = 0.0f;
+    if (fabsf(sx) < 6.0f) sx = 0.0f;
+    if (fabsf(sy) < 6.0f) sy = 0.0f;
     float ax = clampf(sx / 80.0f, -1.0f, 1.0f), ay = clampf(sy / 80.0f, -1.0f, 1.0f);
-    ax = ax * fabsf(ax); ay = ay * fabsf(ay);
-    s->aim_rel = wrap_angle(s->aim_rel - ax * 0.7f * dt);
-    s->aim_elev = clampf(s->aim_elev + ay * DEG2RAD(9.0f) * dt, 0.0f, DEG2RAD(45.0f));
+    /* response curve: gentle near centre for fine aim, quick at full tilt */
+    ax *= 0.3f + 0.7f * fabsf(ax);
+    ay *= 0.3f + 0.7f * fabsf(ay);
+
+    /* The reticle moves at a steady speed on screen at every zoom level:
+     * its turn rate scales with the field of view. Up/down moves the aim
+     * point out and in by range; the gun elevation follows from that. The
+     * turrets themselves still train at their own, slower, realistic rate. */
+    float fov = DEG2RAD(s->zoom <= 3 ? 60.0f : SCOPE_FOV[s->zoom - 4]);
+    float maxr = max_range(s->c->shell_speed) * 0.995f;
+    float tvx = ax * fov * 0.9f;
+    float tvy = s->zoom <= 3 ? ay * 300.0f : ay * fmaxf(40.0f, s->aim_range * fov * 1.5f);
+    float k = clampf(dt * 12.0f, 0.0f, 1.0f);          /* ease in and out */
+    s->aim_vx += (tvx - s->aim_vx) * k;
+    s->aim_vy += (tvy - s->aim_vy) * k;
+    s->aim_rel = wrap_angle(s->aim_rel - s->aim_vx * dt);
+    s->aim_range = clampf(s->aim_range + s->aim_vy * dt, 25.0f, maxr);
+    s->aim_elev = elev_for_range(s->c->shell_speed, s->aim_range);
 
     /* Zoom: A in, B out */
     if (pr.a && s->zoom < ZOOM_LEVELS) { s->zoom++; cancel_bullet_cam(s); }
@@ -381,9 +410,10 @@ static void scripted_pad(int si, float t, float dt)
     float px, pz;
     float el = solve_lead(s, e, s->c->shell_speed, &px, &pz);
     float rel = wrap_angle(atan2f(px - s->x, pz - s->z) - s->h);
-    float dx = wrap_angle(rel - s->aim_rel), dy = (el >= 0.0f ? el : DEG2RAD(30.0f)) - s->aim_elev;
-    in.stick_x = (int8_t)clampf(-dx * 400.0f, -80.0f, 80.0f);
-    in.stick_y = (int8_t)clampf(dy * 2500.0f, -80.0f, 80.0f);
+    float want_r = sqrtf((px - s->x) * (px - s->x) + (pz - s->z) * (pz - s->z));
+    float dx = wrap_angle(rel - s->aim_rel), dy = want_r - s->aim_range;
+    in.stick_x = (int8_t)clampf(-dx * 300.0f, -80.0f, 80.0f);
+    in.stick_y = (int8_t)clampf(dy * 0.6f, -80.0f, 80.0f);
 
     /* fire: Z every 1.5 s once roughly on target */
     if (el >= 0.0f && fabsf(dx) < 0.03f && t - last_z > 1.5f) { pr.z = 1; last_z = t; }
@@ -486,7 +516,7 @@ static void update_ship(ship_t *s, float dt)
     /* Turrets traverse toward the commanded bearing within their arcs. */
     for (int i = 0; i < c->nturrets; i++) {
         float want = clampf(wrap_angle(s->aim_rel - c->tur[i].facing), -2.6f, 2.6f);
-        float step = 0.35f * dt;
+        float step = c->turret_rate * dt;
         float d = want - s->tur[i].rel;
         s->tur[i].rel += clampf(d, -step, step);
         if (s->tur[i].reload > 0.0f) s->tur[i].reload -= dt;
@@ -749,6 +779,84 @@ static void draw_effects(const float eye[3])
 
 /* Enemy marker: a coloured triangle over each other ship, scaled with
  * distance so it stays readable across the map. Drawn without fog. */
+/* A camera-facing bar: corners at (x0..x1, y0..y1) in the plane spanned by
+ * the camera's right vector (rx, rz) and world up, around (cx, cy, cz). */
+static void bb_quad(float cx, float cy, float cz, float rx, float rz, float x0, float x1, float y0, float y1)
+{
+    glVertex3f(cx + rx * x0, cy + y0, cz + rz * x0);
+    glVertex3f(cx + rx * x1, cy + y0, cz + rz * x1);
+    glVertex3f(cx + rx * x1, cy + y1, cz + rz * x1);
+    glVertex3f(cx + rx * x0, cy + y1, cz + rz * x0);
+}
+
+/* The next turret to fire, for the "where the guns point" marker. */
+static int next_ready_turret(const ship_t *s)
+{
+    for (int k = 0; k < s->c->nturrets; k++) {
+        int i = (s->next_gun + k) % s->c->nturrets;
+        if (s->tur[i].reload <= 0.0f) return i;
+    }
+    return s->next_gun;
+}
+
+/* Aim reticle (white, where shells will land) and gun marker (where the next
+ * turret actually points right now: green when it's on the reticle, yellow
+ * while training or blocked, orange while every turret is reloading). Drawn
+ * without fog or depth so they show at any range. In the scope the centre
+ * crosshair is the reticle, so only the gun marker is drawn there. */
+static void draw_reticles(int viewer, const float eye[3], bool scope)
+{
+    const ship_t *s = &ships[viewer];
+    if (s->sinking) return;
+    float v = s->c->shell_speed;
+
+    float ayaw = s->h + s->aim_rel;
+    float D = range_for_elev(v, s->aim_elev);
+    float ax = s->x + sinf(ayaw) * D, az = s->z + cosf(ayaw) * D;
+
+    int g = next_ready_turret(s);
+    const turret_def_t *td = &s->c->tur[g];
+    float gyaw = s->h + td->facing + s->tur[g].rel;
+    float gD = range_for_elev(v, s->cur_elev);
+    float gx = s->x + sinf(s->h) * td->z + sinf(gyaw) * gD;
+    float gz = s->z + cosf(s->h) * td->z + cosf(gyaw) * gD;
+
+    glDisable(GL_FOG);
+    glDisable(GL_DEPTH_TEST);
+    glBegin(GL_QUADS);
+
+    if (!scope) {
+        float dx = ax - eye[0], dz = az - eye[2];
+        float d = sqrtf(dx * dx + dz * dz);
+        float sz = fmaxf(1.0f, d * 0.022f);
+        float yaw = atan2f(dx, dz);
+        float rx = cosf(yaw), rz = -sinf(yaw);
+        float cy = sz * 0.6f, t = sz * 0.12f, gap = sz * 0.3f;
+        glColor3f(1.0f, 1.0f, 1.0f);
+        bb_quad(ax, cy, az, rx, rz, -sz, -gap, -t, t);       /* left  */
+        bb_quad(ax, cy, az, rx, rz, gap, sz, -t, t);         /* right */
+        bb_quad(ax, cy, az, rx, rz, -t, t, gap, sz);         /* top   */
+        bb_quad(ax, cy, az, rx, rz, -t, t, -sz, -gap);       /* bottom */
+    }
+
+    {
+        float dx = gx - eye[0], dz = gz - eye[2];
+        float d = sqrtf(dx * dx + dz * dz);
+        float sz = fmaxf(0.5f, d * 0.008f);
+        float yaw = atan2f(dx, dz);
+        float rx = cosf(yaw), rz = -sinf(yaw);
+        float cy = scope ? sz * 0.6f : fmaxf(1.0f, d * 0.022f) * 0.6f;
+        bool loaded = s->tur[g].reload <= 0.0f;
+        if (!loaded)                       glColor3f(0.90f, 0.51f, 0.16f);
+        else if (turret_on_target(s, g))   glColor3f(0.31f, 0.86f, 0.35f);
+        else                               glColor3f(0.92f, 0.82f, 0.24f);
+        bb_quad(gx, cy, gz, rx, rz, -sz * 0.5f, sz * 0.5f, -sz * 0.5f, sz * 0.5f);
+    }
+    glEnd();
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_FOG);
+}
+
 static void draw_markers(int viewer, const float eye[3])
 {
     glDisable(GL_FOG);
@@ -856,6 +964,7 @@ static void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t
     }
     draw_effects(v.eye);
     draw_markers(viewer, v.eye);
+    if (!v.bullet) draw_reticles(viewer, v.eye, v.scope);
 }
 
 /* ---------------------------------------------------------------- 2D overlay */
@@ -1019,7 +1128,7 @@ static void render_title(void)
     rdpq_fill_rectangle(0, 150, 320, 240);
     rdpq_set_mode_standard();
     rdpq_text_printf(NULL, FONT_HUD, 68, 40, "^01NAVAL COMBAT OPERATIONS");
-    rdpq_text_printf(NULL, FONT_HUD, 96, 54, "ALPHA 0.2  by Xenocide21");
+    rdpq_text_printf(NULL, FONT_HUD, 96, 54, "ALPHA 0.3  by Xenocide21");
     rdpq_text_printf(NULL, FONT_HUD, 40, 76, "HMS KING GEORGE V  vs  BISMARCK");
     rdpq_text_printf(NULL, FONT_HUD, 16, 100, "STICK      AIM GUNS   Z      FIRE SALVO");
     rdpq_text_printf(NULL, FONT_HUD, 16, 112, "C UP/DN    ENGINE     R      SECONDARY");

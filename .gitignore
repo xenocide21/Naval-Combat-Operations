@@ -2,4 +2,4 @@ build/
 *.z64
 *.elf
 *.dfs
-build_test/
+build_*/

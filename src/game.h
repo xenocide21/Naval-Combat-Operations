@@ -49,6 +49,7 @@ typedef struct {
     int nturrets;
     turret_def_t tur[MAX_TURRETS];
     float barrel_len;
+    float turret_rate;     /* main turret traverse, radians/s (game time) */
     float shell_speed;     /* main battery muzzle velocity, units/s */
     float main_reload;     /* seconds */
     float main_damage;     /* per shell */
@@ -76,6 +77,8 @@ typedef struct {
     float rudder;              /* -1 (port) .. +1 (starboard) */
     float aim_rel;             /* commanded gun bearing, relative to the bow */
     float aim_elev;            /* commanded gun elevation, radians */
+    float aim_range;           /* reticle range, units (player aiming) */
+    float aim_vx, aim_vy;      /* smoothed reticle velocity */
     float cur_elev;            /* actual barrel elevation */
     turret_t tur[MAX_TURRETS];
     float sec_reload;
