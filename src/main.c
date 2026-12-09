@@ -574,6 +574,11 @@ static void scripted_pad(int si, float t, float dt)
     float brg = atan2f(e->x - s->x, e->z - s->z);
     float side = wrap_angle(s->h - brg) >= 0.0f ? 1.0f : -1.0f;
     float want = wrap_angle(brg + side * 1.2f - s->h);
+    {
+        float edx = e->x - s->x, edz = e->z - s->z;
+        if (edx * edx + edz * edz > powf(max_range(s->c->shell_speed) * 0.85f, 2.0f))
+            want = wrap_angle(brg - s->h);      /* out of range: close in */
+    }
 #ifndef AUTOTEST_COLLIDE
     if (want > 0.08f) hd.c_left = 1; else if (want < -0.08f) hd.c_right = 1;
 #else
@@ -1371,8 +1376,9 @@ static void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t
         glPopMatrix();
     }
     prof_mark(PF_ISL);
-    for (int i = -10; i <= 10; i++) {       /* map-edge posts every 2 km */
-        float pp = i * MAP_HALF / 10.0f;
+    int nposts = (int)(MAP_HALF / 400.0f);
+    for (int i = -nposts; i <= nposts; i++) {   /* map-edge posts every 4 km */
+        float pp = i * 400.0f;
         const float px[4] = { pp, pp, -MAP_HALF, MAP_HALF }, pz[4] = { -MAP_HALF, MAP_HALF, pp, pp };
         for (int k = 0; k < 4; k++) {
             if (!cull_visible(&cull, px[k], pz[k], 2.0f)) continue;

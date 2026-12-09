@@ -2,8 +2,8 @@
 
 ## Alpha 0.7 (2026-12-08)
 
-- Three 40 km x 40 km maps, chosen with the D-pad on the title screen (the online host's choice is sent to everyone): Open Atlantic (a few islets, long-range duel), Archipelago (17 islands with channels), Coastal Strait (mountainous coast, island chain, 17 km channel)
-- Real gun ranges with 4x time: King George V about 33.5 km, Bismarck about 36.5 km; shells fly about 6-12 s; secondaries still reach 2.2 km. Fleets start 28 km apart
+- Three 100 km x 100 km maps, chosen with the D-pad on the title screen (the online host's choice is sent to everyone): Open Atlantic (a few islets, long-range duel), Archipelago (40 islands: a dense group about 40 km across with channels, more farther out), Coastal Strait (mountainous coast the length of the map, island chain with gaps, 43 km channel); islands placed by `tools/genmaps.py` with a fixed seed
+- Real gun ranges with 4x time: King George V about 33.5 km, Bismarck about 36.5 km; shells fly about 6-12 s; secondaries still reach 2.2 km. Fleets start 45 km apart, out of gun range, so battles open with an approach
 - Camera-relative rendering, scaled for long views, so the big maps stay within the N64's 16-bit vertex range; the scope sees out to about 39 km, clear to the fall of shot
 - Enemy markers keep their on-screen size in the scope
 - Shells take fine steps near the water so fast shells can't pass through a hull

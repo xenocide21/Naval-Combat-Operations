@@ -32,7 +32,7 @@ typedef struct { float r, g, b; } rgb_t;
 
 /* Maps: a square sea with islands (cones). */
 typedef struct { float x, z, r, h; } island_t;
-#define MAX_ISLANDS 32
+#define MAX_ISLANDS 48
 typedef struct {
     const char *name;
     float half;                 /* the map spans -half..+half on x and z */
