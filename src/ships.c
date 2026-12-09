@@ -22,8 +22,8 @@ const shipclass_t CLASS_KGV = {
         { .z = -7.0f, .y = 0.0f, .facing = PI_F, .barrels = 4, .w = 2.0f, .d = 2.3f },
     },
     .barrel_len = 3.2f, .turret_rate = 0.17f,
-    .shell_speed = 80.0f, .main_reload = 12.0f, .main_damage = 7.0f,
-    .sec_speed = 50.0f, .sec_reload = 4.0f, .sec_shells = 4,
+    .shell_speed = 366.0f, .main_reload = 12.0f, .main_damage = 7.0f,
+    .sec_speed = 96.5f, .sec_reload = 4.0f, .sec_shells = 4,
     .super_z0 = -3.0f, .super_z1 = 2.2f, .super_h = 3.4f,
     .funnels = 2, .funnel_z = { 0.4f, -1.8f },
     .hull = { 0.60f, 0.62f, 0.65f }, .deck = { 0.52f, 0.48f, 0.40f },
@@ -44,8 +44,8 @@ const shipclass_t CLASS_BISMARCK = {
         { .z = -8.2f, .y = 0.0f, .facing = PI_F, .barrels = 2, .w = 1.9f, .d = 2.2f },
     },
     .barrel_len = 3.4f, .turret_rate = 0.19f,
-    .shell_speed = 82.0f, .main_reload = 13.0f, .main_damage = 8.0f,
-    .sec_speed = 50.0f, .sec_reload = 4.0f, .sec_shells = 4,
+    .shell_speed = 382.0f, .main_reload = 13.0f, .main_damage = 8.0f,
+    .sec_speed = 96.5f, .sec_reload = 4.0f, .sec_shells = 4,
     .super_z0 = -3.8f, .super_z1 = 3.0f, .super_h = 3.6f,
     .funnels = 1, .funnel_z = { -0.4f, 0.0f },
     .hull = { 0.45f, 0.47f, 0.50f }, .deck = { 0.50f, 0.46f, 0.38f },
@@ -246,7 +246,8 @@ void draw_ship(const ship_t *s, int lod)
     }
 
     glPushMatrix();
-    glTranslatef(s->x, sink_y, s->z);
+    glTranslatef((s->x - g_ro_x) * g_irs, sink_y * g_irs, (s->z - g_ro_z) * g_irs);
+    if (g_irs != 1.0f) glScalef(g_irs, g_irs, g_irs);
     glRotatef(RAD2DEG(s->h), 0.0f, 1.0f, 0.0f);
     if (roll > 0.0f) glRotatef(roll, 0.0f, 0.0f, 1.0f);
 

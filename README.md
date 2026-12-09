@@ -2,9 +2,10 @@
 
 A WWII naval battle game for the Nintendo 64, built with [libdragon](https://github.com/DragonMinded/libdragon) (preview branch, OpenGL). By Xenocide21, built with AI assistance (Claude).
 
-## Alpha 0.6
+## Alpha 0.7
 
-- One 10 km x 10 km sea with seven islands and a marked map edge
+- Three 40 km x 40 km seas, picked on the title screen with the D-pad: Open Atlantic, Archipelago and Coastal Strait; map edges marked with posts every 2 km
+- Real gun ranges (King George V about 33.5 km, Bismarck about 36.5 km) with time running 4x: ships and shells move 4 times faster than real life, the speed readout shows real knots
 - HMS King George V (10 x 14-inch guns in A quad, B twin and Y quad turrets) vs Bismarck (8 x 15-inch guns in Anton, Bruno, Caesar and Dora)
 - Engine telegraph from Full Astern to Full Ahead, rudder, island grounding
 - Main battery: turrets train toward your gun bearing within their firing arcs, barrels elevate, shells fly real arcs with dispersion and flight time

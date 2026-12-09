@@ -17,8 +17,8 @@
 #define DEG2RAD(d)    ((d) * (PI_F / 180.0f))
 #define RAD2DEG(r)    ((r) * (180.0f / PI_F))
 
-#define MAP_HALF      500.0f      /* map is 1000 x 1000 units (10 km square) */
-#define GRAVITY       10.7f       /* tuned so main-gun ranges fit the map */
+#define MAP_HALF      (g_map->half)  /* half the side of the current map, units */
+#define GRAVITY       40.0f       /* with 4x time: real maximum gun ranges, about 1/4 of real flight times */
 #define KNOTS_TO_UPS  0.2f        /* knots -> units per second (4x time compression) */
 
 #define MAX_TURRETS   4
@@ -29,6 +29,25 @@
 #define ZOOM_LEVELS   10
 
 typedef struct { float r, g, b; } rgb_t;
+
+/* Maps: a square sea with islands (cones). */
+typedef struct { float x, z, r, h; } island_t;
+#define MAX_ISLANDS 32
+typedef struct {
+    const char *name;
+    float half;                 /* the map spans -half..+half on x and z */
+    float spawn_z;              /* fleets start at -spawn_z (Royal Navy) and +spawn_z */
+    int n;
+    island_t isl[MAX_ISLANDS];
+} map_t;
+extern const map_t *g_map;
+extern const int NUM_MAPS;
+const map_t *map_get(int i);
+
+/* Rendering is relative to the camera (the RSP's 16-bit vertices only reach
+ * about +/-1024 units) and scaled down for long views: render space =
+ * (world - origin) * g_irs. */
+extern float g_ro_x, g_ro_z, g_irs;
 
 typedef struct {
     float z;          /* position along the hull */

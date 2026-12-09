@@ -2,7 +2,7 @@
  * Naval Combat Operations - alpha 0.5
  * Nintendo 64, libdragon (preview branch, OpenGL).
  *
- * HMS King George V vs Bismarck on a 10 km sea with islands.
+ * HMS King George V vs Bismarck on 40 km seas with islands.
  * Player 1 commands King George V. Player 2 (controller 2) commands Bismarck
  * in split screen; with no second controller, Bismarck is computer-controlled.
  */
@@ -34,17 +34,40 @@ static const float TP_FOGEND[3] = { 480.0f, 520.0f, 560.0f };
 /* Scope zoom levels 4-10: field of view in degrees. */
 static const float SCOPE_FOV[7] = { 32.0f, 22.0f, 15.0f, 10.0f, 7.0f, 4.8f, 3.2f };
 
-typedef struct { float x, z, r, h; } island_t;
-static const island_t ISLANDS[] = {
-    {    0.0f,    0.0f, 40.0f, 14.0f },
-    { -180.0f,  120.0f, 30.0f, 10.0f },
-    {  170.0f, -140.0f, 35.0f, 12.0f },
-    { -260.0f, -230.0f, 25.0f,  9.0f },
-    {  250.0f,  260.0f, 28.0f, 10.0f },
-    {   70.0f,  190.0f, 18.0f,  7.0f },
-    {  -95.0f, -150.0f, 20.0f,  8.0f },
-};
-#define NUM_ISLANDS (int)(sizeof(ISLANDS) / sizeof(ISLANDS[0]))
+#define ISLANDS     (g_map->isl)
+#define NUM_ISLANDS (g_map->n)
+
+/* render transform (see game.h) */
+float g_ro_x, g_ro_z, g_irs = 1.0f;
+/* A world-space vertex in render space. */
+static inline void wv(float x, float y, float z)
+{
+    glVertex3f((x - g_ro_x) * g_irs, y * g_irs, (z - g_ro_z) * g_irs);
+}
+/* Place a display list drawn in local units at a world position. */
+static void push_at(float x, float y, float z)
+{
+    glPushMatrix();
+    glTranslatef((x - g_ro_x) * g_irs, y * g_irs, (z - g_ro_z) * g_irs);
+    if (g_irs != 1.0f) glScalef(g_irs, g_irs, g_irs);
+}
+/* Markers and reticles are drawn without depth or fog at any range. One
+ * beyond the view's far distance is moved in along the line of sight and
+ * shrunk by the same factor, which looks identical on screen. Returns the
+ * factor. */
+static float g_pull_lim = 1000.0f;
+/* Marker sizes are set for the 60-degree chase view; narrower views (the
+ * scope) shrink them by this so they keep the same size on screen. */
+static float g_mark_k = 1.0f;
+static float pull_in(const float eye[3], float *x, float *y, float *z)
+{
+    float dx = *x - eye[0], dy = *y - eye[1], dz = *z - eye[2];
+    float d = sqrtf(dx * dx + dy * dy + dz * dz);
+    if (d <= g_pull_lim) return 1.0f;
+    float k = g_pull_lim / d;
+    *x = eye[0] + dx * k; *y = eye[1] + dy * k; *z = eye[2] + dz * k;
+    return k;
+}
 
 /* ---------------------------------------------------------------- state */
 
@@ -73,6 +96,15 @@ static particle_t parts[MAX_PARTICLES];
 
 enum { ST_TITLE, ST_PLAY, ST_OVER };
 static int game_state = ST_TITLE;
+#ifndef START_MAP
+#define START_MAP 0
+#endif
+static int g_map_index = START_MAP;
+static void set_map(int i)
+{
+    g_map_index = ((i % NUM_MAPS) + NUM_MAPS) % NUM_MAPS;
+    g_map = map_get(g_map_index);
+}
 static bool paused = false;
 /* Network play (Orion NetCart): the host runs the battle; clients send
  * commands and show the host's state. NET_OFF = local play. */
@@ -252,8 +284,10 @@ static bool predict_hit(const shell_t *sh, const ship_t *target)
     shell_t s = *sh;
     ship_t t = *target;
     float tv = ship_speed_ups(&t);
-    const float dt = 1.0f / 60.0f;
-    for (int step = 0; step < 60 * 25; step++) {
+    float t_left = 25.0f;
+    while (t_left > 0.0f) {
+        float dt = s.y > 12.0f ? 1.0f / 30.0f : 1.0f / 300.0f;   /* fine steps near the water */
+        t_left -= dt;
         s.vy -= GRAVITY * dt;
         s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt;
         t.x += sinf(t.h) * tv * dt;
@@ -421,9 +455,10 @@ static void new_game(int per_team)
     for (int team = 0; team < 2; team++) {
         for (int k = 0; k < per_team; k++) {
             int idx = team * per_team + k;
-            float x = (k - (per_team - 1) * 0.5f) * 70.0f + (team ? 30.0f : 0.0f);
+            float x = (k - (per_team - 1) * 0.5f) * 120.0f + (team ? 60.0f : 0.0f);
+            float z = g_map->spawn_z;
             reset_ship(&ships[idx], team ? &CLASS_BISMARCK : &CLASS_KGV, team,
-                       x, team ? 330.0f : -330.0f, team ? PI_F : 0.0f, true);
+                       x, team ? z : -z, team ? PI_F : 0.0f, true);
             ships[idx].player = -1;
         }
     }
@@ -488,7 +523,7 @@ static void apply_pad(int si, joypad_buttons_t pr, joypad_buttons_t hd, joypad_i
     float fov = DEG2RAD(s->zoom <= 3 ? 60.0f : SCOPE_FOV[s->zoom - 4]);
     float maxr = max_range(s->c->shell_speed) * 0.995f;
     float tvx = ax * fov * 0.9f;
-    float tvy = s->zoom <= 3 ? ay * 300.0f : ay * fmaxf(40.0f, s->aim_range * fov * 1.5f);
+    float tvy = s->zoom <= 3 ? ay * maxr * 0.12f : ay * fmaxf(40.0f, s->aim_range * fov * 1.5f);
     float k = clampf(dt * 12.0f, 0.0f, 1.0f);          /* ease in and out */
     s->aim_vx += (tvx - s->aim_vx) * k;
     s->aim_vy += (tvy - s->aim_vy) * k;
@@ -579,11 +614,12 @@ static void ai_update(int si, float dt)
     float dist = sqrtf(dx * dx + dz * dz);
     float bearing = atan2f(dx, dz);
 
-    /* Manoeuvre: close to ~380 units then run broadside. */
+    /* Manoeuvre: close to about 55-70% of maximum gun range, then run
+     * broadside; open the range again if the enemy gets within 35%. */
     float side = wrap_angle(s->h - bearing) >= 0.0f ? 1.0f : -1.0f;
-    float desired;
-    if (dist > 460.0f)      desired = bearing + 0.6f * side;
-    else if (dist < 280.0f) desired = bearing + 2.3f * side;
+    float desired, maxr = max_range(s->c->shell_speed);
+    if (dist > maxr * 0.7f)       desired = bearing + 0.6f * side;
+    else if (dist < maxr * 0.35f) desired = bearing + 2.3f * side;
     else                    desired = bearing + (PI_F * 0.5f) * side;
 
     /* Avoid islands ahead */
@@ -596,7 +632,7 @@ static void ai_update(int si, float dt)
         }
     }
     /* Stay off the map edge */
-    if (fabsf(s->x) > MAP_HALF - 90.0f || fabsf(s->z) > MAP_HALF - 90.0f)
+    if (fabsf(s->x) > MAP_HALF - 200.0f || fabsf(s->z) > MAP_HALF - 200.0f)
         desired = atan2f(-s->x, -s->z);
 
     s->rudder = clampf(-wrap_angle(desired - s->h) * 2.5f, -1.0f, 1.0f);
@@ -824,11 +860,20 @@ static void update_bullet_cams(void)
 
 static void update_shells(float dt)
 {
-    const int SUB = 3;
-    float sdt = dt / SUB;
     for (int i = 0; i < MAX_SHELLS; i++) {
         shell_t *sh = &shells[i];
         if (!sh->active) continue;
+        /* Shells cover up to ~6 units a frame. High in the air a few steps do;
+         * near the water (ship height) step at most ~1 unit so none can pass
+         * through a hull between steps. */
+        int SUB = 3;
+        if (sh->y + sh->vy * dt < 12.0f) {
+            float sp = sqrtf(sh->vx * sh->vx + sh->vy * sh->vy + sh->vz * sh->vz);
+            SUB = (int)(sp * dt) + 1;
+            if (SUB < 3) SUB = 3;
+            if (SUB > 32) SUB = 32;
+        }
+        float sdt = dt / SUB;
         for (int k = 0; k < SUB && sh->active; k++) {
             sh->vy -= GRAVITY * sdt;
             sh->x += sh->vx * sdt; sh->y += sh->vy * sdt; sh->z += sh->vz * sdt;
@@ -857,7 +902,7 @@ static void update_shells(float dt)
                 spawn_particle(sh->big ? P_SPLASH_BIG : P_SPLASH_SMALL, sh->x, 0.0f, sh->z);
                 sh->active = false;
                 shell_ended(i, false, sh->x, 0.0f, sh->z, sh);
-            } else if (fabsf(sh->x) > 800.0f || fabsf(sh->z) > 800.0f) {
+            } else if (fabsf(sh->x) > MAP_HALF + 500.0f || fabsf(sh->z) > MAP_HALF + 500.0f) {
                 sh->active = false;
                 shell_ended(i, false, sh->x, sh->y, sh->z, sh);
             }
@@ -893,8 +938,9 @@ static void cube(float x, float y, float z, float hw, float h, float r, float g,
 
 /* World geometry recorded once into display lists (see ships.c). */
 #define SEA_SEG_MAX 12
-static GLuint dl_sea[SEA_SEG_MAX], dl_island[16], dl_island_far[16], dl_post;
-static void emit_island(int k, int seg);
+#define MAX_MAPS 8
+static GLuint dl_sea[SEA_SEG_MAX], dl_island[MAX_MAPS][MAX_ISLANDS], dl_island_far[MAX_MAPS][MAX_ISLANDS], dl_post;
+static void emit_island(const island_t *is, int seg);
 
 /* Sea: rings of quads around the camera. Fog is computed per vertex, so
  * rings that get wider with distance give a smooth fog gradient with few
@@ -925,11 +971,18 @@ static void world_build_lists(void)
         dl_sea[k] = glGenLists(1);
         glNewList(dl_sea[k], GL_COMPILE); emit_sea(k); glEndList();
     }
-    for (int k = 0; k < NUM_ISLANDS; k++) {
-        dl_island[k] = glGenLists(1);
-        glNewList(dl_island[k], GL_COMPILE); emit_island(k, 8); glEndList();
-        dl_island_far[k] = glGenLists(1);
-        glNewList(dl_island_far[k], GL_COMPILE); emit_island(k, 5); glEndList();
+    /* islands of every map, in island-local units (placed with push_at);
+     * big islands get more sides */
+    for (int m = 0; m < NUM_MAPS && m < MAX_MAPS; m++) {
+        const map_t *mp = map_get(m);
+        for (int k = 0; k < mp->n; k++) {
+            const island_t *is = &mp->isl[k];
+            int seg = is->r > 120.0f ? 14 : (is->r > 60.0f ? 10 : 8);
+            dl_island[m][k] = glGenLists(1);
+            glNewList(dl_island[m][k], GL_COMPILE); emit_island(is, seg); glEndList();
+            dl_island_far[m][k] = glGenLists(1);
+            glNewList(dl_island_far[m][k], GL_COMPILE); emit_island(is, seg > 8 ? 7 : 5); glEndList();
+        }
     }
     dl_post = glGenLists(1);
     glNewList(dl_post, GL_COMPILE); cube(0.0f, 0.0f, 0.0f, 0.6f, 8.0f, 0.8f, 0.15f, 0.12f); glEndList();
@@ -964,7 +1017,7 @@ static bool cull_visible(const cull_t *c, float x, float z, float r)
     return along / d >= c->cos_half - sin_r;
 }
 
-static void draw_sea(float fx, float fz, const cull_t *cull)
+static void draw_sea(float far, const cull_t *cull)
 {
     glDepthMask(GL_FALSE);
     glDisable(GL_DEPTH_TEST);      /* the sea is drawn first: nothing to test against */
@@ -973,8 +1026,9 @@ static void draw_sea(float fx, float fz, const cull_t *cull)
      * every vertex kept well inside that range. Fog is per vertex, so the near
      * sea is small tiles; checker tiles also give a sense of motion. */
     /* only the sectors facing the camera's view direction */
-    glPushMatrix();
-    glTranslatef(fx, 0.0f, fz);
+    glPushMatrix();                /* the render origin is the camera */
+    float sea_scale = fmaxf(1.0f, far / 980.0f) * g_irs;
+    if (sea_scale != 1.0f) glScalef(sea_scale, 1.0f, sea_scale);
     float view_yaw = atan2f(cull->fx, cull->fz);
     float limit = acosf(clampf(cull->cos_half, -1.0f, 1.0f)) + PI_F / SEA_SEG + 0.35f;
     for (int k = 0; k < SEA_SEG; k++) {
@@ -994,8 +1048,8 @@ static void draw_sea(float fx, float fz, const cull_t *cull)
         float dirx = sinf(sp->h), dirz = cosf(sp->h);
         int n = 0;
         glBegin(GL_TRIANGLE_STRIP);
-        glVertex3f(px - dirz * 0.8f, 0.0f, pz + dirx * 0.8f);
-        glVertex3f(px + dirz * 0.8f, 0.0f, pz - dirx * 0.8f);
+        wv(px - dirz * 0.8f, 0.0f, pz + dirx * 0.8f);
+        wv(px + dirz * 0.8f, 0.0f, pz - dirx * 0.8f);
         for (int k = 1; k <= WAKE_POINTS; k += 2) {
             int idx = (sp->wake_head - k + WAKE_POINTS * 2) % WAKE_POINTS;
             float a = sp->wake_age[idx];
@@ -1004,8 +1058,8 @@ static void draw_sea(float fx, float fz, const cull_t *cull)
             float dx = px - wx, dz = pz - wz, l = sqrtf(dx * dx + dz * dz);
             if (l > 0.01f) { dirx = dx / l; dirz = dz / l; }
             float w = 0.8f + a * 0.6f;
-            glVertex3f(wx - dirz * w, 0.0f, wz + dirx * w);
-            glVertex3f(wx + dirz * w, 0.0f, wz - dirx * w);
+            wv(wx - dirz * w, 0.0f, wz + dirx * w);
+            wv(wx + dirz * w, 0.0f, wz - dirx * w);
             px = wx; pz = wz; n++;
         }
         glEnd();
@@ -1015,10 +1069,9 @@ static void draw_sea(float fx, float fz, const cull_t *cull)
     glDepthMask(GL_TRUE);
 }
 
-static void emit_island(int k, int SEG)
+static void emit_island(const island_t *is, int SEG)
 {
     {
-        const island_t *is = &ISLANDS[k];
         float rr[3] = { is->r, is->r * 0.85f, is->r * 0.45f };
         float yy[3] = { -0.5f, 1.2f, is->h * 0.7f };
         glBegin(GL_QUADS);
@@ -1027,10 +1080,10 @@ static void emit_island(int k, int SEG)
             else           glColor3f(0.28f, 0.45f, 0.22f);
             for (int i = 0; i < SEG; i++) {
                 float a0 = TWO_PI_F * i / SEG, a1 = TWO_PI_F * (i + 1) / SEG;
-                glVertex3f(is->x + sinf(a0) * rr[ring], yy[ring], is->z + cosf(a0) * rr[ring]);
-                glVertex3f(is->x + sinf(a1) * rr[ring], yy[ring], is->z + cosf(a1) * rr[ring]);
-                glVertex3f(is->x + sinf(a1) * rr[ring + 1], yy[ring + 1], is->z + cosf(a1) * rr[ring + 1]);
-                glVertex3f(is->x + sinf(a0) * rr[ring + 1], yy[ring + 1], is->z + cosf(a0) * rr[ring + 1]);
+                glVertex3f(sinf(a0) * rr[ring], yy[ring], cosf(a0) * rr[ring]);
+                glVertex3f(sinf(a1) * rr[ring], yy[ring], cosf(a1) * rr[ring]);
+                glVertex3f(sinf(a1) * rr[ring + 1], yy[ring + 1], cosf(a1) * rr[ring + 1]);
+                glVertex3f(sinf(a0) * rr[ring + 1], yy[ring + 1], cosf(a0) * rr[ring + 1]);
             }
         }
         glEnd();
@@ -1038,9 +1091,9 @@ static void emit_island(int k, int SEG)
         glColor3f(0.22f, 0.36f, 0.18f);
         for (int i = 0; i < SEG; i++) {
             float a0 = TWO_PI_F * i / SEG, a1 = TWO_PI_F * (i + 1) / SEG;
-            glVertex3f(is->x + sinf(a0) * rr[2], yy[2], is->z + cosf(a0) * rr[2]);
-            glVertex3f(is->x + sinf(a1) * rr[2], yy[2], is->z + cosf(a1) * rr[2]);
-            glVertex3f(is->x, is->h, is->z);
+            glVertex3f(sinf(a0) * rr[2], yy[2], cosf(a0) * rr[2]);
+            glVertex3f(sinf(a1) * rr[2], yy[2], cosf(a1) * rr[2]);
+            glVertex3f(0.0f, is->h, 0.0f);
         }
         glEnd();
     }
@@ -1106,10 +1159,10 @@ static void draw_effects(const float eye[3], const cull_t *cull)
  * the camera's right vector (rx, rz) and world up, around (cx, cy, cz). */
 static void bb_quad(float cx, float cy, float cz, float rx, float rz, float x0, float x1, float y0, float y1)
 {
-    glVertex3f(cx + rx * x0, cy + y0, cz + rz * x0);
-    glVertex3f(cx + rx * x1, cy + y0, cz + rz * x1);
-    glVertex3f(cx + rx * x1, cy + y1, cz + rz * x1);
-    glVertex3f(cx + rx * x0, cy + y1, cz + rz * x0);
+    wv(cx + rx * x0, cy + y0, cz + rz * x0);
+    wv(cx + rx * x1, cy + y0, cz + rz * x1);
+    wv(cx + rx * x1, cy + y1, cz + rz * x1);
+    wv(cx + rx * x0, cy + y1, cz + rz * x0);
 }
 
 /* The next turret to fire, for the "where the guns point" marker. */
@@ -1154,7 +1207,10 @@ static void draw_reticles(int viewer, const float eye[3], bool scope)
         float sz = fmaxf(1.0f, d * 0.022f);
         float yaw = atan2f(dx, dz);
         float rx = cosf(yaw), rz = -sinf(yaw);
-        float cy = sz * 0.6f, t = sz * 0.12f, gap = sz * 0.3f;
+        float cy = sz * 0.6f;
+        float k = pull_in(eye, &ax, &cy, &az);
+        sz *= k;
+        float t = sz * 0.12f, gap = sz * 0.3f;
         glColor3f(1.0f, 1.0f, 1.0f);
         bb_quad(ax, cy, az, rx, rz, -sz, -gap, -t, t);       /* left  */
         bb_quad(ax, cy, az, rx, rz, gap, sz, -t, t);         /* right */
@@ -1169,6 +1225,7 @@ static void draw_reticles(int viewer, const float eye[3], bool scope)
         float yaw = atan2f(dx, dz);
         float rx = cosf(yaw), rz = -sinf(yaw);
         float cy = scope ? sz * 0.6f : fmaxf(1.0f, d * 0.022f) * 0.6f;
+        sz *= pull_in(eye, &gx, &cy, &gz);
         bool loaded = s->tur[g].reload <= 0.0f;
         if (!loaded)                       glColor3f(0.90f, 0.51f, 0.16f);
         else if (turret_on_target(s, g))   glColor3f(0.31f, 0.86f, 0.35f);
@@ -1189,7 +1246,7 @@ static void draw_markers(int viewer, const float eye[3])
         if (i == viewer || (ships[i].sinking && ships[i].sink_t > 4.0f)) continue;
         float dx = ships[i].x - eye[0], dz = ships[i].z - eye[2];
         float d = sqrtf(dx * dx + dz * dz);
-        float s = fmaxf(1.5f, d * 0.018f);
+        float s = fmaxf(1.5f, d * 0.018f) * g_mark_k;
         float yaw = atan2f(dx, dz);
         float rx = cosf(yaw) * s, rz = -sinf(yaw) * s;
         float y = 10.0f + s;
@@ -1197,9 +1254,12 @@ static void draw_markers(int viewer, const float eye[3])
         if (!enemy) { s *= 0.6f; rx *= 0.6f; rz *= 0.6f; glColor3f(0.3f, 0.6f, 1.0f); }
         else if (i == ships[viewer].target) glColor3f(1.0f, 0.85f, 0.2f);   /* your target */
         else glColor3f(1.0f, 0.3f, 0.25f);
-        glVertex3f(ships[i].x - rx, y + s * 1.4f, ships[i].z - rz);
-        glVertex3f(ships[i].x + rx, y + s * 1.4f, ships[i].z + rz);
-        glVertex3f(ships[i].x, y, ships[i].z);
+        float bx = ships[i].x, bz = ships[i].z;
+        float k = pull_in(eye, &bx, &y, &bz);
+        s *= k; rx *= k; rz *= k;
+        wv(bx - rx, y + s * 1.4f, bz - rz);
+        wv(bx + rx, y + s * 1.4f, bz + rz);
+        wv(bx, y, bz);
     }
     glEnd();
     glEnable(GL_DEPTH_TEST);
@@ -1222,7 +1282,7 @@ static view_t compute_view(const ship_t *s)
     if (s->cam_hold > 0.0f) {
         memcpy(v.eye, s->hold_eye, sizeof(v.eye));
         memcpy(v.at, s->hold_at, sizeof(v.at));
-        v.fov = 45.0f; v.fog_start = 450.0f; v.fog_end = 1000.0f; v.bullet = true;
+        v.fov = 45.0f; v.fog_start = 450.0f; v.fog_end = 1000.0f; v.zfar = 1020.0f; v.bullet = true;
         return v;
     }
     if (s->cam_shell >= 0 && shells[s->cam_shell].active) {
@@ -1231,7 +1291,7 @@ static view_t compute_view(const ship_t *s)
         float nx = sh->vx / sp, ny = sh->vy / sp, nz = sh->vz / sp;
         v.eye[0] = sh->x - nx * 6.0f; v.eye[1] = sh->y - ny * 6.0f + 1.5f; v.eye[2] = sh->z - nz * 6.0f;
         v.at[0] = sh->x + nx * 10.0f; v.at[1] = sh->y + ny * 10.0f; v.at[2] = sh->z + nz * 10.0f;
-        v.fov = 50.0f; v.fog_start = 450.0f; v.fog_end = 1000.0f; v.bullet = true;
+        v.fov = 50.0f; v.fog_start = 450.0f; v.fog_end = 1000.0f; v.zfar = 1020.0f; v.bullet = true;
         return v;
     }
     if (s->zoom <= 3) {
@@ -1240,7 +1300,7 @@ static view_t compute_view(const ship_t *s)
         v.at[0] = s->x + dx * 40.0f;       v.at[1] = 2.0f;      v.at[2] = s->z + dz * 40.0f;
         v.fog_end = TP_FOGEND[k];
         v.fog_start = v.fog_end * 0.35f;
-        v.zfar = 1500.0f;
+        v.zfar = v.fog_end + 20.0f;
         return v;
     }
     /* Scope: look from the bridge toward where the guns will land. */
@@ -1249,8 +1309,9 @@ static view_t compute_view(const ship_t *s)
     v.at[0] = s->x + dx * D;             v.at[1] = 0.0f; v.at[2] = s->z + dz * D;
     v.fov = SCOPE_FOV[s->zoom - 4];
     v.znear = 4.0f;
-    v.fog_end = clampf(D + 300.0f, 650.0f, 1000.0f);  /* RSP fog limit ~1023 */
-    v.fog_start = v.fog_end * 0.6f;
+    /* see past the fall of shot; the render scale keeps fog in the RSP's range */
+    v.fog_end = clampf(D + 800.0f, 650.0f, 3900.0f);
+    v.fog_start = v.fog_end * 0.8f;          /* clear out to the fall of shot */
     v.zfar = v.fog_end + 20.0f;
     v.scope = true;
     return v;
@@ -1275,37 +1336,47 @@ static void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t
     glViewport(vx, vy, vw, vh);
     glScissor(vx, vy, vw, vh);
 
+    /* Render space: origin at the camera, scaled so the far distance stays
+     * under ~950 units (16-bit RSP vertices and fog). */
+    g_ro_x = v.eye[0]; g_ro_z = v.eye[2];
+    g_irs = v.zfar > 950.0f ? 950.0f / v.zfar : 1.0f;
+    g_pull_lim = v.zfar * 0.8f;
+    g_mark_k = v.scope ? tanf(DEG2RAD(v.fov) * 0.5f) / tanf(DEG2RAD(30.0f)) : 1.0f;
+
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
-    gluPerspective(v.fov, (float)vw / (float)vh, v.znear, v.zfar);
+    gluPerspective(v.fov, (float)vw / (float)vh, v.znear * g_irs, v.zfar * g_irs);
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
-    gluLookAt(v.eye[0], v.eye[1], v.eye[2], v.at[0], v.at[1], v.at[2], 0.0f, 1.0f, 0.0f);
+    gluLookAt(0.0f, v.eye[1] * g_irs, 0.0f,
+              (v.at[0] - g_ro_x) * g_irs, v.at[1] * g_irs, (v.at[2] - g_ro_z) * g_irs, 0.0f, 1.0f, 0.0f);
 
-    glFogf(GL_FOG_START, v.fog_start);
-    glFogf(GL_FOG_END, v.fog_end);
+    glFogf(GL_FOG_START, v.fog_start * g_irs);
+    glFogf(GL_FOG_END, v.fog_end * g_irs);
     glFogfv(GL_FOG_COLOR, SKY);
 
     float fx = v.scope ? v.at[0] : (v.bullet ? v.at[0] : s->x);
     float fz = v.scope ? v.at[2] : (v.bullet ? v.at[2] : s->z);
     cull_t cull = cull_setup(v.eye, v.at, v.fov, (float)vw / (float)vh, v.fog_end);
     prof_begin();
-    draw_sea(v.eye[0], v.eye[2], &cull);
+    draw_sea(v.zfar, &cull);
     (void)fx; (void)fz;
     prof_mark(PF_SEA);
     for (int k = 0; k < NUM_ISLANDS; k++) {
         if (!cull_visible(&cull, ISLANDS[k].x, ISLANDS[k].z, ISLANDS[k].r)) continue;
         float dx = ISLANDS[k].x - v.eye[0], dz = ISLANDS[k].z - v.eye[2];
         float px = ISLANDS[k].r * 2.0f / ((sqrtf(dx * dx + dz * dz) + 1.0f) * 2.0f * cull.tan_half) * vh;
-        glCallList(px < 50.0f ? dl_island_far[k] : dl_island[k]);
+        push_at(ISLANDS[k].x, 0.0f, ISLANDS[k].z);
+        glCallList(px < 50.0f ? dl_island_far[g_map_index][k] : dl_island[g_map_index][k]);
+        glPopMatrix();
     }
     prof_mark(PF_ISL);
-    for (int i = -5; i <= 5; i++) {
-        float pp = i * 100.0f;
+    for (int i = -10; i <= 10; i++) {       /* map-edge posts every 2 km */
+        float pp = i * MAP_HALF / 10.0f;
         const float px[4] = { pp, pp, -MAP_HALF, MAP_HALF }, pz[4] = { -MAP_HALF, MAP_HALF, pp, pp };
         for (int k = 0; k < 4; k++) {
             if (!cull_visible(&cull, px[k], pz[k], 2.0f)) continue;
-            glPushMatrix(); glTranslatef(px[k], 0.0f, pz[k]); glCallList(dl_post); glPopMatrix();
+            push_at(px[k], 0.0f, pz[k]); glCallList(dl_post); glPopMatrix();
         }
     }
     prof_mark(PF_BND);
@@ -1639,8 +1710,14 @@ static void render_title(void)
     rdpq_fill_rectangle(0, 196, 320, 240);
     rdpq_set_mode_standard();
     rdpq_text_printf(NULL, FONT_HUD, 68, 18, "^01NAVAL COMBAT OPERATIONS");
-    rdpq_text_printf(NULL, FONT_HUD, 96, 30, "ALPHA 0.6  by Xenocide21");
-    rdpq_text_printf(NULL, FONT_HUD, 40, 44, "HMS KING GEORGE V  vs  BISMARCK");
+    rdpq_text_printf(NULL, FONT_HUD, 96, 30, "ALPHA 0.7  by Xenocide21");
+    if (net_role == NET_CLIENT) {
+        rdpq_text_printf(NULL, FONT_HUD, 84, 44, "MAP: CHOSEN BY THE HOST");
+    } else {
+        char line[40];
+        snprintf(line, sizeof(line), "MAP  < %s >", g_map->name);
+        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(line) * 4, 44, "^01%s", line);
+    }
     draw_controls_panel(85, 52);
     rdpq_set_mode_standard();
     if (net_role != NET_OFF) {
@@ -1664,7 +1741,7 @@ static void render_title(void)
  * second plus every shot fired. Between states a client moves the ships on
  * itself and eases them toward the host's figures, so motion stays smooth
  * with internet latency. Packet layouts: NETPLAY.md. */
-#define NET_VERSION 1
+#define NET_VERSION 2
 #ifndef NET_AUTOSTART_PLAYERS
 #define NET_AUTOSTART_PLAYERS 2   /* test builds: host starts once this many are in */
 #endif
@@ -1779,7 +1856,7 @@ static void net_host_start(void)
     int per_team = team_humans[0] > team_humans[1] ? team_humans[0] : team_humans[1];
     if (per_team < 1) per_team = 1;
     pk_t p = { .n = 0 };
-    pk_u8(&p, PK_START); pk_u8(&p, NET_VERSION); pk_u8(&p, per_team); pk_u8(&p, peers);
+    pk_u8(&p, PK_START); pk_u8(&p, NET_VERSION); pk_u8(&p, per_team); pk_u8(&p, peers); pk_u8(&p, g_map_index);
     net_send(NET_BROADCAST, p.b, p.n);
     new_game_net(per_team, peers);
 }
@@ -1904,8 +1981,9 @@ static void net_poll(void)
             break;
         case PK_START:
             if (net_role == NET_CLIENT && game_state != ST_PLAY) {
-                unsigned ver = rd_u8(&r), per_team = rd_u8(&r), peers = rd_u8(&r);
+                unsigned ver = rd_u8(&r), per_team = rd_u8(&r), peers = rd_u8(&r), map = rd_u8(&r);
                 if (ver != NET_VERSION) { net_version_bad = true; break; }
+                set_map((int)map);
                 new_game_net((int)per_team, peers);
             }
             break;
@@ -2042,6 +2120,7 @@ int main(void)
     debugf("NCO: rdpq ok\n");
     gl_init();
     debugf("NCO: gl ok\n");
+    set_map(START_MAP);
     ships_build_models();
     world_build_lists();
     joypad_init();
@@ -2074,6 +2153,10 @@ int main(void)
                     if (joypad_get_buttons_pressed((joypad_port_t)p).start) joined[p] = !joined[p];
             render_title();
             joypad_buttons_t pr = joypad_get_buttons_pressed(JOYPAD_PORT_1);
+            if (net_role != NET_CLIENT) {           /* D-pad left/right: choose the map */
+                if (pr.d_left)  set_map(g_map_index - 1);
+                if (pr.d_right) set_map(g_map_index + 1);
+            }
 #if defined(AUTOTEST) || defined(PERFTEST)
             static int title_frames = 0;
 #ifndef NET_TEST

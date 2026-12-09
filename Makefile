@@ -15,6 +15,10 @@ include $(N64_INST)/include/n64.mk
 ifeq ($(AUTOTEST),1)
   CFLAGS += -DAUTOTEST
 endif
+# MAP=n: start on map n (0 Open Atlantic, 1 Archipelago, 2 Coastal Strait)
+ifneq ($(MAP),)
+  CFLAGS += -DSTART_MAP=$(MAP)
+endif
 # NETPLAYERS=n (with AUTOTEST=1): an online host starts the battle once n consoles are in
 ifneq ($(NETPLAYERS),)
   CFLAGS += -DNET_AUTOSTART_PLAYERS=$(NETPLAYERS) -DNET_TEST

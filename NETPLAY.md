@@ -31,7 +31,7 @@ the game simply plays offline.
    shows "GAME VERSIONS DIFFER".
 3. The lobby shows the console number, the players present (out of 4) and the
    ping.
-4. When 2 or more consoles are in, the host presses **Start**, which sends
+4. The host picks the map with the D-pad. When 2 or more consoles are in, the host presses **Start**, which sends
    **START** to everyone and opens the battle.
 5. After the result screen, the host presses **Start** to send **LOBBY**, and
    everyone goes back to the lobby.
@@ -44,7 +44,7 @@ Byte 0 is the packet type. Numbers are big-endian, and `f32` is an IEEE float.
 |---|---|---|
 | `H` HELLO | guest → host | version u8 |
 | `W` WELCOME | host → guest | version u8 |
-| `G` START | host → all | version u8, ships per team u8, peers mask u8 |
+| `G` START | host → all | version u8 (2), ships per team u8, peers mask u8, map u8 |
 | `C` COMMAND | guest → host, every frame | telegraph u8, rudder f32, aim bearing f32, aim elevation f32, fire count u8, secondary count u8 |
 | `S` STATE | host → all, 15 per second | seq u16, game state u8, winner u8, ship count u8, then per ship: x, z, heading, speed, rudder, hp, sink time, gun elevation, aim bearing, aim elevation (f32 each), turret bearings and reloads (f32 per turret slot), secondary reload f32, telegraph u8, sinking u8, next gun u8, target u8 |
 | `F` SHOTS | host → all, when guns fire | count u8, then per shell: owner u8, big u8, damage f32, position xyz f32, velocity xyz f32 |

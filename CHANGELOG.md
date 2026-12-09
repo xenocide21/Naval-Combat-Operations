@@ -1,5 +1,15 @@
 # Changelog
 
+## Alpha 0.7 (2026-12-08)
+
+- Three 40 km x 40 km maps, chosen with the D-pad on the title screen (the online host's choice is sent to everyone): Open Atlantic (a few islets, long-range duel), Archipelago (17 islands with channels), Coastal Strait (mountainous coast, island chain, 17 km channel)
+- Real gun ranges with 4x time: King George V about 33.5 km, Bismarck about 36.5 km; shells fly about 6-12 s; secondaries still reach 2.2 km. Fleets start 28 km apart
+- Camera-relative rendering, scaled for long views, so the big maps stay within the N64's 16-bit vertex range; the scope sees out to about 39 km, clear to the fall of shot
+- Enemy markers keep their on-screen size in the scope
+- Shells take fine steps near the water so fast shells can't pass through a hull
+- AI closes to about 55-70% of its gun range and opens the range under 35%
+- Network version 2 (START carries the map); test switch `MAP=n`
+
 ## Alpha 0.6 (2026-12-08)
 
 - Online play for up to 4 consoles (one player and one screen each) through the Orion web emulator's NetCart adapter: invite link, handshake, online lobby with ping, host-run battles with guests sending commands, AI takes over a ship whose player leaves; see NETPLAY.md
