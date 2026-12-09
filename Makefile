@@ -49,6 +49,7 @@ ifeq ($(PROFILE),1)
 endif
 
 all: $(ROMNAME).z64
+	python3 tools/netcart_tag.py $(ROMNAME).z64 "NAVAL COMBAT OPERATIONS"
 .PHONY: all
 
 C_FILES := $(shell find src -name '*.c')

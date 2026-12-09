@@ -1,6 +1,6 @@
 # Online play (Orion NetCart)
 
-Naval Combat Operations can link up to 4 consoles, one player and one screen
+Naval Combat Operations, the first official NetCart game, can link up to 4 consoles, one player and one screen
 each, through the Orion web emulator's NetCart adapter. The adapter is
 specified in ORION-NETCART.md, in the Orion package. The driver is
 `src/netcart.c`. On real hardware and other emulators there is no adapter, so
@@ -21,6 +21,14 @@ the game simply plays offline.
   - A guest who leaves mid-battle hands their ship to the AI.
   - If the host leaves, everyone returns to the lobby.
   - Pause is off online.
+
+## Adapter and ROM tag
+
+- **Unlock:** at startup the driver writes the key "ONET" to the adapter's ID
+  register to unlock it, then checks the ID and the version (2 or later).
+  Under NetCart spec 2 the adapter stays a pass-through until a game does this.
+- **ROM tag:** the ROM ends with the tag `ORION-NETCART:2:NAVAL COMBAT OPERATIONS`,
+  so a frontend can tell it supports online play.
 
 ## Handshake and lobby
 

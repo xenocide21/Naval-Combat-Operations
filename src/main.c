@@ -1819,7 +1819,7 @@ static void render_title(void)
     rdpq_fill_rectangle(0, 196, 320, 240);
     rdpq_set_mode_standard();
     rdpq_text_printf(NULL, FONT_HUD, 68, 18, "^01NAVAL COMBAT OPERATIONS");
-    rdpq_text_printf(NULL, FONT_HUD, 96, 30, "ALPHA 0.8  by Xenocide21");
+    rdpq_text_printf(NULL, FONT_HUD, 96, 30, "ALPHA 0.9  by Xenocide21");
     char line[48];
     if (net_role == NET_CLIENT) {
         rdpq_text_printf(NULL, FONT_HUD, 68, 40, "MAP: CHOSEN BY THE HOST");

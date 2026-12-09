@@ -23,6 +23,7 @@
 #define RX_WINDOW      0x2000
 
 #define ONET_ID        0x4F4E4554u   /* "ONET" */
+#define R_VERSION      0x0004
 #define ST_LINK        0x01
 #define CMD_SEND       1
 #define CMD_RX_NEXT    2
@@ -32,9 +33,16 @@ static inline void wr(uint32_t off, uint32_t v) { io_write(ONET_BASE + off, v); 
 
 static int present = -1;
 
+/* The adapter starts locked: until a game writes the key to the ID register,
+ * the window belongs to the cartridge. Unlock, then check the ID. Without an
+ * adapter the write goes to the cartridge (ROM ignores it) and the read
+ * returns ROM data, so it can't match. */
 bool net_present(void)
 {
-    if (present < 0) present = rd(R_ID) == ONET_ID;
+    if (present < 0) {
+        wr(R_ID, ONET_ID);
+        present = rd(R_ID) == ONET_ID && rd(R_VERSION) >= 2;
+    }
     return present == 1;
 }
 

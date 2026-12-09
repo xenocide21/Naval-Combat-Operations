@@ -1,5 +1,11 @@
 # Changelog
 
+## Alpha 0.9 (2026-12-08)
+
+- The first official NetCart game: unlocks the adapter with its key (NetCart spec 2, where the adapter stays a pure pass-through until a game asks for it, so it can never collide with a full-size ROM), and the ROM is tagged `ORION-NETCART:2:NAVAL COMBAT OPERATIONS` (`tools/netcart_tag.py`) so a frontend can tell it supports online play
+- Online, each console now starts with its seat's default ship (KGV, Bismarck, Iowa, Yamato); change it in the lobby
+- Needs the Orion core with NetCart spec 2 to play online; offline play is unchanged
+
 ## Alpha 0.8 (2026-12-08)
 
 - Ship data table (`src/ships.c`, documented in SHIPS.md): all 20 ships of the roster with real length, displacement, speed, gun range, reload, shell weight and belt armour; game values are worked out from them
