@@ -1,5 +1,13 @@
 # Changelog
 
+## Alpha 0.4 (2026-12-08)
+
+- Collision warning: course projected 8 s ahead on current speed and rudder; red arrow toward the obstacle (scope: in the black area; other views: screen edge) with a countdown, blinking under 3 s
+- Rumble Pak support: light pulsed rumble for an imminent collision, heavy rumble for hits taken, grounding and ramming
+- Ships now collide with each other (both stop), not only with islands
+- Controller diagram with the button layout on the title and pause screens
+- Test build switch `COLLIDE=1` steams the demo ship straight at an island
+
 ## Alpha 0.3 (2026-12-08)
 
 - Aim reticle in every view: a white cross on the water where shells will land, visible even when not zoomed

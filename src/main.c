@@ -1,5 +1,5 @@
 /*
- * Naval Combat Operations - alpha 0.3
+ * Naval Combat Operations - alpha 0.4
  * Nintendo 64, libdragon (preview branch, OpenGL).
  *
  * HMS King George V vs Bismarck on a 10 km sea with islands.
@@ -398,13 +398,21 @@ static void scripted_pad(int si, float t, float dt)
     static int tele_presses = 0;
 
     /* engine: two C-up presses to Standard */
+#ifdef AUTOTEST_COLLIDE
+    if (tele_presses < 3 && t > 1.0f + tele_presses) { pr.c_up = 1; tele_presses++; }
+#else
     if (tele_presses < 2 && t > 1.0f + tele_presses) { pr.c_up = 1; tele_presses++; }
+#endif
 
     /* rudder: steer to keep the enemy about 70 degrees off the bow */
     float brg = atan2f(e->x - s->x, e->z - s->z);
     float side = wrap_angle(s->h - brg) >= 0.0f ? 1.0f : -1.0f;
     float want = wrap_angle(brg + side * 1.2f - s->h);
+#ifndef AUTOTEST_COLLIDE
     if (want > 0.08f) hd.c_left = 1; else if (want < -0.08f) hd.c_right = 1;
+#else
+    (void)want;
+#endif
 
     /* stick: push the reticle toward the lead point, proportionally */
     float px, pz;
@@ -481,6 +489,71 @@ static void ai_update(int si, float dt)
 
 /* ---------------------------------------------------------------- simulation */
 
+/* Collision warning: run our ship forward up to 8 s on its current speed
+ * and rudder (the other ship on its current course) and report the first
+ * predicted contact with an island or the other ship. */
+static void predict_collision(ship_t *s, const ship_t *other)
+{
+    s->warn = false;
+    float v = ship_speed_ups(s);
+    if (s->sinking || fabsf(v) < 0.3f) return;
+    float x = s->x, z = s->z, h = s->h;
+    float yaw_rate = -s->rudder * v / s->c->turn_radius;
+    ship_t o = *other;
+    float ov = ship_speed_ups(other);
+    float hl = s->c->length * 0.5f;
+    const float STEP = 0.25f;
+    for (float t = STEP; t <= 8.0f; t += STEP) {
+        h += yaw_rate * STEP;
+        x += sinf(h) * v * STEP;
+        z += cosf(h) * v * STEP;
+        o.x += sinf(o.h) * ov * STEP;
+        o.z += cosf(o.h) * ov * STEP;
+        for (int p = -1; p <= 1; p++) {
+            float px = x + sinf(h) * p * hl * 0.95f, pz = z + cosf(h) * p * hl * 0.95f;
+            for (int i = 0; i < NUM_ISLANDS; i++) {
+                float dx = px - ISLANDS[i].x, dz = pz - ISLANDS[i].z;
+                float r = ISLANDS[i].r + 2.0f;
+                if (dx * dx + dz * dz < r * r) {
+                    s->warn = true; s->warn_t = t;
+                    s->warn_x = ISLANDS[i].x; s->warn_z = ISLANDS[i].z;
+                    return;
+                }
+            }
+            if (!(o.sinking && o.sink_t > 4.0f)) {
+                float lx, lz;
+                ship_local(&o, px, pz, &lx, &lz);
+                if (fabsf(lz) < o.c->length * 0.5f + 1.0f && fabsf(lx) < o.c->beam * 0.5f + 2.5f) {
+                    s->warn = true; s->warn_t = t;
+                    s->warn_x = o.x; s->warn_z = o.z;
+                    return;
+                }
+            }
+        }
+    }
+}
+
+/* Rumble pak: heavy (solid) on hits taken, grounding or ramming; light
+ * (short pulses) while a collision is predicted within 3 s, denser as it
+ * gets closer. The pak only has on/off, so "light" is a duty cycle. */
+static void update_rumble(ship_t *s, joypad_port_t port, float dt, bool active)
+{
+    if (s->rumble_heavy > 0.0f) s->rumble_heavy -= dt;
+    bool want = false;
+    if (active && !s->sinking) {
+        if (s->rumble_heavy > 0.0f) want = true;
+        else if (s->warn && s->warn_t < 3.0f) {
+            float period = 0.2f, duty = s->warn_t < 1.5f ? 0.4f : 0.22f;
+            float ph = fmodf((float)(get_ticks_us() % 10000000ULL) / 1e6f, period);
+            want = ph < period * duty;
+        }
+    }
+    if (want != s->rumble_on) {
+        s->rumble_on = want;
+        if (joypad_get_rumble_supported(port)) joypad_set_rumble_active(port, want);
+    }
+}
+
 static void update_ship(ship_t *s, float dt)
 {
     const shipclass_t *c = s->c;
@@ -505,7 +578,25 @@ static void update_ship(ship_t *s, float dt)
     for (int p = -1; p <= 1; p++) {
         float px = s->x + sinf(s->h) * p * c->length * 0.45f;
         float pz = s->z + cosf(s->h) * p * c->length * 0.45f;
-        if (island_hit(px, 0.0f, pz, NULL)) { s->x = ox; s->z = oz; s->speed_kn = 0.0f; break; }
+        if (island_hit(px, 0.0f, pz, NULL)) {
+            if (fabsf(s->speed_kn) > 0.5f) s->rumble_heavy = 0.5f;
+            s->x = ox; s->z = oz; s->speed_kn = 0.0f; break;
+        }
+    }
+    {
+        const ship_t *o = &ships[s == &ships[0] ? 1 : 0];
+        if (!(o->sinking && o->sink_t > 4.0f)) {
+            for (int p = -1; p <= 1; p++) {
+                float px = s->x + sinf(s->h) * p * c->length * 0.45f;
+                float pz = s->z + cosf(s->h) * p * c->length * 0.45f;
+                float lx, lz;
+                ship_local(o, px, pz, &lx, &lz);
+                if (fabsf(lz) < o->c->length * 0.5f && fabsf(lx) < o->c->beam * 0.5f + 0.5f) {
+                    if (fabsf(s->speed_kn) > 0.5f) s->rumble_heavy = 0.5f;
+                    s->x = ox; s->z = oz; s->speed_kn = 0.0f; break;
+                }
+            }
+        }
     }
     float lim = MAP_HALF - 12.0f;
     if (fabsf(s->x) > lim || fabsf(s->z) > lim) {
@@ -594,6 +685,7 @@ static void update_shells(float dt)
                 ship_t *target = &ships[t];
                 if (ship_contains(target, sh->x, sh->y, sh->z)) {
                     if (!target->sinking) {
+                        target->rumble_heavy = fmaxf(target->rumble_heavy, sh->big ? 0.45f : 0.2f);
                         target->hp -= sh->dmg;
                         if (target->hp <= 0.0f) { target->hp = 0.0f; target->sinking = true; target->sink_t = 0.0f; }
                     }
@@ -1001,6 +1093,92 @@ static void draw_scope_mask(int top, int w, int h)
     }
 }
 
+/* Red arrow pointing toward a predicted collision. In the scope it sits in
+ * the black area outside the circle; otherwise at the screen edge. It is
+ * steady when contact is more than 3 s away, then blinks faster. */
+static void draw_collision_warning(const ship_t *s, int top, int w, int h, const view_t *v)
+{
+    if (!s->warn || v->bullet) return;
+    if (s->warn_t < 3.0f) {
+        uint32_t ms = (uint32_t)(get_ticks_us() / 1000);
+        uint32_t period = s->warn_t < 1.5f ? 120 : 220;
+        if ((ms / period) & 1) return;
+    }
+    float cam_yaw = atan2f(v->at[0] - v->eye[0], v->at[2] - v->eye[2]);
+    float obs_yaw = atan2f(s->warn_x - v->eye[0], s->warn_z - v->eye[2]);
+    float th = wrap_angle(obs_yaw - cam_yaw);
+    float dx = -sinf(th), dy = -cosf(th);         /* screen: up = ahead, left = port */
+    float cx = w * 0.5f, cy = top + h * 0.5f;
+    float px, py;
+    if (v->scope) {
+        float R = h * 0.48f + 14.0f;
+        px = cx + dx * R; py = cy + dy * R;
+    } else {
+        px = cx + dx * (w * 0.5f - 18.0f); py = cy + dy * (h * 0.5f - 18.0f);
+    }
+    px = clampf(px, 12.0f, w - 12.0f);
+    py = clampf(py, top + 12.0f, top + h - 12.0f);
+
+    float tip[2]  = { px + dx * 10.0f, py + dy * 10.0f };
+    float b1[2]   = { px - dx * 6.0f - dy * 8.0f, py - dy * 6.0f + dx * 8.0f };
+    float b2[2]   = { px - dx * 6.0f + dy * 8.0f, py - dy * 6.0f - dx * 8.0f };
+    rdpq_set_mode_standard();
+    rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+    rdpq_set_prim_color(RGBA32(255, 40, 30, 255));
+    rdpq_triangle(&TRIFMT_FILL, tip, b1, b2);
+    rdpq_set_mode_standard();
+    rdpq_text_printf(NULL, FONT_HUD, w / 2 - 52, top + 52, "^02COLLISION %.1fs", s->warn_t);
+}
+
+static void fill_circle(int cx, int cy, int r)
+{
+    for (int y = -r; y <= r; y++) {
+        int half = (int)sqrtf((float)(r * r - y * y) + 0.5f);
+        rdpq_fill_rectangle(cx - half, cy + y, cx + half + 1, cy + y + 1);
+    }
+}
+
+/* Stylised N64 controller with the game's button layout labelled below it.
+ * The diagram is 150 x 100 px with its top-left at (ox, oy). */
+static void draw_controls_panel(int ox, int oy)
+{
+    #define R(x0, y0, x1, y1) rdpq_fill_rectangle(ox + (x0), oy + (y0), ox + (x1), oy + (y1))
+    rdpq_set_mode_fill(RGBA32(95, 95, 102, 255));         /* L / R shoulders */
+    R(8, 0, 42, 6); R(108, 0, 142, 6);
+    rdpq_set_mode_fill(RGBA32(178, 178, 184, 255));       /* body and prongs */
+    R(8, 4, 142, 44); R(4, 9, 146, 40);
+    R(10, 40, 40, 78); R(13, 78, 37, 84);
+    R(60, 40, 90, 94); R(63, 94, 87, 100);
+    R(110, 40, 140, 78); R(113, 78, 137, 84);
+    rdpq_set_mode_fill(RGBA32(70, 70, 76, 255));          /* D-pad */
+    R(16, 19, 34, 25); R(22, 13, 28, 31);
+    rdpq_set_mode_fill(RGBA32(55, 55, 60, 255));          /* stick well, Z trigger */
+    fill_circle(ox + 75, oy + 54, 10);
+    R(69, 78, 81, 88);
+    rdpq_set_mode_fill(RGBA32(225, 225, 228, 255));       /* stick cap */
+    fill_circle(ox + 75, oy + 54, 5);
+    rdpq_set_mode_fill(RGBA32(205, 40, 40, 255));         /* Start */
+    fill_circle(ox + 75, oy + 22, 3);
+    rdpq_set_mode_fill(RGBA32(40, 150, 70, 255));         /* B */
+    fill_circle(ox + 102, oy + 20, 4);
+    rdpq_set_mode_fill(RGBA32(40, 70, 200, 255));         /* A */
+    fill_circle(ox + 109, oy + 31, 4);
+    rdpq_set_mode_fill(RGBA32(240, 200, 40, 255));        /* C buttons */
+    fill_circle(ox + 128, oy + 12, 3); fill_circle(ox + 128, oy + 30, 3);
+    fill_circle(ox + 119, oy + 21, 3); fill_circle(ox + 137, oy + 21, 3);
+    #undef R
+
+    rdpq_set_mode_standard();
+    rdpq_text_printf(NULL, FONT_HUD, ox + 71, oy + 87, "Z");
+    int ly = oy + 116;
+    rdpq_text_printf(NULL, FONT_HUD, 20,  ly,      "STICK AIM GUNS");
+    rdpq_text_printf(NULL, FONT_HUD, 20,  ly + 11, "Z     FIRE SALVO");
+    rdpq_text_printf(NULL, FONT_HUD, 20,  ly + 22, "R     SECONDARY");
+    rdpq_text_printf(NULL, FONT_HUD, 168, ly,      "C UP/DN ENGINE");
+    rdpq_text_printf(NULL, FONT_HUD, 168, ly + 11, "C LT/RT RUDDER");
+    rdpq_text_printf(NULL, FONT_HUD, 168, ly + 22, "A/B ZOOM IN/OUT");
+}
+
 static void draw_hud(int viewer, int top, int w, int h, const view_t *v)
 {
     ship_t *s = &ships[viewer];
@@ -1058,6 +1236,8 @@ static void draw_hud(int viewer, int top, int w, int h, const view_t *v)
     else
         rdpq_text_printf(NULL, FONT_HUD, sx0, top + h - 12, "SEC %s", secondary_in_range(s, t) ? "RDY" : "OOR");
 
+    draw_collision_warning(s, top, w, h, v);
+    rdpq_set_mode_standard();
     if (v->bullet)
         rdpq_text_printf(NULL, FONT_HUD, w / 2 - 40, top + 40, "^01BULLET CAM");
     if (s->sinking)
@@ -1072,7 +1252,12 @@ static void draw_center_text(void)
         rdpq_text_printf(NULL, FONT_HUD, 160 - 80, 108, "^01%s", msg);
         rdpq_text_printf(NULL, FONT_HUD, 160 - 68, 124, "PRESS START TO RESTART");
     } else if (paused) {
-        rdpq_text_printf(NULL, FONT_HUD, 160 - 24, 116, "^01PAUSED");
+        rdpq_set_mode_fill(RGBA32(10, 18, 32, 255));
+        rdpq_fill_rectangle(0, 20, 320, 220);
+        rdpq_set_mode_standard();
+        rdpq_text_printf(NULL, FONT_HUD, 160 - 24, 40, "^01PAUSED");
+        draw_controls_panel(85, 54);
+        rdpq_set_mode_standard();
     }
 }
 
@@ -1125,20 +1310,16 @@ static void render_title(void)
     rdpq_set_mode_fill(RGBA32(12, 22, 40, 255));
     rdpq_fill_rectangle(0, 0, 320, 240);
     rdpq_set_mode_fill(RGBA32(30, 60, 95, 255));
-    rdpq_fill_rectangle(0, 150, 320, 240);
+    rdpq_fill_rectangle(0, 196, 320, 240);
     rdpq_set_mode_standard();
-    rdpq_text_printf(NULL, FONT_HUD, 68, 40, "^01NAVAL COMBAT OPERATIONS");
-    rdpq_text_printf(NULL, FONT_HUD, 96, 54, "ALPHA 0.3  by Xenocide21");
-    rdpq_text_printf(NULL, FONT_HUD, 40, 76, "HMS KING GEORGE V  vs  BISMARCK");
-    rdpq_text_printf(NULL, FONT_HUD, 16, 100, "STICK      AIM GUNS   Z      FIRE SALVO");
-    rdpq_text_printf(NULL, FONT_HUD, 16, 112, "C UP/DN    ENGINE     R      SECONDARY");
-    rdpq_text_printf(NULL, FONT_HUD, 16, 124, "C LT/RT    RUDDER     A / B  ZOOM IN/OUT");
-    rdpq_text_printf(NULL, FONT_HUD, 16, 136, "START      PAUSE");
-    rdpq_text_printf(NULL, FONT_HUD, 40, 170, two_player ? "2 PLAYERS: P2 COMMANDS BISMARCK"
-                                                         : "1 PLAYER: BISMARCK IS AI");
-    rdpq_text_printf(NULL, FONT_HUD, 40, 182, two_player ? "(P2: START AGAIN TO LEAVE)"
-                                                         : "(P2: PRESS START TO JOIN)");
-    rdpq_text_printf(NULL, FONT_HUD, 84, 208, "^01P1: PRESS START");
+    rdpq_text_printf(NULL, FONT_HUD, 68, 18, "^01NAVAL COMBAT OPERATIONS");
+    rdpq_text_printf(NULL, FONT_HUD, 96, 30, "ALPHA 0.4  by Xenocide21");
+    rdpq_text_printf(NULL, FONT_HUD, 40, 44, "HMS KING GEORGE V  vs  BISMARCK");
+    draw_controls_panel(85, 52);
+    rdpq_set_mode_standard();
+    rdpq_text_printf(NULL, FONT_HUD, 24, 212, two_player ? "2 PLAYERS (P2: START TO LEAVE)"
+                                                         : "1 PLAYER VS AI (P2: START TO JOIN)");
+    rdpq_text_printf(NULL, FONT_HUD, 96, 228, "^01P1: PRESS START");
     rdpq_detach_show();
 }
 
@@ -1217,6 +1398,9 @@ int main(void)
                 if (two_player) player_input(1, JOYPAD_PORT_2, dt);
                 else            ai_update(1, dt);
                 for (int i = 0; i < MAX_SHIPS; i++) update_ship(&ships[i], dt);
+                for (int i = 0; i < MAX_SHIPS; i++) predict_collision(&ships[i], &ships[1 - i]);
+                update_rumble(&ships[0], JOYPAD_PORT_1, dt, true);
+                if (two_player) update_rumble(&ships[1], JOYPAD_PORT_2, dt, true);
                 update_shells(dt);
                 update_bullet_cams();
                 for (int i = 0; i < MAX_SHIPS; i++) {
@@ -1227,6 +1411,11 @@ int main(void)
                     }
                 }
             }
+        }
+        if (paused || game_state == ST_OVER) {
+            /* motors off while paused or on the result screen */
+            update_rumble(&ships[0], JOYPAD_PORT_1, dt, false);
+            update_rumble(&ships[1], JOYPAD_PORT_2, dt, false);
         }
         if (game_state == ST_OVER) {
             /* keep the sea alive behind the result screen */

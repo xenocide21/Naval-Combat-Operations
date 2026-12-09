@@ -19,6 +19,10 @@ endif
 ifeq ($(KILLCAM),1)
   CFLAGS += -DAUTOTEST_KILLCAM
 endif
+# COLLIDE=1 (with AUTOTEST=1): demo ship steams straight at the centre island, to test the collision warning
+ifeq ($(COLLIDE),1)
+  CFLAGS += -DAUTOTEST_COLLIDE
+endif
 
 all: $(ROMNAME).z64
 .PHONY: all

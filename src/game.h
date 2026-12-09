@@ -93,6 +93,12 @@ typedef struct {
     float ai_think, ai_err;
     int   next_gun;            /* next turret in the firing rotation */
     /* bullet cam: follow a shell predicted to hit, then hold on the impact */
+    /* collision warning: predicted contact with an island or ship */
+    bool  warn;
+    float warn_t;              /* seconds until contact */
+    float warn_x, warn_z;      /* obstacle position */
+    float rumble_heavy;        /* seconds of solid rumble left */
+    bool  rumble_on;           /* current motor state */
     int   cam_shell;           /* shell index being followed, or -1 */
     float cam_hold;            /* seconds left holding on the impact */
     float hold_eye[3], hold_at[3];

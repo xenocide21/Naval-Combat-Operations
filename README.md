@@ -2,7 +2,7 @@
 
 A WWII naval battle game for the Nintendo 64, built with [libdragon](https://github.com/DragonMinded/libdragon) (preview branch, OpenGL). By Xenocide21, built with AI assistance (Claude).
 
-## Alpha 0.3
+## Alpha 0.4
 
 - One 10 km x 10 km sea with seven islands and a marked map edge
 - HMS King George V (10 x 14-inch guns in A quad, B twin and Y quad turrets) vs Bismarck (8 x 15-inch guns in Anton, Bruno, Caesar and Dora)
@@ -11,6 +11,9 @@ A WWII naval battle game for the Nintendo 64, built with [libdragon](https://git
 - Secondary battery: the medium guns along each side (not the main turrets, not AA). Fires from the side facing the enemy, aims itself with lead, reaches about 2.2 km, low damage per volley, 4-second reload
 - 10 zoom levels: levels 1 to 3 are chase views, 4 to 10 are a large round scope from the bridge that looks where your guns will land
 - Bullet cam: on the salvo predicted to sink the enemy, the camera rides the shell in, then holds about 300 m short of the target to show the impact
+- Collision warning: your course is projected 8 seconds ahead; a red arrow points toward a predicted collision with an island or ship (in the black area around the scope, or at the screen edge), with a countdown, blinking faster under 3 seconds
+- Rumble Pak: light pulses when a collision is under 3 seconds away; heavy rumble when you're hit, run aground or ram the other ship
+- Title and pause screens show the controls on a controller diagram
 - 1 player vs an AI Bismarck, or 2 players in split screen: player 2 presses Start on the title screen to join and command Bismarck
 
 ## Controls
