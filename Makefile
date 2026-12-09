@@ -15,6 +15,10 @@ include $(N64_INST)/include/n64.mk
 ifeq ($(AUTOTEST),1)
   CFLAGS += -DAUTOTEST
 endif
+# NETPLAYERS=n (with AUTOTEST=1): an online host starts the battle once n consoles are in
+ifneq ($(NETPLAYERS),)
+  CFLAGS += -DNET_AUTOSTART_PLAYERS=$(NETPLAYERS) -DNET_TEST
+endif
 # KILLCAM=1 (with AUTOTEST=1): Bismarck starts nearly sunk, to test the kill-shot bullet cam
 ifeq ($(KILLCAM),1)
   CFLAGS += -DAUTOTEST_KILLCAM

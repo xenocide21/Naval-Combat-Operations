@@ -15,6 +15,7 @@
 #include <string.h>
 #include <stdio.h>
 #include "game.h"
+#include "netcart.h"
 
 #define FONT_HUD 1
 
@@ -73,6 +74,14 @@ static particle_t parts[MAX_PARTICLES];
 enum { ST_TITLE, ST_PLAY, ST_OVER };
 static int game_state = ST_TITLE;
 static bool paused = false;
+/* Network play (Orion NetCart): the host runs the battle; clients send
+ * commands and show the host's state. NET_OFF = local play. */
+enum { NET_OFF, NET_HOST, NET_CLIENT };
+static int net_role = NET_OFF;
+static void net_queue_shot(int idx);
+static void net_draw_lobby(void);
+static void net_draw_message(void);
+
 static int num_ships = 2;
 static int num_players = 1;                 /* human players = split-screen views */
 static int player_ship[MAX_PLAYERS];        /* ship each player commands */
@@ -229,6 +238,7 @@ static int spawn_shell(int owner, float x, float y, float z, float yaw, float el
                 .vx = v * ce * sinf(yaw), .vy = v * sinf(elev), .vz = v * ce * cosf(yaw),
                 .owner = owner, .dmg = dmg, .big = big,
             };
+            if (net_role == NET_HOST) net_queue_shot(i);
             return i;
         }
     }
@@ -280,10 +290,34 @@ static bool turret_on_target(const ship_t *s, int i)
     return fabsf(s->cur_elev - s->aim_elev) < 0.01f;
 }
 
-static void fire_main(int si)
+/* Bullet cam, killing shot only: predict which of a new salvo's shells
+ * will hit, add up damage from every one of our shells still in the air
+ * that is going to hit, and follow this salvo only if that sinks her. */
+static void consider_bullet_cam(int si, int first_new, int last_new)
 {
     ship_t *s = &ships[si];
     ship_t *enemy = target_of(s);
+    if (!enemy) return;
+    int follow = -1;
+    for (int i = first_new; i <= last_new; i++) {
+        if (shells[i].active && shells[i].owner == si && shells[i].big) {
+            shells[i].will_hit = predict_hit(&shells[i], enemy);
+            if (shells[i].will_hit) follow = i;
+        }
+    }
+    float pending = 0.0f;
+    for (int i = 0; i < MAX_SHELLS; i++)
+        if (shells[i].active && shells[i].owner == si && shells[i].will_hit) pending += shells[i].dmg;
+    if (follow >= 0 && s->cam_shell < 0 && s->cam_hold <= 0.0f && enemy->hp - pending <= 0.0f) {
+        s->cam_shell = follow;
+        s->cam_target = (int)(enemy - ships);
+        s->cam_hold = 0.0f;
+    }
+}
+
+static void fire_main(int si)
+{
+    ship_t *s = &ships[si];
     const shipclass_t *c = s->c;
     int first_new = -1, last_new = -1;
     bool fired = false;
@@ -314,26 +348,7 @@ static void fire_main(int si)
         fired = true;
     }
 
-    /* Bullet cam, killing shot only: predict which of this salvo's shells
-     * will hit, add up damage from every one of our shells still in the air
-     * that is going to hit, and follow this salvo only if that sinks her. */
-    if (fired && !s->ai && first_new >= 0 && enemy) {
-        int follow = -1;
-        for (int i = first_new; i <= last_new; i++) {
-            if (shells[i].active && shells[i].owner == si) {
-                shells[i].will_hit = predict_hit(&shells[i], enemy);
-                if (shells[i].will_hit) follow = i;
-            }
-        }
-        float pending = 0.0f;
-        for (int i = 0; i < MAX_SHELLS; i++)
-            if (shells[i].active && shells[i].owner == si && shells[i].will_hit) pending += shells[i].dmg;
-        if (follow >= 0 && s->cam_shell < 0 && s->cam_hold <= 0.0f && enemy->hp - pending <= 0.0f) {
-            s->cam_shell = follow;
-            s->cam_target = (int)(enemy - ships);
-            s->cam_hold = 0.0f;
-        }
-    }
+    if (fired && s->player >= 0 && first_new >= 0) consider_bullet_cam(si, first_new, last_new);
     if (fired && s->ai) s->ai_err = srand1() * 0.035f;
 }
 
@@ -436,6 +451,8 @@ static void new_game(int per_team)
 
 /* ---------------------------------------------------------------- input / AI */
 
+static uint8_t net_fire_count, net_sec_count;    /* client: fire commands sent */
+
 static void cancel_bullet_cam(ship_t *s) { s->cam_shell = -1; s->cam_hold = 0.0f; }
 
 static void apply_pad(int si, joypad_buttons_t pr, joypad_buttons_t hd, joypad_inputs_t in, float dt)
@@ -483,8 +500,13 @@ static void apply_pad(int si, joypad_buttons_t pr, joypad_buttons_t hd, joypad_i
     if (pr.a && s->zoom < ZOOM_LEVELS) { s->zoom++; cancel_bullet_cam(s); }
     if (pr.b && s->zoom > 1)           { s->zoom--; cancel_bullet_cam(s); }
 
-    if (pr.z) fire_main(si);
-    if (pr.r) fire_secondary(si);
+    if (net_role == NET_CLIENT) {           /* the host fires for us */
+        if (pr.z) net_fire_count++;
+        if (pr.r) net_sec_count++;
+    } else {
+        if (pr.z) fire_main(si);
+        if (pr.r) fire_secondary(si);
+    }
 }
 
 static void player_input(int si, joypad_port_t port, float dt)
@@ -815,7 +837,7 @@ static void update_shells(float dt)
                 if (t == sh->owner || ships[t].team == ships[sh->owner].team) continue;
                 ship_t *target = &ships[t];
                 if (ship_contains(target, sh->x, sh->y, sh->z)) {
-                    if (!target->sinking) {
+                    if (!target->sinking && net_role != NET_CLIENT) {
                         target->rumble_heavy = fmaxf(target->rumble_heavy, sh->big ? 0.45f : 0.2f);
                         target->hp -= sh->dmg;
                         if (target->hp <= 0.0f) { target->hp = 0.0f; target->sinking = true; target->sink_t = 0.0f; }
@@ -1513,6 +1535,7 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
 
 static void draw_center_text(void)
 {
+    net_draw_message();
     if (game_state == ST_OVER) {
         const char *msg = winner == 0 ? "VICTORY: ROYAL NAVY"
                         : winner == 1 ? "VICTORY: KRIEGSMARINE" : "BOTH FLEETS LOST: DRAW";
@@ -1616,17 +1639,393 @@ static void render_title(void)
     rdpq_fill_rectangle(0, 196, 320, 240);
     rdpq_set_mode_standard();
     rdpq_text_printf(NULL, FONT_HUD, 68, 18, "^01NAVAL COMBAT OPERATIONS");
-    rdpq_text_printf(NULL, FONT_HUD, 96, 30, "ALPHA 0.5  by Xenocide21");
+    rdpq_text_printf(NULL, FONT_HUD, 96, 30, "ALPHA 0.6  by Xenocide21");
     rdpq_text_printf(NULL, FONT_HUD, 40, 44, "HMS KING GEORGE V  vs  BISMARCK");
     draw_controls_panel(85, 52);
     rdpq_set_mode_standard();
-    int np = 0;
-    for (int p = 0; p < MAX_PLAYERS; p++) np += joined[p];
-    rdpq_text_printf(NULL, FONT_HUD, 20, 212, "PLAYERS %d  (P2-P4: START TO JOIN)", np);
-    rdpq_text_printf(NULL, FONT_HUD, 96, 228, "^01P1: PRESS START");
+    if (net_role != NET_OFF) {
+        net_draw_lobby();                   /* online: lobby status instead */
+    } else {
+        int np = 0;
+        for (int p = 0; p < MAX_PLAYERS; p++) np += joined[p];
+        rdpq_text_printf(NULL, FONT_HUD, 20, 212, "PLAYERS %d  (P2-P4: START TO JOIN)", np);
+        rdpq_text_printf(NULL, FONT_HUD, 96, 228, "^01P1: PRESS START");
+    }
     /* Expansion Pak: detected and reported; not required yet */
     if (is_memory_expanded()) rdpq_text_printf(NULL, FONT_HUD, 252, 228, "8MB");
     rdpq_detach_show();
+}
+
+/* ---------------------------------------------------------------- network play
+ * Orion NetCart sessions: up to 4 consoles, one player each, one screen each.
+ * The host (the console that created the invite) runs the battle: AI, physics,
+ * gunnery and damage. Clients send their commands (engine, rudder, aim and
+ * fire presses) every frame, and receive the host's ship states 15 times a
+ * second plus every shot fired. Between states a client moves the ships on
+ * itself and eases them toward the host's figures, so motion stays smooth
+ * with internet latency. Packet layouts: NETPLAY.md. */
+#define NET_VERSION 1
+#ifndef NET_AUTOSTART_PLAYERS
+#define NET_AUTOSTART_PLAYERS 2   /* test builds: host starts once this many are in */
+#endif
+enum { PK_HELLO = 'H', PK_WELCOME = 'W', PK_START = 'G', PK_CMD = 'C',
+       PK_STATE = 'S', PK_SHOTS = 'F', PK_LOBBY = 'L' };
+
+static int my_node = -1, host_node = -1;
+static int node_ship[NET_MAX_NODES] = { -1, -1, -1, -1 };
+static unsigned net_session_peers;          /* nodes in the running battle */
+static bool net_welcomed, net_version_bad;
+static float net_hello_timer, net_state_timer, net_msg_timer;
+static uint16_t net_state_seq, net_last_seq;
+static bool net_have_seq;
+static uint8_t host_last_fire[NET_MAX_NODES], host_last_sec[NET_MAX_NODES];
+static char net_msg[40];
+
+typedef struct { uint8_t b[NET_MTU]; int n; } pk_t;
+static void pk_u8(pk_t *p, unsigned v) { if (p->n < NET_MTU) p->b[p->n++] = (uint8_t)v; }
+static void pk_u16(pk_t *p, unsigned v) { pk_u8(p, v >> 8); pk_u8(p, v); }
+static void pk_f32(pk_t *p, float f) { uint32_t u; memcpy(&u, &f, 4); pk_u16(p, u >> 16); pk_u16(p, u & 0xFFFF); }
+
+typedef struct { const uint8_t *b; int n, i; } rd_t;
+static unsigned rd_u8(rd_t *r) { return r->i < r->n ? r->b[r->i++] : 0; }
+static unsigned rd_u16(rd_t *r) { unsigned h = rd_u8(r); return (h << 8) | rd_u8(r); }
+static float rd_f32(rd_t *r) { uint32_t u = (uint32_t)rd_u16(r) << 16; u |= rd_u16(r); float f; memcpy(&f, &u, 4); return f; }
+
+static void net_message(const char *m) { snprintf(net_msg, sizeof(net_msg), "%s", m); net_msg_timer = 4.0f; }
+static int bit_count(unsigned m) { int c = 0; while (m) { c += m & 1; m >>= 1; } return c; }
+
+/* ---- shots fired on the host, forwarded to clients ---- */
+typedef struct { uint8_t owner, big; float dmg, x, y, z, vx, vy, vz; } shot_ev_t;
+static shot_ev_t shot_q[40];
+static int shot_qn;
+
+static void net_queue_shot(int idx)
+{
+    if (shot_qn >= 40) return;
+    const shell_t *sh = &shells[idx];
+    shot_q[shot_qn++] = (shot_ev_t){ (uint8_t)sh->owner, sh->big, sh->dmg, sh->x, sh->y, sh->z, sh->vx, sh->vy, sh->vz };
+}
+
+static void net_flush_shots(void)
+{
+    if (!shot_qn) return;
+    pk_t p = { .n = 0 };
+    pk_u8(&p, PK_SHOTS); pk_u8(&p, shot_qn);
+    for (int i = 0; i < shot_qn; i++) {
+        const shot_ev_t *e = &shot_q[i];
+        pk_u8(&p, e->owner); pk_u8(&p, e->big); pk_f32(&p, e->dmg);
+        pk_f32(&p, e->x); pk_f32(&p, e->y); pk_f32(&p, e->z);
+        pk_f32(&p, e->vx); pk_f32(&p, e->vy); pk_f32(&p, e->vz);
+    }
+    net_send(NET_BROADCAST, p.b, p.n);
+    shot_qn = 0;
+}
+
+static void net_client_spawn_shots(rd_t *r)
+{
+    int n = rd_u8(r), first = -1, last = -1;
+    int mine = player_ship[0];
+    for (int k = 0; k < n; k++) {
+        shot_ev_t e;
+        e.owner = rd_u8(r); e.big = rd_u8(r); e.dmg = rd_f32(r);
+        e.x = rd_f32(r); e.y = rd_f32(r); e.z = rd_f32(r);
+        e.vx = rd_f32(r); e.vy = rd_f32(r); e.vz = rd_f32(r);
+        if (e.owner >= num_ships) continue;
+        for (int i = 0; i < MAX_SHELLS; i++) {
+            if (shells[i].active) continue;
+            shells[i] = (shell_t){ .active = true, .x = e.x, .y = e.y, .z = e.z, .vx = e.vx, .vy = e.vy, .vz = e.vz,
+                                   .owner = e.owner, .dmg = e.dmg, .big = e.big };
+            if (e.big) spawn_particle(P_FLASH, e.x, e.y + 0.5f, e.z);
+            if (e.owner == mine && e.big) { if (first < 0) first = i; last = i; }
+            break;
+        }
+    }
+    if (first >= 0) consider_bullet_cam(mine, first, last);
+}
+
+/* ---- starting a session battle ---- */
+static void new_game_net(int per_team, unsigned peers)
+{
+    bool saved[MAX_PLAYERS];
+    memcpy(saved, joined, sizeof(saved));
+    memset(joined, 0, sizeof(joined));
+    new_game(per_team);                     /* all ships AI, no local players */
+    memcpy(joined, saved, sizeof(saved));
+    per_team = num_ships / 2;
+    for (int n = 0; n < NET_MAX_NODES; n++) {
+        node_ship[n] = -1;
+        if (!(peers & (1u << n))) continue;
+        int idx = (n & 1) * per_team + (n >> 1);   /* same layout as split screen */
+        node_ship[n] = idx;
+        ships[idx].ai = false;                     /* a person commands it */
+        ships[idx].player = -1;
+        host_last_fire[n] = host_last_sec[n] = 0;
+    }
+    num_players = 1;
+    player_ship[0] = node_ship[my_node] >= 0 ? node_ship[my_node] : 0;
+    ships[player_ship[0]].player = 0;
+    net_session_peers = peers;
+    net_fire_count = net_sec_count = 0;
+    net_state_timer = 0.0f;
+    net_have_seq = false;
+    shot_qn = 0;
+}
+
+static void net_host_start(void)
+{
+    unsigned peers = net_peers();
+    int team_humans[2] = { 0, 0 };
+    for (int n = 0; n < NET_MAX_NODES; n++) if (peers & (1u << n)) team_humans[n & 1]++;
+    int per_team = team_humans[0] > team_humans[1] ? team_humans[0] : team_humans[1];
+    if (per_team < 1) per_team = 1;
+    pk_t p = { .n = 0 };
+    pk_u8(&p, PK_START); pk_u8(&p, NET_VERSION); pk_u8(&p, per_team); pk_u8(&p, peers);
+    net_send(NET_BROADCAST, p.b, p.n);
+    new_game_net(per_team, peers);
+}
+
+/* ---- client -> host: commands ---- */
+static void net_send_cmd(void)
+{
+    const ship_t *s = &ships[player_ship[0]];
+    pk_t p = { .n = 0 };
+    pk_u8(&p, PK_CMD);
+    pk_u8(&p, s->telegraph);
+    pk_f32(&p, s->rudder);
+    pk_f32(&p, s->aim_rel);
+    pk_f32(&p, s->aim_elev);
+    pk_u8(&p, net_fire_count);
+    pk_u8(&p, net_sec_count);
+    net_send(host_node, p.b, p.n);
+}
+
+static void net_host_apply_cmd(int node, rd_t *r)
+{
+    int si = node_ship[node];
+    if (si < 0 || si >= num_ships) return;
+    ship_t *s = &ships[si];
+    unsigned tele = rd_u8(r);
+    float rud = rd_f32(r), arel = rd_f32(r), aelev = rd_f32(r);
+    uint8_t fire = rd_u8(r), sec = rd_u8(r);
+    if (s->sinking || s->ai) return;
+    if (tele < NUM_TELEGRAPH) s->telegraph = tele;
+    s->rudder = clampf(rud, -1.0f, 1.0f);
+    s->aim_rel = wrap_angle(arel);
+    s->aim_elev = clampf(aelev, 0.0f, DEG2RAD(45.0f));
+    for (int k = 0; k < 4 && host_last_fire[node] != fire; k++) { host_last_fire[node]++; fire_main(si); }
+    host_last_fire[node] = fire;
+    for (int k = 0; k < 4 && host_last_sec[node] != sec; k++) { host_last_sec[node]++; fire_secondary(si); }
+    host_last_sec[node] = sec;
+}
+
+/* ---- host -> clients: state ---- */
+static void net_send_state(void)
+{
+    pk_t p = { .n = 0 };
+    pk_u8(&p, PK_STATE);
+    pk_u16(&p, ++net_state_seq);
+    pk_u8(&p, game_state);
+    pk_u8(&p, (uint8_t)(winner & 0xFF));
+    pk_u8(&p, num_ships);
+    for (int i = 0; i < num_ships; i++) {
+        const ship_t *s = &ships[i];
+        pk_f32(&p, s->x); pk_f32(&p, s->z); pk_f32(&p, s->h);
+        pk_f32(&p, s->speed_kn); pk_f32(&p, s->rudder); pk_f32(&p, s->hp); pk_f32(&p, s->sink_t);
+        pk_f32(&p, s->cur_elev); pk_f32(&p, s->aim_rel); pk_f32(&p, s->aim_elev);
+        for (int t = 0; t < MAX_TURRETS; t++) pk_f32(&p, s->tur[t].rel);
+        for (int t = 0; t < MAX_TURRETS; t++) pk_f32(&p, s->tur[t].reload);
+        pk_f32(&p, s->sec_reload);
+        pk_u8(&p, s->telegraph); pk_u8(&p, s->sinking); pk_u8(&p, s->next_gun); pk_u8(&p, (uint8_t)(s->target & 0xFF));
+    }
+    net_send(NET_BROADCAST, p.b, p.n);
+}
+
+static void net_client_apply_state(rd_t *r)
+{
+    uint16_t seq = rd_u16(r);
+    if (net_have_seq && (int16_t)(seq - net_last_seq) <= 0) return;   /* old or repeated */
+    net_have_seq = true; net_last_seq = seq;
+    int gs = rd_u8(r), win = (int8_t)rd_u8(r), n = rd_u8(r);
+    if (n != num_ships) return;
+    int mine = player_ship[0];
+    for (int i = 0; i < n; i++) {
+        ship_t *s = &ships[i];
+        float x = rd_f32(r), z = rd_f32(r), h = rd_f32(r);
+        float spd = rd_f32(r), rud = rd_f32(r), hp = rd_f32(r), sink_t = rd_f32(r);
+        float elev = rd_f32(r), arel = rd_f32(r), aelev = rd_f32(r);
+        float trel[MAX_TURRETS], trl[MAX_TURRETS];
+        for (int t = 0; t < MAX_TURRETS; t++) trel[t] = rd_f32(r);
+        for (int t = 0; t < MAX_TURRETS; t++) trl[t] = rd_f32(r);
+        float sec = rd_f32(r);
+        unsigned tele = rd_u8(r), sinking = rd_u8(r), ng = rd_u8(r), tgt = rd_u8(r);
+        /* ease toward the host's position; jump if far off */
+        float ex = x - s->x, ez = z - s->z;
+        if (ex * ex + ez * ez > 8.0f * 8.0f) { s->x = x; s->z = z; s->h = h; }
+        else { s->x += ex * 0.35f; s->z += ez * 0.35f; s->h = wrap_angle(s->h + wrap_angle(h - s->h) * 0.35f); }
+        s->speed_kn = spd;
+        if (i == mine && hp < s->hp - 0.01f) s->rumble_heavy = fmaxf(s->rumble_heavy, 0.45f);
+        s->hp = hp;
+        if (sinking && !s->sinking) s->sink_t = sink_t;
+        s->sinking = sinking;
+        s->cur_elev = elev;
+        for (int t = 0; t < MAX_TURRETS; t++) { s->tur[t].rel = trel[t]; s->tur[t].reload = trl[t]; }
+        s->sec_reload = sec;
+        s->next_gun = ng;
+        if (i != mine) {                      /* our own controls stay local */
+            s->telegraph = tele < NUM_TELEGRAPH ? tele : s->telegraph;
+            s->rudder = rud;
+            s->aim_rel = arel; s->aim_elev = aelev;
+            s->target = (tgt < (unsigned)num_ships) ? (int)tgt : -1;
+        }
+    }
+    if (gs == ST_OVER && game_state == ST_PLAY) { game_state = ST_OVER; winner = win; }
+}
+
+/* ---- receive ---- */
+static void net_poll(void)
+{
+    static uint8_t buf[NET_MTU];
+    int len, src;
+    while ((len = net_recv(buf, sizeof(buf), &src)) > 0) {
+        rd_t r = { buf, len, 1 };
+        switch (buf[0]) {
+        case PK_HELLO:
+            if (net_role == NET_HOST) {
+                pk_t p = { .n = 0 };
+                pk_u8(&p, PK_WELCOME); pk_u8(&p, NET_VERSION);
+                net_send(src, p.b, p.n);
+            }
+            break;
+        case PK_WELCOME:
+            if (net_role == NET_CLIENT) {
+                net_welcomed = true;
+                net_version_bad = rd_u8(&r) != NET_VERSION;
+            }
+            break;
+        case PK_START:
+            if (net_role == NET_CLIENT && game_state != ST_PLAY) {
+                unsigned ver = rd_u8(&r), per_team = rd_u8(&r), peers = rd_u8(&r);
+                if (ver != NET_VERSION) { net_version_bad = true; break; }
+                new_game_net((int)per_team, peers);
+            }
+            break;
+        case PK_CMD:
+            if (net_role == NET_HOST && game_state == ST_PLAY && src < NET_MAX_NODES) net_host_apply_cmd(src, &r);
+            break;
+        case PK_STATE:
+            if (net_role == NET_CLIENT && game_state != ST_TITLE) net_client_apply_state(&r);
+            break;
+        case PK_SHOTS:
+            if (net_role == NET_CLIENT && game_state != ST_TITLE) net_client_spawn_shots(&r);
+            break;
+        case PK_LOBBY:
+            if (net_role == NET_CLIENT) { game_state = ST_TITLE; net_message("BACK TO LOBBY"); }
+            break;
+        }
+    }
+}
+
+/* Work out our role from the adapter: the session host is the console
+ * that created the invite. No session = local play. */
+static void net_update_role(void)
+{
+    if (!net_linked()) {
+        if (net_role != NET_OFF && game_state == ST_PLAY) { net_message("CONNECTION LOST"); game_state = ST_TITLE; }
+        net_role = NET_OFF; my_node = host_node = -1; net_welcomed = false;
+        return;
+    }
+    my_node = net_node();
+    host_node = net_host();
+    int role = (my_node >= 0 && my_node == host_node) ? NET_HOST : NET_CLIENT;
+    if (role != net_role) {
+        net_welcomed = false;
+        /* just went online: leave any local battle for the lobby */
+        if (game_state != ST_TITLE) { game_state = ST_TITLE; paused = false; }
+        net_message("ONLINE");
+    }
+    net_role = role;
+}
+
+/* In a battle: hosts hand ships of departed players to the AI; clients go
+ * back to the lobby if the host leaves. */
+static void net_check_peers(void)
+{
+    unsigned peers = net_peers();
+    if (net_role == NET_CLIENT) {
+        if (host_node < 0 || !(peers & (1u << host_node))) { net_message("HOST LEFT THE GAME"); game_state = ST_TITLE; }
+        return;
+    }
+    for (int n = 0; n < NET_MAX_NODES; n++) {
+        if ((net_session_peers & (1u << n)) && !(peers & (1u << n)) && node_ship[n] >= 0) {
+            ships[node_ship[n]].ai = true;
+            net_session_peers &= ~(1u << n);
+            char m[40]; snprintf(m, sizeof(m), "PLAYER %d LEFT: AI TAKES OVER", n + 1);
+            net_message(m);
+        }
+    }
+}
+
+/* ---- screens ---- */
+static void net_draw_lobby(void)
+{
+    unsigned peers = net_peers();
+    int n = bit_count(peers);
+    rdpq_text_printf(NULL, FONT_HUD, 20, 204, "ONLINE  CONSOLE %d  PLAYERS %d/4  PING %dms",
+                     my_node + 1, n, net_rtt_ms());
+    if (net_version_bad)
+        rdpq_text_printf(NULL, FONT_HUD, 40, 218, "^02GAME VERSIONS DIFFER: UPDATE");
+    else if (net_role == NET_HOST)
+        rdpq_text_printf(NULL, FONT_HUD, 40, 218, n > 1 ? "^01HOST: PRESS START TO BEGIN" : "WAITING FOR PLAYERS TO JOIN");
+    else
+        rdpq_text_printf(NULL, FONT_HUD, 40, 218, net_welcomed ? "^01CONNECTED: WAITING FOR HOST" : "CONNECTING TO HOST...");
+    if (net_msg_timer > 0.0f) rdpq_text_printf(NULL, FONT_HUD, 40, 230, "^02%s", net_msg);
+}
+
+static void net_draw_message(void)
+{
+    if (net_role != NET_OFF && net_msg_timer > 0.0f)
+        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(net_msg) * 4, 90, "^02%s", net_msg);
+}
+
+/* Called once a frame before anything else: role, packets, hello. */
+static void net_frame_begin(float dt)
+{
+    net_update_role();
+    if (net_role == NET_OFF) return;
+    net_poll();
+    if (net_msg_timer > 0.0f) net_msg_timer -= dt;
+    if (game_state == ST_PLAY) net_check_peers();
+    if (net_role == NET_CLIENT && !net_welcomed && host_node >= 0) {
+        net_hello_timer -= dt;
+        if (net_hello_timer <= 0.0f) {      /* the handshake: say hello until welcomed */
+            pk_t p = { .n = 0 };
+            pk_u8(&p, PK_HELLO); pk_u8(&p, NET_VERSION);
+            net_send(host_node, p.b, p.n);
+            net_hello_timer = 0.5f;
+        }
+    }
+}
+
+/* Called once a frame after the simulation step. */
+static void net_frame_end(float dt)
+{
+    if (net_role == NET_OFF || game_state == ST_TITLE) return;
+    if (net_role == NET_CLIENT) {
+        if (game_state == ST_PLAY) net_send_cmd();
+        return;
+    }
+    net_flush_shots();
+    net_state_timer -= dt;
+    if (net_state_timer <= 0.0f) { net_send_state(); net_state_timer = 1.0f / 15.0f; }
+}
+
+/* Host ends the result screen: everyone back to the lobby. */
+static void net_back_to_lobby(void)
+{
+    pk_t p = { .n = 0 };
+    pk_u8(&p, PK_LOBBY);
+    net_send(NET_BROADCAST, p.b, p.n);
+    game_state = ST_TITLE;
 }
 
 /* ---------------------------------------------------------------- main */
@@ -1664,22 +2063,37 @@ int main(void)
         float raw_dt = (float)(now - last) / 1000000.0f;
         last = now;
         float dt = clampf(raw_dt, 0.001f, 0.1f);
+        net_frame_begin(dt);
 
         if (game_state == ST_TITLE) {
             joypad_poll();
             /* Players 2-4 join by pressing Start: some emulators report a
              * controller in every port, so "connected" alone isn't enough. */
-            for (int p = 1; p < MAX_PLAYERS; p++)
-                if (joypad_get_buttons_pressed((joypad_port_t)p).start) joined[p] = !joined[p];
+            if (net_role == NET_OFF)
+                for (int p = 1; p < MAX_PLAYERS; p++)
+                    if (joypad_get_buttons_pressed((joypad_port_t)p).start) joined[p] = !joined[p];
             render_title();
             joypad_buttons_t pr = joypad_get_buttons_pressed(JOYPAD_PORT_1);
 #if defined(AUTOTEST) || defined(PERFTEST)
             static int title_frames = 0;
+#ifndef NET_TEST
             if (++title_frames > 90) pr.start = 1;
+#else
+            ++title_frames;                    /* network test: wait for the host */
+#endif
 #endif
 #ifdef AUTOTEST
             for (int p = 1; p < MAX_PLAYERS; p++) joined[p] = false;
 #endif
+            if (net_role == NET_HOST) {
+#ifdef AUTOTEST
+                if (title_frames > 150 && bit_count(net_peers()) >= NET_AUTOSTART_PLAYERS) pr.start = 1;
+                else pr.start = 0;
+#endif
+                if (pr.start && bit_count(net_peers()) > 1 && !net_version_bad) net_host_start();
+                continue;
+            }
+            if (net_role == NET_CLIENT) continue;     /* the host starts the battle */
             if (pr.start) {
 #ifdef PERFTEST
                 new_game(5);
@@ -1696,9 +2110,12 @@ int main(void)
         uint64_t sim_t0 = get_ticks_us();
 
         if (game_state == ST_OVER) {
-            if (p1.start) game_state = ST_TITLE;
+            if (p1.start) {
+                if (net_role == NET_HOST) net_back_to_lobby();
+                else if (net_role == NET_OFF) game_state = ST_TITLE;
+            }
         } else {
-            if (p1.start) paused = !paused;
+            if (p1.start && net_role == NET_OFF) paused = !paused;   /* no pausing online */
             if (!paused) {
                 prof_begin();
                 choose_targets();
@@ -1718,7 +2135,8 @@ int main(void)
                     player_input(si, (joypad_port_t)p, dt);
                 }
                 prof_begin();
-                for (int i = 0; i < num_ships; i++) if (ships[i].ai) ai_update(i, dt);
+                if (net_role != NET_CLIENT)         /* clients follow the host's AI */
+                    for (int i = 0; i < num_ships; i++) if (ships[i].ai) ai_update(i, dt);
                 prof_mark(PF_AI);
                 for (int i = 0; i < num_ships; i++) update_ship(&ships[i], dt);
                 prof_mark(PF_UPD);
@@ -1757,7 +2175,7 @@ int main(void)
                 int afloat[2] = { 0, 0 };
                 for (int i = 0; i < num_ships; i++)
                     if (!(ships[i].sinking && ships[i].sink_t > 8.0f)) afloat[ships[i].team]++;
-                if (game_state == ST_PLAY && (afloat[0] == 0 || afloat[1] == 0)) {
+                if (game_state == ST_PLAY && net_role != NET_CLIENT && (afloat[0] == 0 || afloat[1] == 0)) {
                     game_state = ST_OVER;
                     winner = afloat[0] == 0 && afloat[1] == 0 ? 2 : (afloat[0] == 0 ? 1 : 0);
                 }
@@ -1773,6 +2191,7 @@ int main(void)
             for (int i = 0; i < num_ships; i++) update_ship(&ships[i], dt);
             update_shells(dt);
         }
+        net_frame_end(dt);
         uint64_t gfx_t0 = get_ticks_us();
         render_game();
         uint64_t gfx_t1 = get_ticks_us();

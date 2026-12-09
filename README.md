@@ -2,7 +2,7 @@
 
 A WWII naval battle game for the Nintendo 64, built with [libdragon](https://github.com/DragonMinded/libdragon) (preview branch, OpenGL). By Xenocide21, built with AI assistance (Claude).
 
-## Alpha 0.5
+## Alpha 0.6
 
 - One 10 km x 10 km sea with seven islands and a marked map edge
 - HMS King George V (10 x 14-inch guns in A quad, B twin and Y quad turrets) vs Bismarck (8 x 15-inch guns in Anton, Bruno, Caesar and Dora)
@@ -15,6 +15,7 @@ A WWII naval battle game for the Nintendo 64, built with [libdragon](https://git
 - Rumble Pak: light pulses when a collision is under 3 seconds away; heavy rumble when you're hit, run aground or ram the other ship
 - Title and pause screens show the controls on a controller diagram
 - 1 player vs an AI Bismarck, or 2 players in split screen: player 2 presses Start on the title screen to join and command Bismarck
+- Online (Orion web emulator): up to 4 consoles, one player and screen each, joined with an invite link; the host runs the battle. See [NETPLAY.md](NETPLAY.md)
 
 ## Controls
 
@@ -56,7 +57,7 @@ Results in Ares, alpha 0.5, 10 ships in combat (measured on the N64's own clock;
 
 - AA guns (will fire automatically at aircraft once carriers and planes are added, with upgrades)
 - Torpedoes (cruisers, submarines and carrier torpedo runs; destroyers and battleships won't carry them)
-- The other 18 ships of the roster, credits, upgrades, and four players
+- The other 18 ships of the roster, credits and upgrades
 - AI tuning (it currently holds about 3.8 km and turns broadside, so it rarely enters secondary range on its own)
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each build.

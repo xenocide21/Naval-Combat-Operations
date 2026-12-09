@@ -1,5 +1,12 @@
 # Changelog
 
+## Alpha 0.6 (2026-12-08)
+
+- Online play for up to 4 consoles (one player and one screen each) through the Orion web emulator's NetCart adapter: invite link, handshake, online lobby with ping, host-run battles with guests sending commands, AI takes over a ship whose player leaves; see NETPLAY.md
+- `src/netcart.c`: libdragon driver for the adapter (plays offline when there is none)
+- Built with a libdragon fix for a GL display-list bug that crashed 3D in the Orion emulator (patch in `patches/`)
+- Test build switch `NETPLAYERS=n` (with `AUTOTEST=1`): the online host starts once n consoles are in
+
 ## Alpha 0.5 (2026-12-08)
 
 - Up to 10 ships in two teams (5 per team) and up to 4 players in split screen (1 full, 2 stacked, 3-4 in quarters); players 2-4 join with Start on the title screen

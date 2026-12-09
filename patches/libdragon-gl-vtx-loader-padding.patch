@@ -1,0 +1,80 @@
+--- a/src/GL/rsp_pipeline.c	2026-12-08 20:15:19.978125017 -0800
++++ b/src/GL/rsp_pipeline.c	2026-12-08 20:15:19.954922758 -0800
+@@ -356,6 +356,7 @@
+     const uint32_t current_mtx_index_offset = offsetof(gl_server_state_t, mtx_index) - offsetof(gl_server_state_t, color);
+ 
+     uint32_t cmd_offset = 0;
++    uint32_t written = 0;   // loader instructions emitted (padded to the max below)
+ 
+     for (uint32_t i = 0; i < ATTRIB_NORMAL; i++)
+     {
+@@ -363,31 +364,31 @@
+         const gl_array_t *array = &arrays[i];
+ 
+         if (!array->enabled) {
+-            rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_DOUBLE, dst_vreg, 0, i-1, current_reg));
++            written++, rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_DOUBLE, dst_vreg, 0, i-1, current_reg));
+         } else {
+             uint32_t cmd_size = array->size * 2;
+             uint32_t alignment = next_pow2(cmd_size);
+             if (cmd_offset & (alignment-1)) {
+-                rspq_write_arg(&w, rsp_asm_addi(cmd_ptr_reg, cmd_ptr_reg, cmd_offset));
++                written++, rspq_write_arg(&w, rsp_asm_addi(cmd_ptr_reg, cmd_ptr_reg, cmd_offset));
+                 cmd_offset = 0;
+             }
+ 
+             switch (array->size)
+             {
+             case 1:
+-                rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_DOUBLE, dst_vreg, 0, (i*8)>>3, default_reg));
+-                rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_HALF, dst_vreg, 0, cmd_offset>>1, cmd_ptr_reg));
++                written++, rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_DOUBLE, dst_vreg, 0, (i*8)>>3, default_reg));
++                written++, rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_HALF, dst_vreg, 0, cmd_offset>>1, cmd_ptr_reg));
+                 break;
+             case 2:
+-                rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_LONG, dst_vreg, 0, cmd_offset>>2, cmd_ptr_reg));
+-                rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_LONG, dst_vreg, 4, ((i*8)>>2) + 1, default_reg));
++                written++, rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_LONG, dst_vreg, 0, cmd_offset>>2, cmd_ptr_reg));
++                written++, rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_LONG, dst_vreg, 4, ((i*8)>>2) + 1, default_reg));
+                 break;
+             case 3:
+-                rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_DOUBLE, dst_vreg, 0, cmd_offset>>3, cmd_ptr_reg));
+-                rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_HALF, dst_vreg, 6, ((i*8)>>1) + 3, default_reg));
++                written++, rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_DOUBLE, dst_vreg, 0, cmd_offset>>3, cmd_ptr_reg));
++                written++, rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_HALF, dst_vreg, 6, ((i*8)>>1) + 3, default_reg));
+                 break;
+             case 4:
+-                rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_DOUBLE, dst_vreg, 0, cmd_offset>>3, cmd_ptr_reg));
++                written++, rspq_write_arg(&w, rsp_asm_lwc2(VLOAD_DOUBLE, dst_vreg, 0, cmd_offset>>3, cmd_ptr_reg));
+                 break;
+             }
+ 
+@@ -398,18 +399,24 @@
+     // TODO: optimize for when both normal and matrix index com from the same source (They fit into a single word)
+ 
+     if (!arrays[ATTRIB_NORMAL].enabled) {
+-        rspq_write_arg(&w, rsp_asm_lw(norm_reg, current_normal_offset, current_reg));
++        written++, rspq_write_arg(&w, rsp_asm_lw(norm_reg, current_normal_offset, current_reg));
+     } else {
+-        rspq_write_arg(&w, rsp_asm_lw(norm_reg, cmd_offset, cmd_ptr_reg));
++        written++, rspq_write_arg(&w, rsp_asm_lw(norm_reg, cmd_offset, cmd_ptr_reg));
+         cmd_offset += 3;
+     }
+ 
+     if (!arrays[ATTRIB_MTX_INDEX].enabled) {
+-        rspq_write_arg(&w, rsp_asm_lbu(mtx_index_reg, current_mtx_index_offset, current_reg));
++        written++, rspq_write_arg(&w, rsp_asm_lbu(mtx_index_reg, current_mtx_index_offset, current_reg));
+     } else {
+-        rspq_write_arg(&w, rsp_asm_lbu(mtx_index_reg, cmd_offset, cmd_ptr_reg));
++        written++, rspq_write_arg(&w, rsp_asm_lbu(mtx_index_reg, cmd_offset, cmd_ptr_reg));
+     }
+ 
++    // The RSP copies and runs all VTX_LOADER_MAX_COMMANDS slots. Fill the
++    // unused ones with NOPs: inside a block (display list) the command
++    // buffer is not cleared, so they would otherwise hold stale memory
++    // (a stray BREAK there stops the RSP).
++    while (written < VTX_LOADER_MAX_COMMANDS) { rspq_write_arg(&w, 0); written++; }
++
+     rspq_write_end(&w);
+ }
+ 
