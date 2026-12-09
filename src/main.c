@@ -1,5 +1,5 @@
 /*
- * Naval Combat Operations - alpha 0.4
+ * Naval Combat Operations - alpha 0.5
  * Nintendo 64, libdragon (preview branch, OpenGL).
  *
  * HMS King George V vs Bismarck on a 10 km sea with islands.
@@ -73,8 +73,62 @@ static particle_t parts[MAX_PARTICLES];
 enum { ST_TITLE, ST_PLAY, ST_OVER };
 static int game_state = ST_TITLE;
 static bool paused = false;
-static bool two_player = false;
-static int winner = -1;
+static int num_ships = 2;
+static int num_players = 1;                 /* human players = split-screen views */
+static int player_ship[MAX_PLAYERS];        /* ship each player commands */
+static bool joined[MAX_PLAYERS] = { true, false, false, false };
+static int winner = -1;                     /* winning team, 2 = draw */
+static bool show_perf = false;              /* L toggles the frame counter */
+#ifdef PERFTEST
+static int perf_views = 1;
+#endif
+
+/* Profiler (benchmark build only): waits for the RSP/RDP to finish at each
+ * mark so each section's time includes the graphics work it queued. */
+enum { PF_SEA, PF_ISL, PF_BND, PF_SHIP, PF_FX, PF_HUD, PF_TGT, PF_AI, PF_UPD, PF_COL, PF_SHL, PF_N };
+static float prof_ms[PF_N];
+#ifdef PROFILE
+static uint64_t prof_last;
+static inline void prof_begin(void) { rspq_wait(); prof_last = get_ticks_us(); }
+static inline void prof_mark(int k)
+{
+    rspq_wait();
+    uint64_t t = get_ticks_us();
+    prof_ms[k] = prof_ms[k] * 0.9f + (t - prof_last) / 1000.0f * 0.1f;
+    prof_last = t;
+}
+#else
+static inline void prof_begin(void) {}
+static inline void prof_mark(int k) { (void)k; }
+#endif
+
+/* frame timing, measured on the N64's own clock */
+static float perf_fps, perf_sim_ms, perf_gfx_ms;
+#ifdef PERFTEST
+static float bench_res[2][3][3];   /* [chase/scope][1/2/4 views][fps, sim, gfx] */
+#endif
+
+static bool ship_alive(const ship_t *s) { return !s->sinking; }
+
+static ship_t *target_of(ship_t *s)
+{
+    if (s->target < 0 || s->target >= num_ships) return NULL;
+    ship_t *t = &ships[s->target];
+    return ship_alive(t) ? t : NULL;
+}
+
+/* Nearest enemy that is still afloat, or -1. */
+static int nearest_enemy(const ship_t *s, float x, float z)
+{
+    int best = -1; float bd = 1e30f;
+    for (int i = 0; i < num_ships; i++) {
+        const ship_t *o = &ships[i];
+        if (o->team == s->team || !ship_alive(o)) continue;
+        float dx = o->x - x, dz = o->z - z, d = dx * dx + dz * dz;
+        if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+}
 
 static float frand(void) { return (float)rand() / (float)RAND_MAX; }
 static float srand1(void) { return frand() * 2.0f - 1.0f; }
@@ -128,6 +182,9 @@ static void ship_local(const ship_t *s, float wx, float wz, float *lx, float *lz
 static bool ship_contains(const ship_t *s, float wx, float wy, float wz)
 {
     if (s->sinking && s->sink_t > 4.0f) return false;
+    if (wy > 6.0f || wy < -0.8f) return false;
+    float qx = wx - s->x, qz = wz - s->z, hl0 = s->c->length * 0.5f;
+    if (qx * qx + qz * qz > hl0 * hl0) return false;      /* quick reject */
     float lx, lz;
     ship_local(s, wx, wz, &lx, &lz);
     float hl = s->c->length * 0.5f;
@@ -198,6 +255,20 @@ static bool predict_hit(const shell_t *sh, const ship_t *target)
     return false;
 }
 
+/* Targets: AI ships engage the nearest enemy. A player's target is the enemy
+ * nearest to where their reticle lands, so aiming at a ship selects it. */
+static float range_for_elev(float v, float e);
+static void choose_targets(void)
+{
+    for (int i = 0; i < num_ships; i++) {
+        ship_t *s = &ships[i];
+        if (s->player < 0) { s->target = nearest_enemy(s, s->x, s->z); continue; }
+        float yaw = s->h + s->aim_rel;
+        float D = range_for_elev(s->c->shell_speed, s->aim_elev);
+        s->target = nearest_enemy(s, s->x + sinf(yaw) * D, s->z + cosf(yaw) * D);
+    }
+}
+
 /* ---------------------------------------------------------------- weapons */
 
 static bool turret_on_target(const ship_t *s, int i)
@@ -212,7 +283,7 @@ static bool turret_on_target(const ship_t *s, int i)
 static void fire_main(int si)
 {
     ship_t *s = &ships[si];
-    ship_t *enemy = &ships[1 - si];
+    ship_t *enemy = target_of(s);
     const shipclass_t *c = s->c;
     int first_new = -1, last_new = -1;
     bool fired = false;
@@ -246,7 +317,7 @@ static void fire_main(int si)
     /* Bullet cam, killing shot only: predict which of this salvo's shells
      * will hit, add up damage from every one of our shells still in the air
      * that is going to hit, and follow this salvo only if that sinks her. */
-    if (fired && !s->ai && first_new >= 0 && !enemy->sinking) {
+    if (fired && !s->ai && first_new >= 0 && enemy) {
         int follow = -1;
         for (int i = first_new; i <= last_new; i++) {
             if (shells[i].active && shells[i].owner == si) {
@@ -259,6 +330,7 @@ static void fire_main(int si)
             if (shells[i].active && shells[i].owner == si && shells[i].will_hit) pending += shells[i].dmg;
         if (follow >= 0 && s->cam_shell < 0 && s->cam_hold <= 0.0f && enemy->hp - pending <= 0.0f) {
             s->cam_shell = follow;
+            s->cam_target = (int)(enemy - ships);
             s->cam_hold = 0.0f;
         }
     }
@@ -274,8 +346,10 @@ static bool secondary_in_range(const ship_t *s, const ship_t *t)
 static void fire_secondary(int si)
 {
     ship_t *s = &ships[si];
-    ship_t *t = &ships[1 - si];
-    if (s->sec_reload > 0.0f || !secondary_in_range(s, t) || t->sinking) return;
+    int ti = nearest_enemy(s, s->x, s->z);
+    if (ti < 0) return;
+    ship_t *t = &ships[ti];
+    if (s->sec_reload > 0.0f || !secondary_in_range(s, t)) return;
     float px, pz;
     float e = solve_lead(s, t, s->c->sec_speed, &px, &pz);
     if (e < 0.0f) return;
@@ -309,17 +383,51 @@ static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float
     s->zoom = 1;
     s->ai = ai;
     s->cam_shell = -1;
+    s->target = -1;
+    s->cam_target = -1;
     for (int i = 0; i < WAKE_POINTS; i++) s->wake_age[i] = 99.0f;
 }
 
-static void new_game(void)
+/* Spawn two teams facing each other. Royal Navy ships (King George V class)
+ * start in the south heading north, Kriegsmarine (Bismarck class) in the
+ * north heading south, in line abreast. Players take ships in join order:
+ * P1 and P3 Royal Navy, P2 and P4 Kriegsmarine. AI fills the rest. */
+static void new_game(int per_team)
 {
     memset(shells, 0, sizeof(shells));
     memset(parts, 0, sizeof(parts));
-    reset_ship(&ships[0], &CLASS_KGV, 0, 0.0f, -330.0f, 0.0f, false);
-    reset_ship(&ships[1], &CLASS_BISMARCK, 1, 30.0f, 330.0f, PI_F, !two_player);
+    int humans[2] = { 0, 0 };
+    num_players = 0;
+    for (int p = 0; p < MAX_PLAYERS; p++) if (joined[p]) humans[p & 1]++;
+    if (per_team < humans[0]) per_team = humans[0];
+    if (per_team < humans[1]) per_team = humans[1];
+    if (per_team > MAX_SHIPS / 2) per_team = MAX_SHIPS / 2;
+    num_ships = per_team * 2;
+    for (int team = 0; team < 2; team++) {
+        for (int k = 0; k < per_team; k++) {
+            int idx = team * per_team + k;
+            float x = (k - (per_team - 1) * 0.5f) * 70.0f + (team ? 30.0f : 0.0f);
+            reset_ship(&ships[idx], team ? &CLASS_BISMARCK : &CLASS_KGV, team,
+                       x, team ? 330.0f : -330.0f, team ? PI_F : 0.0f, true);
+            ships[idx].player = -1;
+        }
+    }
+    /* hand ships to joined players: P1 -> RN ship 0, P2 -> KM ship 0, P3 -> RN 1, P4 -> KM 1 */
+    for (int p = 0; p < MAX_PLAYERS; p++) {
+        if (!joined[p]) continue;
+        int idx = (p & 1) * per_team + (p >> 1);
+        ships[idx].ai = false;
+        ships[idx].player = num_players;
+        player_ship[num_players++] = idx;
+    }
+#ifdef PERFTEST
+    for (int i = 0; i < num_ships; i++) { ships[i].ai = true; ships[i].player = -1; }
+    int watch[4] = { 0, per_team, 1, per_team + 1 };
+    for (int p = 0; p < 4; p++) player_ship[p] = watch[p];
+    num_players = perf_views;
+#endif
 #ifdef AUTOTEST_KILLCAM
-    ships[1].hp = 20.0f;   /* test build: Bismarck starts nearly sunk */
+    ships[per_team].hp = 20.0f;   /* test build: Bismarck starts nearly sunk */
 #endif
     winner = -1;
     paused = false;
@@ -391,8 +499,9 @@ static void player_input(int si, joypad_port_t port, float dt)
 static void scripted_pad(int si, float t, float dt)
 {
     ship_t *s = &ships[si];
-    ship_t *e = &ships[1 - si];
+    ship_t *e = target_of(s);
     joypad_buttons_t pr = {0}, hd = {0};
+    if (!e) { joypad_inputs_t none = {0}; apply_pad(si, pr, hd, none, dt); return; }
     joypad_inputs_t in = {0};
     static float last_z = 0.0f, last_zoom = 0.0f;
     static int tele_presses = 0;
@@ -440,8 +549,9 @@ static void scripted_pad(int si, float t, float dt)
 static void ai_update(int si, float dt)
 {
     ship_t *s = &ships[si];
-    ship_t *t = &ships[1 - si];
+    ship_t *t = target_of(s);
     if (s->sinking) return;
+    if (!t) { s->rudder = 0.0f; return; }
 
     float dx = t->x - s->x, dz = t->z - s->z;
     float dist = sqrtf(dx * dx + dz * dz);
@@ -492,25 +602,39 @@ static void ai_update(int si, float dt)
 /* Collision warning: run our ship forward up to 8 s on its current speed
  * and rudder (the other ship on its current course) and report the first
  * predicted contact with an island or the other ship. */
-static void predict_collision(ship_t *s, const ship_t *other)
+static void predict_collision(ship_t *s)
 {
     s->warn = false;
     float v = ship_speed_ups(s);
     if (s->sinking || fabsf(v) < 0.3f) return;
-    float x = s->x, z = s->z, h = s->h;
-    float yaw_rate = -s->rudder * v / s->c->turn_radius;
-    ship_t o = *other;
-    float ov = ship_speed_ups(other);
-    float hl = s->c->length * 0.5f;
-    const float STEP = 0.25f;
+    const float STEP = 0.4f;
+    /* own path: rotate the heading vector by a fixed step each iteration
+     * instead of calling sin/cos inside the loop */
+    float fx = sinf(s->h), fz = cosf(s->h);
+    float dh = -s->rudder * v / s->c->turn_radius * STEP;
+    float cr = cosf(dh), sr = sinf(dh);
+    float x = s->x, z = s->z;
+    float hl = s->c->length * 0.5f * 0.95f;
+
+    /* other ships: heading and velocity once */
+    float osh[MAX_SHIPS], och[MAX_SHIPS], ovx[MAX_SHIPS], ovz[MAX_SHIPS];
+    bool oact[MAX_SHIPS];
+    for (int oi = 0; oi < num_ships; oi++) {
+        const ship_t *o = &ships[oi];
+        oact[oi] = o != s && !(o->sinking && o->sink_t > 4.0f);
+        if (!oact[oi]) continue;
+        osh[oi] = sinf(o->h); och[oi] = cosf(o->h);
+        float ov = ship_speed_ups(o);
+        ovx[oi] = osh[oi] * ov; ovz[oi] = och[oi] * ov;
+    }
+
     for (float t = STEP; t <= 8.0f; t += STEP) {
-        h += yaw_rate * STEP;
-        x += sinf(h) * v * STEP;
-        z += cosf(h) * v * STEP;
-        o.x += sinf(o.h) * ov * STEP;
-        o.z += cosf(o.h) * ov * STEP;
+        float nfx = fx * cr + fz * sr, nfz = fz * cr - fx * sr;   /* heading += dh */
+        fx = nfx; fz = nfz;
+        x += fx * v * STEP;
+        z += fz * v * STEP;
         for (int p = -1; p <= 1; p++) {
-            float px = x + sinf(h) * p * hl * 0.95f, pz = z + cosf(h) * p * hl * 0.95f;
+            float px = x + fx * p * hl, pz = z + fz * p * hl;
             for (int i = 0; i < NUM_ISLANDS; i++) {
                 float dx = px - ISLANDS[i].x, dz = pz - ISLANDS[i].z;
                 float r = ISLANDS[i].r + 2.0f;
@@ -520,12 +644,17 @@ static void predict_collision(ship_t *s, const ship_t *other)
                     return;
                 }
             }
-            if (!(o.sinking && o.sink_t > 4.0f)) {
-                float lx, lz;
-                ship_local(&o, px, pz, &lx, &lz);
-                if (fabsf(lz) < o.c->length * 0.5f + 1.0f && fabsf(lx) < o.c->beam * 0.5f + 2.5f) {
+            for (int oi = 0; oi < num_ships; oi++) {
+                if (!oact[oi]) continue;
+                const ship_t *other = &ships[oi];
+                float ox = other->x + ovx[oi] * t, oz = other->z + ovz[oi] * t;
+                float ddx = px - ox, ddz = pz - oz;
+                float half = other->c->length * 0.5f + 1.0f;
+                if (ddx * ddx + ddz * ddz > half * half) continue;   /* quick reject */
+                float lx = ddx * och[oi] - ddz * osh[oi], lz = ddx * osh[oi] + ddz * och[oi];
+                if (fabsf(lz) < half && fabsf(lx) < other->c->beam * 0.5f + 2.5f) {
                     s->warn = true; s->warn_t = t;
-                    s->warn_x = o.x; s->warn_z = o.z;
+                    s->warn_x = ox; s->warn_z = oz;
                     return;
                 }
             }
@@ -583,8 +712,9 @@ static void update_ship(ship_t *s, float dt)
             s->x = ox; s->z = oz; s->speed_kn = 0.0f; break;
         }
     }
-    {
-        const ship_t *o = &ships[s == &ships[0] ? 1 : 0];
+    for (int oi = 0; oi < num_ships; oi++) {
+        const ship_t *o = &ships[oi];
+        if (o == s) continue;
         if (!(o->sinking && o->sink_t > 4.0f)) {
             for (int p = -1; p <= 1; p++) {
                 float px = s->x + sinf(s->h) * p * c->length * 0.45f;
@@ -632,7 +762,7 @@ static void update_ship(ship_t *s, float dt)
 
 static void shell_ended(int idx, bool hit, float x, float y, float z, const shell_t *sh)
 {
-    for (int i = 0; i < MAX_SHIPS; i++) {
+    for (int i = 0; i < num_ships; i++) {
         ship_t *s = &ships[i];
         if (s->cam_shell != idx) continue;
         s->cam_shell = -1;
@@ -651,12 +781,13 @@ static void shell_ended(int idx, bool hit, float x, float y, float z, const shel
  * stop following and hold the frame there so the hit plays out in view. */
 static void update_bullet_cams(void)
 {
-    for (int i = 0; i < MAX_SHIPS; i++) {
+    for (int i = 0; i < num_ships; i++) {
         ship_t *s = &ships[i];
         if (s->cam_shell < 0) continue;
         const shell_t *sh = &shells[s->cam_shell];
         if (!sh->active) continue;
-        const ship_t *t = &ships[1 - i];
+        if (s->cam_target < 0) continue;
+        const ship_t *t = &ships[s->cam_target];
         float dx = t->x - sh->x, dz = t->z - sh->z;
         if (dx * dx + dz * dz > 30.0f * 30.0f) continue;
         float sp = sqrtf(sh->vx * sh->vx + sh->vy * sh->vy + sh->vz * sh->vz);
@@ -680,8 +811,8 @@ static void update_shells(float dt)
             sh->vy -= GRAVITY * sdt;
             sh->x += sh->vx * sdt; sh->y += sh->vy * sdt; sh->z += sh->vz * sdt;
 
-            for (int t = 0; t < MAX_SHIPS; t++) {
-                if (t == sh->owner) continue;
+            for (int t = 0; t < num_ships; t++) {
+                if (t == sh->owner || ships[t].team == ships[sh->owner].team) continue;
                 ship_t *target = &ships[t];
                 if (ship_contains(target, sh->x, sh->y, sh->z)) {
                     if (!target->sinking) {
@@ -738,63 +869,133 @@ static void cube(float x, float y, float z, float hw, float h, float r, float g,
     glEnd();
 }
 
-static void draw_sea(float fx, float fz)
+/* World geometry recorded once into display lists (see ships.c). */
+#define SEA_SEG_MAX 12
+static GLuint dl_sea[SEA_SEG_MAX], dl_island[16], dl_island_far[16], dl_post;
+static void emit_island(int k, int seg);
+
+/* Sea: rings of quads around the camera. Fog is computed per vertex, so
+ * rings that get wider with distance give a smooth fog gradient with few
+ * vertices. All vertices stay within the RSP's +/-1024 range. */
+#define SEA_SEG 12
+static const float SEA_RING[] = { 0.0f, 40.0f, 110.0f, 220.0f, 380.0f, 600.0f, 990.0f };
+#define SEA_RINGS (int)(sizeof(SEA_RING) / sizeof(SEA_RING[0]))
+static void emit_sea(int k)
+{
+    glBegin(GL_QUADS);
+    glColor3f(0.13f, 0.29f, 0.45f);
+    for (int r = 0; r < SEA_RINGS - 1; r++) {
+        float r0 = SEA_RING[r], r1 = SEA_RING[r + 1];
+        {
+            float a0 = TWO_PI_F * k / SEA_SEG, a1 = TWO_PI_F * (k + 1) / SEA_SEG;
+            glVertex3f(sinf(a0) * r0, 0.0f, cosf(a0) * r0);
+            glVertex3f(sinf(a1) * r0, 0.0f, cosf(a1) * r0);
+            glVertex3f(sinf(a1) * r1, 0.0f, cosf(a1) * r1);
+            glVertex3f(sinf(a0) * r1, 0.0f, cosf(a0) * r1);
+        }
+    }
+    glEnd();
+}
+
+static void world_build_lists(void)
+{
+    for (int k = 0; k < SEA_SEG; k++) {
+        dl_sea[k] = glGenLists(1);
+        glNewList(dl_sea[k], GL_COMPILE); emit_sea(k); glEndList();
+    }
+    for (int k = 0; k < NUM_ISLANDS; k++) {
+        dl_island[k] = glGenLists(1);
+        glNewList(dl_island[k], GL_COMPILE); emit_island(k, 8); glEndList();
+        dl_island_far[k] = glGenLists(1);
+        glNewList(dl_island_far[k], GL_COMPILE); emit_island(k, 5); glEndList();
+    }
+    dl_post = glGenLists(1);
+    glNewList(dl_post, GL_COMPILE); cube(0.0f, 0.0f, 0.0f, 0.6f, 8.0f, 0.8f, 0.15f, 0.12f); glEndList();
+}
+
+/* View culling: is a circle (x, z, radius) inside the camera's horizontal
+ * field of view and within its far distance? */
+typedef struct { float ex, ez, fx, fz, cos_half, far, tan_half; } cull_t;
+static cull_t cull_setup(const float eye[3], const float at[3], float fov_v_deg, float aspect, float zfar)
+{
+    cull_t c;
+    c.ex = eye[0]; c.ez = eye[2];
+    float dx = at[0] - eye[0], dz = at[2] - eye[2];
+    float l = sqrtf(dx * dx + dz * dz) + 1e-6f;
+    c.fx = dx / l; c.fz = dz / l;
+    float half_h = atanf(tanf(DEG2RAD(fov_v_deg) * 0.5f) * aspect);
+    c.cos_half = cosf(fminf(half_h + 0.05f, PI_F * 0.5f));
+    c.far = zfar;
+    c.tan_half = tanf(DEG2RAD(fov_v_deg) * 0.5f);
+    return c;
+}
+static bool cull_visible(const cull_t *c, float x, float z, float r)
+{
+    float dx = x - c->ex, dz = z - c->ez;
+    float d2 = dx * dx + dz * dz;
+    if (d2 < r * r) return true;
+    float d = sqrtf(d2);
+    if (d - r > c->far) return false;
+    float along = dx * c->fx + dz * c->fz;
+    /* angle test, widened by the object's angular radius */
+    float sin_r = r / d;
+    return along / d >= c->cos_half - sin_r;
+}
+
+static void draw_sea(float fx, float fz, const cull_t *cull)
 {
     glDepthMask(GL_FALSE);
+    glDisable(GL_DEPTH_TEST);      /* the sea is drawn first: nothing to test against */
     /* libdragon's RSP vertex format is 16-bit fixed point (about +/-1024
      * units), so the sea is drawn relative to the snapped focus point with
      * every vertex kept well inside that range. Fog is per vertex, so the near
      * sea is small tiles; checker tiles also give a sense of motion. */
-    const float T = 60.0f;
-    const int N = 8;
-    int cx = (int)floorf(fx / T), cz = (int)floorf(fz / T);
+    /* only the sectors facing the camera's view direction */
     glPushMatrix();
-    glTranslatef(cx * T, 0.0f, cz * T);
-    glBegin(GL_QUADS);
-    for (int i = -N; i <= N; i++) {
-        for (int j = -N; j <= N; j++) {
-            if ((cx + i + cz + j) & 1) glColor3f(0.14f, 0.31f, 0.47f);
-            else                        glColor3f(0.12f, 0.28f, 0.43f);
-            float x0 = i * T, z0 = j * T;
-            quad_y(x0, z0, x0 + T, z0 + T, 0.0f);
-        }
+    glTranslatef(fx, 0.0f, fz);
+    float view_yaw = atan2f(cull->fx, cull->fz);
+    float limit = acosf(clampf(cull->cos_half, -1.0f, 1.0f)) + PI_F / SEA_SEG + 0.35f;
+    for (int k = 0; k < SEA_SEG; k++) {
+        float mid = TWO_PI_F * (k + 0.5f) / SEA_SEG;
+        if (fabsf(wrap_angle(mid - view_yaw)) <= limit) glCallList(dl_sea[k]);
     }
-    /* Outer ring out to ~990 units, beyond the fog on the far side. */
-    const float I0 = -N * T, I1 = (N + 1) * T, O0 = -990.0f, O1 = 990.0f;
-    glColor3f(0.12f, 0.28f, 0.43f);
-    for (int k = 0; k < 2; k++) {
-        float a = k ? I1 : O0, b = k ? O1 : I0;
-        for (float x = O0; x < O1; x += 220.0f) {          /* north/south strips */
-            float x1 = fminf(x + 220.0f, O1);
-            quad_y(x, a, x1, b, 0.0f);
-        }
-        for (float z = I0; z < I1; z += 220.0f) {          /* east/west strips */
-            float z1 = fminf(z + 220.0f, I1);
-            quad_y(a, z, b, z1, 0.0f);
-        }
-    }
-    glEnd();
     glPopMatrix();
 
-    /* wakes */
-    glBegin(GL_QUADS);
+    /* Wakes: one tapering ribbon per ship from the stern back through
+     * every other recorded point, only for ships whose trail can be seen. */
     glColor3f(0.85f, 0.90f, 0.95f);
-    for (int s = 0; s < MAX_SHIPS; s++) {
-        for (int i = 0; i < WAKE_POINTS; i++) {
-            float a = ships[s].wake_age[i];
-            if (a > 7.0f) continue;
+    for (int si = 0; si < num_ships; si++) {
+        const ship_t *sp = &ships[si];
+        if (!cull_visible(cull, sp->x, sp->z, 70.0f)) continue;
+        float px = sp->x - sinf(sp->h) * sp->c->length * 0.5f;
+        float pz = sp->z - cosf(sp->h) * sp->c->length * 0.5f;
+        float dirx = sinf(sp->h), dirz = cosf(sp->h);
+        int n = 0;
+        glBegin(GL_TRIANGLE_STRIP);
+        glVertex3f(px - dirz * 0.8f, 0.0f, pz + dirx * 0.8f);
+        glVertex3f(px + dirz * 0.8f, 0.0f, pz - dirx * 0.8f);
+        for (int k = 1; k <= WAKE_POINTS; k += 2) {
+            int idx = (sp->wake_head - k + WAKE_POINTS * 2) % WAKE_POINTS;
+            float a = sp->wake_age[idx];
+            if (a > 7.0f) break;
+            float wx = sp->wake_x[idx], wz = sp->wake_z[idx];
+            float dx = px - wx, dz = pz - wz, l = sqrtf(dx * dx + dz * dz);
+            if (l > 0.01f) { dirx = dx / l; dirz = dz / l; }
             float w = 0.8f + a * 0.6f;
-            quad_y(ships[s].wake_x[i] - w, ships[s].wake_z[i] - w, ships[s].wake_x[i] + w, ships[s].wake_z[i] + w, 0.0f);
+            glVertex3f(wx - dirz * w, 0.0f, wz + dirx * w);
+            glVertex3f(wx + dirz * w, 0.0f, wz - dirx * w);
+            px = wx; pz = wz; n++;
         }
+        glEnd();
+        (void)n;
     }
-    glEnd();
+    glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
 }
 
-static void draw_islands(void)
+static void emit_island(int k, int SEG)
 {
-    const int SEG = 10;
-    for (int k = 0; k < NUM_ISLANDS; k++) {
+    {
         const island_t *is = &ISLANDS[k];
         float rr[3] = { is->r, is->r * 0.85f, is->r * 0.45f };
         float yy[3] = { -0.5f, 1.2f, is->h * 0.7f };
@@ -823,50 +1024,58 @@ static void draw_islands(void)
     }
 }
 
-static void draw_boundary(void)
-{
-    for (int i = -5; i <= 5; i++) {
-        float p = i * 100.0f;
-        cube(p, -MAP_HALF, 0.0f, 0.6f, 8.0f, 0.8f, 0.15f, 0.12f);
-        cube(p,  MAP_HALF, 0.0f, 0.6f, 8.0f, 0.8f, 0.15f, 0.12f);
-        cube(-MAP_HALF, p, 0.0f, 0.6f, 8.0f, 0.8f, 0.15f, 0.12f);
-        cube( MAP_HALF, p, 0.0f, 0.6f, 8.0f, 0.8f, 0.15f, 0.12f);
-    }
-}
 
-static void draw_effects(const float eye[3])
+static void bb_quad(float cx, float cy, float cz, float rx, float rz, float x0, float x1, float y0, float y1);
+
+/* Shells and particles are camera-facing quads, culled to the view. Shells
+ * are only drawn where they'd be at least a pixel or so on screen. */
+static void draw_effects(const float eye[3], const cull_t *cull)
 {
+    float rx = cull->fz, rz = -cull->fx;              /* camera right, in x/z */
+    float shell_max = 60.0f / cull->tan_half;
+    glBegin(GL_QUADS);
+    glColor3f(1.0f, 0.85f, 0.4f);
     for (int i = 0; i < MAX_SHELLS; i++) {
-        if (!shells[i].active) continue;
+        const shell_t *sh = &shells[i];
+        if (!sh->active) continue;
+        float ex = sh->x - eye[0], ey = sh->y - eye[1], ez = sh->z - eye[2];
+        float d2 = ex * ex + ey * ey + ez * ez;
         /* shells right next to the camera (bullet cam) would fill the screen */
-        float ex = shells[i].x - eye[0], ey = shells[i].y - eye[1], ez = shells[i].z - eye[2];
-        if (ex * ex + ey * ey + ez * ez < 14.0f * 14.0f) continue;
-        float sz = shells[i].big ? 0.2f : 0.12f;
-        cube(shells[i].x, shells[i].y - sz, shells[i].z, sz, sz * 2.0f, 1.0f, 0.85f, 0.4f);
+        if (d2 < 14.0f * 14.0f || d2 > shell_max * shell_max) continue;
+        if (!cull_visible(cull, sh->x, sh->z, 1.0f)) continue;
+        float sz = sh->big ? 0.25f : 0.15f;
+        bb_quad(sh->x, sh->y, sh->z, rx, rz, -sz, sz, -sz, sz);
     }
     for (int i = 0; i < MAX_PARTICLES; i++) {
         particle_t *p = &parts[i];
-        if (!p->active) continue;
+        if (!p->active || !cull_visible(cull, p->x, p->z, 4.0f)) continue;
         float f = p->t / p->life;
         switch (p->type) {
         case P_SPLASH_BIG:
-            cube(p->x, 0.0f, p->z, 1.3f, 12.0f * sinf(f * PI_F), 0.92f, 0.95f, 1.0f);
+            glColor3f(0.92f, 0.95f, 1.0f);
+            bb_quad(p->x, 0.0f, p->z, rx, rz, -1.3f, 1.3f, 0.0f, 12.0f * sinf(f * PI_F));
             break;
         case P_SPLASH_SMALL:
-            cube(p->x, 0.0f, p->z, 0.5f, 4.0f * sinf(f * PI_F), 0.92f, 0.95f, 1.0f);
+            glColor3f(0.92f, 0.95f, 1.0f);
+            bb_quad(p->x, 0.0f, p->z, rx, rz, -0.5f, 0.5f, 0.0f, 4.0f * sinf(f * PI_F));
             break;
         case P_EXPLOSION: {
             float s = 0.8f + f * 1.6f;
-            cube(p->x, p->y - s * 0.5f, p->z, s, s * 1.5f, 1.0f, 0.55f - f * 0.4f, 0.1f);
+            glColor3f(1.0f, 0.55f - f * 0.4f, 0.1f);
+            bb_quad(p->x, p->y, p->z, rx, rz, -s, s, -s * 0.5f, s);
             break; }
         case P_FLASH:
-            cube(p->x, p->y - 1.0f, p->z, 1.5f, 2.0f, 1.0f, 0.9f, 0.5f);
+            glColor3f(1.0f, 0.9f, 0.5f);
+            bb_quad(p->x, p->y, p->z, rx, rz, -1.5f, 1.5f, -1.0f, 1.0f);
             break;
-        case P_DUST:
-            cube(p->x, p->y - 0.5f, p->z, 0.6f + f * 1.0f, 2.0f, 0.55f, 0.48f, 0.35f);
-            break;
+        case P_DUST: {
+            float s = 0.6f + f * 1.0f;
+            glColor3f(0.55f, 0.48f, 0.35f);
+            bb_quad(p->x, p->y, p->z, rx, rz, -s, s, -0.5f, 1.5f);
+            break; }
         }
     }
+    glEnd();
 }
 
 /* Enemy marker: a coloured triangle over each other ship, scaled with
@@ -954,7 +1163,7 @@ static void draw_markers(int viewer, const float eye[3])
     glDisable(GL_FOG);
     glDisable(GL_DEPTH_TEST);
     glBegin(GL_TRIANGLES);
-    for (int i = 0; i < MAX_SHIPS; i++) {
+    for (int i = 0; i < num_ships; i++) {
         if (i == viewer || (ships[i].sinking && ships[i].sink_t > 4.0f)) continue;
         float dx = ships[i].x - eye[0], dz = ships[i].z - eye[2];
         float d = sqrtf(dx * dx + dz * dz);
@@ -962,8 +1171,10 @@ static void draw_markers(int viewer, const float eye[3])
         float yaw = atan2f(dx, dz);
         float rx = cosf(yaw) * s, rz = -sinf(yaw) * s;
         float y = 10.0f + s;
-        if (ships[i].team == 0) glColor3f(0.3f, 0.6f, 1.0f);
-        else                    glColor3f(1.0f, 0.3f, 0.25f);
+        bool enemy = ships[i].team != ships[viewer].team;
+        if (!enemy) { s *= 0.6f; rx *= 0.6f; rz *= 0.6f; glColor3f(0.3f, 0.6f, 1.0f); }
+        else if (i == ships[viewer].target) glColor3f(1.0f, 0.85f, 0.2f);   /* your target */
+        else glColor3f(1.0f, 0.3f, 0.25f);
         glVertex3f(ships[i].x - rx, y + s * 1.4f, ships[i].z - rz);
         glVertex3f(ships[i].x + rx, y + s * 1.4f, ships[i].z + rz);
         glVertex3f(ships[i].x, y, ships[i].z);
@@ -1029,6 +1240,14 @@ static void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t
 {
     ship_t *s = &ships[viewer];
     view_t v = compute_view(s);
+    /* Wide split-screen strips: narrow the vertical field of view so the
+     * horizontal one stays near 100 degrees instead of ~115. */
+    if (!v.scope && (float)vw / (float)vh > 1.6f) v.fov *= 0.75f;
+    /* quarter-screen views (3-4 players): about 20% shorter draw distance */
+    if (vw <= 160 && !v.bullet) {
+        v.fog_start *= 0.8f; v.fog_end *= 0.8f;
+        v.zfar = fminf(v.zfar, v.fog_end + 20.0f);
+    }
     *out = v;
 
     glViewport(vx, vy, vw, vh);
@@ -1047,16 +1266,41 @@ static void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t
 
     float fx = v.scope ? v.at[0] : (v.bullet ? v.at[0] : s->x);
     float fz = v.scope ? v.at[2] : (v.bullet ? v.at[2] : s->z);
-    draw_sea(fx, fz);
-    draw_islands();
-    draw_boundary();
-    for (int i = 0; i < MAX_SHIPS; i++) {
-        if (i == viewer && v.scope) continue;   /* don't look through our own mast */
-        draw_ship(&ships[i]);
+    cull_t cull = cull_setup(v.eye, v.at, v.fov, (float)vw / (float)vh, v.fog_end);
+    prof_begin();
+    draw_sea(v.eye[0], v.eye[2], &cull);
+    (void)fx; (void)fz;
+    prof_mark(PF_SEA);
+    for (int k = 0; k < NUM_ISLANDS; k++) {
+        if (!cull_visible(&cull, ISLANDS[k].x, ISLANDS[k].z, ISLANDS[k].r)) continue;
+        float dx = ISLANDS[k].x - v.eye[0], dz = ISLANDS[k].z - v.eye[2];
+        float px = ISLANDS[k].r * 2.0f / ((sqrtf(dx * dx + dz * dz) + 1.0f) * 2.0f * cull.tan_half) * vh;
+        glCallList(px < 50.0f ? dl_island_far[k] : dl_island[k]);
     }
-    draw_effects(v.eye);
+    prof_mark(PF_ISL);
+    for (int i = -5; i <= 5; i++) {
+        float pp = i * 100.0f;
+        const float px[4] = { pp, pp, -MAP_HALF, MAP_HALF }, pz[4] = { -MAP_HALF, MAP_HALF, pp, pp };
+        for (int k = 0; k < 4; k++) {
+            if (!cull_visible(&cull, px[k], pz[k], 2.0f)) continue;
+            glPushMatrix(); glTranslatef(px[k], 0.0f, pz[k]); glCallList(dl_post); glPopMatrix();
+        }
+    }
+    prof_mark(PF_BND);
+    for (int i = 0; i < num_ships; i++) {
+        if (!cull_visible(&cull, ships[i].x, ships[i].z, ships[i].c->length * 0.5f + 4.0f)) continue;
+        if (i == viewer && v.scope) continue;   /* don't look through our own mast */
+        float dx = ships[i].x - v.eye[0], dz = ships[i].z - v.eye[2];
+        float dist = sqrtf(dx * dx + dz * dz) + 1.0f;
+        /* fraction of the view width the ship spans; small ones get the low-detail model */
+        float px = ships[i].c->length / (dist * 2.0f * cull.tan_half) * vh;
+        draw_ship(&ships[i], px < 25.0f ? 2 : (px < 70.0f ? 1 : 0));   /* 0 full, 1 low, 2 far */
+    }
+    prof_mark(PF_SHIP);
+    draw_effects(v.eye, &cull);
     draw_markers(viewer, v.eye);
     if (!v.bullet) draw_reticles(viewer, v.eye, v.scope);
+    prof_mark(PF_FX);
 }
 
 /* ---------------------------------------------------------------- 2D overlay */
@@ -1067,20 +1311,20 @@ static void fill_rect(int x0, int y0, int x1, int y1)
 }
 
 /* Large round scope: black outside a circle filling most of the view. */
-static void draw_scope_mask(int top, int w, int h)
+static void draw_scope_mask(int left, int top, int w, int h)
 {
     float cx = w * 0.5f, cy = h * 0.5f, R = h * 0.48f;
     rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
     for (int y = 0; y < h; y++) {
         float dy = y + 0.5f - cy;
-        if (fabsf(dy) >= R) { fill_rect(0, top + y, w, top + y + 1); continue; }
+        if (fabsf(dy) >= R) { fill_rect(left, top + y, left + w, top + y + 1); continue; }
         float half = sqrtf(R * R - dy * dy);
-        fill_rect(0, top + y, (int)(cx - half), top + y + 1);
-        fill_rect((int)(cx + half), top + y, w, top + y + 1);
+        fill_rect(left, top + y, left + (int)(cx - half), top + y + 1);
+        fill_rect(left + (int)(cx + half), top + y, left + w, top + y + 1);
     }
     /* crosshair with range ticks */
     rdpq_set_mode_fill(RGBA32(20, 20, 20, 255));
-    int icx = (int)cx, icy = top + (int)cy, r = (int)R;
+    int icx = left + (int)cx, icy = top + (int)cy, r = (int)R;
     fill_rect(icx - r, icy, icx - 4, icy + 1);
     fill_rect(icx + 4, icy, icx + r, icy + 1);
     fill_rect(icx, icy - r, icx + 1, icy - 4);
@@ -1096,7 +1340,7 @@ static void draw_scope_mask(int top, int w, int h)
 /* Red arrow pointing toward a predicted collision. In the scope it sits in
  * the black area outside the circle; otherwise at the screen edge. It is
  * steady when contact is more than 3 s away, then blinks faster. */
-static void draw_collision_warning(const ship_t *s, int top, int w, int h, const view_t *v)
+static void draw_collision_warning(const ship_t *s, int left, int top, int w, int h, const view_t *v)
 {
     if (!s->warn || v->bullet) return;
     if (s->warn_t < 3.0f) {
@@ -1108,7 +1352,7 @@ static void draw_collision_warning(const ship_t *s, int top, int w, int h, const
     float obs_yaw = atan2f(s->warn_x - v->eye[0], s->warn_z - v->eye[2]);
     float th = wrap_angle(obs_yaw - cam_yaw);
     float dx = -sinf(th), dy = -cosf(th);         /* screen: up = ahead, left = port */
-    float cx = w * 0.5f, cy = top + h * 0.5f;
+    float cx = left + w * 0.5f, cy = top + h * 0.5f;
     float px, py;
     if (v->scope) {
         float R = h * 0.48f + 14.0f;
@@ -1116,7 +1360,7 @@ static void draw_collision_warning(const ship_t *s, int top, int w, int h, const
     } else {
         px = cx + dx * (w * 0.5f - 18.0f); py = cy + dy * (h * 0.5f - 18.0f);
     }
-    px = clampf(px, 12.0f, w - 12.0f);
+    px = clampf(px, left + 12.0f, left + w - 12.0f);
     py = clampf(py, top + 12.0f, top + h - 12.0f);
 
     float tip[2]  = { px + dx * 10.0f, py + dy * 10.0f };
@@ -1127,7 +1371,7 @@ static void draw_collision_warning(const ship_t *s, int top, int w, int h, const
     rdpq_set_prim_color(RGBA32(255, 40, 30, 255));
     rdpq_triangle(&TRIFMT_FILL, tip, b1, b2);
     rdpq_set_mode_standard();
-    rdpq_text_printf(NULL, FONT_HUD, w / 2 - 52, top + 52, "^02COLLISION %.1fs", s->warn_t);
+    rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - (w <= 160 ? 36 : 52), top + 52, w <= 160 ? "^02COLL %.1fs" : "^02COLLISION %.1fs", s->warn_t);
 }
 
 static void fill_circle(int cx, int cy, int r)
@@ -1179,35 +1423,54 @@ static void draw_controls_panel(int ox, int oy)
     rdpq_text_printf(NULL, FONT_HUD, 168, ly + 22, "A/B ZOOM IN/OUT");
 }
 
-static void draw_hud(int viewer, int top, int w, int h, const view_t *v)
+static const char *TELEGRAPH_SHORT[NUM_TELEGRAPH] = {
+    "FULL AST", "HALF AST", "STOP", "SLOW", "HALF", "STD", "FULL"
+};
+
+/* Per-player HUD inside its viewport (left, top, w, h). Quarter-screen views
+ * (4 players) use a compact layout. */
+static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *v)
 {
     ship_t *s = &ships[viewer];
-    ship_t *t = &ships[1 - viewer];
+    ship_t *t = target_of(s);
+    int ni = nearest_enemy(s, s->x, s->z);
     const shipclass_t *c = s->c;
+    bool compact = w <= 160;
+    int L = left + (compact ? 8 : 14);
 
-    if (v->scope) draw_scope_mask(top, w, h);
+    if (v->scope) draw_scope_mask(left, top, w, h);
     rdpq_set_mode_standard();
 
     int hull_pct = (int)(100.0f * s->hp / c->hp + 0.5f);
-    rdpq_text_printf(NULL, FONT_HUD, 14, top + 16, "%s  HULL %d%%", c->name, hull_pct);
     int rud = (int)(fabsf(s->rudder) * 35.0f + 0.5f);
-    rdpq_text_printf(NULL, FONT_HUD, 14, top + 26, "%s %4.1fkn  RUD %2d%s",
-                     TELEGRAPH_NAME[s->telegraph], s->speed_kn, rud,
-                     rud == 0 ? "" : (s->rudder > 0.0f ? "S" : "P"));
-
-    int brg = (int)(RAD2DEG(-s->aim_rel) + 360.5f) % 360;
+    const char *rs = rud == 0 ? "" : (s->rudder > 0.0f ? "S" : "P");
     float rng_km = range_for_elev(c->shell_speed, s->aim_elev) * 0.01f;
-    float tdx = t->x - s->x, tdz = t->z - s->z;
-    float tgt_km = sqrtf(tdx * tdx + tdz * tdz) * 0.01f;
-    rdpq_text_printf(NULL, FONT_HUD, 14, top + h - 22, "BRG %03d EL %4.1f RNG %3.1fkm TGT %3.1fkm",
-                     brg, RAD2DEG(s->aim_elev), rng_km, tgt_km);
+    float tgt_km = -1.0f;
+    if (t) { float dx = t->x - s->x, dz = t->z - s->z; tgt_km = sqrtf(dx * dx + dz * dz) * 0.01f; }
+
+    if (compact) {
+        rdpq_text_printf(NULL, FONT_HUD, L, top + 12, "%s %d%%", c->short_name, hull_pct);
+        rdpq_text_printf(NULL, FONT_HUD, L, top + 22, "%s %2.0fkn R%d%s", TELEGRAPH_SHORT[s->telegraph], s->speed_kn, rud, rs);
+        if (t) rdpq_text_printf(NULL, FONT_HUD, L, top + h - 20, "RNG%4.1f TGT%4.1f", rng_km, tgt_km);
+        else   rdpq_text_printf(NULL, FONT_HUD, L, top + h - 20, "RNG%4.1f TGT --", rng_km);
+    } else {
+        rdpq_text_printf(NULL, FONT_HUD, L, top + 16, "%s  HULL %d%%", c->name, hull_pct);
+        rdpq_text_printf(NULL, FONT_HUD, L, top + 26, "%s %4.1fkn  RUD %2d%s",
+                         TELEGRAPH_NAME[s->telegraph], s->speed_kn, rud, rs);
+        int brg = (int)(RAD2DEG(-s->aim_rel) + 360.5f) % 360;
+        if (t) rdpq_text_printf(NULL, FONT_HUD, L, top + h - 22, "BRG %03d EL %4.1f RNG %3.1fkm TGT %3.1fkm",
+                                brg, RAD2DEG(s->aim_elev), rng_km, tgt_km);
+        else   rdpq_text_printf(NULL, FONT_HUD, L, top + h - 22, "BRG %03d EL %4.1f RNG %3.1fkm TGT --",
+                                brg, RAD2DEG(s->aim_elev), rng_km);
+    }
 
     /* Gun bars: one per main turret. Each empties when that turret fires and
      * refills over its reload. Green = loaded and on the reticle, yellow =
      * loaded but still training (or blocked), orange = reloading. A white
      * tick marks the turret that fires next. */
-    const int BAR_W = 26, BAR_H = 6, CELL = 38, BX0 = 38;
-    int by0 = top + h - 19;
+    const int BAR_W = compact ? 14 : 26, BAR_H = compact ? 4 : 6, CELL = compact ? 24 : 38;
+    const int BX0 = compact ? L : left + 38;
+    int by0 = top + h - (compact ? 13 : 19);
     for (int i = 0; i < c->nturrets; i++) {
         int bx = BX0 + i * CELL + 9;
         rdpq_set_mode_fill(RGBA32(40, 40, 48, 255));
@@ -1227,28 +1490,32 @@ static void draw_hud(int viewer, int top, int w, int h, const view_t *v)
         }
     }
     rdpq_set_mode_standard();
-    rdpq_text_printf(NULL, FONT_HUD, 14, top + h - 12, "Z%d", s->zoom);
+    int ty = top + h - (compact ? 8 : 12);
+    if (!compact) rdpq_text_printf(NULL, FONT_HUD, L, ty, "Z%d", s->zoom);
     for (int i = 0; i < c->nturrets; i++)
-        rdpq_text_printf(NULL, FONT_HUD, BX0 + i * CELL, top + h - 12, "%c", c->turret_letters[i]);
-    int sx0 = BX0 + c->nturrets * CELL + 4;
-    if (s->sec_reload > 0.0f)
-        rdpq_text_printf(NULL, FONT_HUD, sx0, top + h - 12, "SEC %d", (int)(s->sec_reload + 0.99f));
-    else
-        rdpq_text_printf(NULL, FONT_HUD, sx0, top + h - 12, "SEC %s", secondary_in_range(s, t) ? "RDY" : "OOR");
+        rdpq_text_printf(NULL, FONT_HUD, BX0 + i * CELL, ty, "%c", c->turret_letters[i]);
+    if (!compact) {
+        int sx0 = BX0 + c->nturrets * CELL + 4;
+        bool in_range = ni >= 0 && secondary_in_range(s, &ships[ni]);
+        if (s->sec_reload > 0.0f)
+            rdpq_text_printf(NULL, FONT_HUD, sx0, ty, "SEC %d", (int)(s->sec_reload + 0.99f));
+        else
+            rdpq_text_printf(NULL, FONT_HUD, sx0, ty, "SEC %s", in_range ? "RDY" : "OOR");
+    }
 
-    draw_collision_warning(s, top, w, h, v);
+    draw_collision_warning(s, left, top, w, h, v);
     rdpq_set_mode_standard();
     if (v->bullet)
-        rdpq_text_printf(NULL, FONT_HUD, w / 2 - 40, top + 40, "^01BULLET CAM");
+        rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 40, top + 40, "^01BULLET CAM");
     if (s->sinking)
-        rdpq_text_printf(NULL, FONT_HUD, w / 2 - 60, top + h / 2 + 24, "^02%s IS SINKING", c->short_name);
+        rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 60, top + h / 2 + 24, "^02%s SINKING", c->short_name);
 }
 
 static void draw_center_text(void)
 {
     if (game_state == ST_OVER) {
         const char *msg = winner == 0 ? "VICTORY: ROYAL NAVY"
-                        : winner == 1 ? "VICTORY: KRIEGSMARINE" : "BOTH SHIPS LOST: DRAW";
+                        : winner == 1 ? "VICTORY: KRIEGSMARINE" : "BOTH FLEETS LOST: DRAW";
         rdpq_text_printf(NULL, FONT_HUD, 160 - 80, 108, "^01%s", msg);
         rdpq_text_printf(NULL, FONT_HUD, 160 - 68, 124, "PRESS START TO RESTART");
     } else if (paused) {
@@ -1280,24 +1547,60 @@ static void render_game(void)
     glEnable(GL_FOG);
     glShadeModel(GL_FLAT);
 
-    view_t v0, v1;
-    if (two_player) {
-        render_world_view(0, 0, 120, 320, 120, &v0);
-        render_world_view(1, 0, 0, 320, 120, &v1);
-    } else {
-        render_world_view(0, 0, 0, 320, 240, &v0);
+    /* Viewports: 1 player full screen, 2 stacked, 3-4 in quarters.
+     * GL viewports count y from the bottom; the 2D overlay from the top. */
+    static view_t views[MAX_PLAYERS];
+    int vl[MAX_PLAYERS], vt[MAX_PLAYERS], vw[MAX_PLAYERS], vh[MAX_PLAYERS];
+    for (int p = 0; p < num_players; p++) {
+        if (num_players == 1)      { vl[p] = 0; vt[p] = 0; vw[p] = 320; vh[p] = 240; }
+        else if (num_players == 2) { vl[p] = 0; vt[p] = p * 120; vw[p] = 320; vh[p] = 120; }
+        else                       { vl[p] = (p & 1) * 160; vt[p] = (p >> 1) * 120; vw[p] = 160; vh[p] = 120; }
+        render_world_view(player_ship[p], vl[p], 240 - vt[p] - vh[p], vw[p], vh[p], &views[p]);
     }
     glDisable(GL_SCISSOR_TEST);
     gl_context_end();
 
-    if (two_player) {
-        draw_hud(0, 0, 320, 120, &v0);
-        draw_hud(1, 120, 320, 120, &v1);
+    prof_begin();
+    for (int p = 0; p < num_players; p++)
+        draw_hud(player_ship[p], vl[p], vt[p], vw[p], vh[p], &views[p]);
+    prof_mark(PF_HUD);
+    if (num_players >= 2) {
         rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
         rdpq_fill_rectangle(0, 119, 320, 121);
+        if (num_players >= 3) {
+            rdpq_fill_rectangle(159, 0, 161, 240);
+            if (num_players == 3) rdpq_fill_rectangle(161, 121, 320, 240);   /* unused quarter */
+        }
         rdpq_set_mode_standard();
-    } else {
-        draw_hud(0, 0, 320, 240, &v0);
+    }
+    if (show_perf) {
+        rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+        rdpq_fill_rectangle(104, 2, 216, 12);
+        rdpq_set_mode_standard();
+        rdpq_text_printf(NULL, FONT_HUD, 106, 10, "^01%4.1f FPS %2d SHIPS", perf_fps, num_ships);
+        rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+        rdpq_fill_rectangle(104, 12, 216, 22);
+        rdpq_set_mode_standard();
+        rdpq_text_printf(NULL, FONT_HUD, 106, 20, "^01SIM%4.1f GFX%5.1fms", perf_sim_ms, perf_gfx_ms);
+#ifdef PERFTEST
+        rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+        rdpq_fill_rectangle(40, 196, 280, 238);
+        rdpq_set_mode_standard();
+        rdpq_text_printf(NULL, FONT_HUD, 44, 206, "^01VIEWS  CHASE FPS  SCOPE FPS");
+#ifdef PROFILE
+        rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+        rdpq_fill_rectangle(4, 150, 316, 194);
+        rdpq_set_mode_standard();
+        rdpq_text_printf(NULL, FONT_HUD, 8, 160, "^01GFX/VIEW SEA%4.1f ISL%4.1f BND%4.1f", prof_ms[PF_SEA], prof_ms[PF_ISL], prof_ms[PF_BND]);
+        rdpq_text_printf(NULL, FONT_HUD, 8, 170, "^01  SHIPS%5.1f FX%4.1f  HUD(ALL)%5.1f", prof_ms[PF_SHIP], prof_ms[PF_FX], prof_ms[PF_HUD]);
+        rdpq_text_printf(NULL, FONT_HUD, 8, 180, "^01SIM TGT%4.1f AI%4.1f UPD%4.1f", prof_ms[PF_TGT], prof_ms[PF_AI], prof_ms[PF_UPD]);
+        rdpq_text_printf(NULL, FONT_HUD, 8, 190, "^01    COL%4.1f SHELLS%4.1f", prof_ms[PF_COL], prof_ms[PF_SHL]);
+#endif
+        static const int VV[3] = { 1, 2, 4 };
+        for (int k = 0; k < 3; k++)
+            rdpq_text_printf(NULL, FONT_HUD, 44, 216 + k * 9, "^01  %d     %5.1f      %5.1f", VV[k],
+                             bench_res[0][k][0], bench_res[1][k][0]);
+#endif
     }
     draw_center_text();
     rdpq_detach_show();
@@ -1313,13 +1616,16 @@ static void render_title(void)
     rdpq_fill_rectangle(0, 196, 320, 240);
     rdpq_set_mode_standard();
     rdpq_text_printf(NULL, FONT_HUD, 68, 18, "^01NAVAL COMBAT OPERATIONS");
-    rdpq_text_printf(NULL, FONT_HUD, 96, 30, "ALPHA 0.4  by Xenocide21");
+    rdpq_text_printf(NULL, FONT_HUD, 96, 30, "ALPHA 0.5  by Xenocide21");
     rdpq_text_printf(NULL, FONT_HUD, 40, 44, "HMS KING GEORGE V  vs  BISMARCK");
     draw_controls_panel(85, 52);
     rdpq_set_mode_standard();
-    rdpq_text_printf(NULL, FONT_HUD, 24, 212, two_player ? "2 PLAYERS (P2: START TO LEAVE)"
-                                                         : "1 PLAYER VS AI (P2: START TO JOIN)");
+    int np = 0;
+    for (int p = 0; p < MAX_PLAYERS; p++) np += joined[p];
+    rdpq_text_printf(NULL, FONT_HUD, 20, 212, "PLAYERS %d  (P2-P4: START TO JOIN)", np);
     rdpq_text_printf(NULL, FONT_HUD, 96, 228, "^01P1: PRESS START");
+    /* Expansion Pak: detected and reported; not required yet */
+    if (is_memory_expanded()) rdpq_text_printf(NULL, FONT_HUD, 252, 228, "8MB");
     rdpq_detach_show();
 }
 
@@ -1337,6 +1643,8 @@ int main(void)
     debugf("NCO: rdpq ok\n");
     gl_init();
     debugf("NCO: gl ok\n");
+    ships_build_models();
+    world_build_lists();
     joypad_init();
     debugf("NCO: joypad ok\n");
 
@@ -1353,75 +1661,162 @@ int main(void)
 
     while (1) {
         uint64_t now = get_ticks_us();
-        float dt = (float)(now - last) / 1000000.0f;
+        float raw_dt = (float)(now - last) / 1000000.0f;
         last = now;
-        dt = clampf(dt, 0.001f, 0.1f);
+        float dt = clampf(raw_dt, 0.001f, 0.1f);
 
         if (game_state == ST_TITLE) {
             joypad_poll();
-            /* Player 2 joins by pressing Start: some emulators report a
+            /* Players 2-4 join by pressing Start: some emulators report a
              * controller in every port, so "connected" alone isn't enough. */
-            if (joypad_get_buttons_pressed(JOYPAD_PORT_2).start) two_player = !two_player;
+            for (int p = 1; p < MAX_PLAYERS; p++)
+                if (joypad_get_buttons_pressed((joypad_port_t)p).start) joined[p] = !joined[p];
             render_title();
             joypad_buttons_t pr = joypad_get_buttons_pressed(JOYPAD_PORT_1);
-#ifdef AUTOTEST
+#if defined(AUTOTEST) || defined(PERFTEST)
             static int title_frames = 0;
             if (++title_frames > 90) pr.start = 1;
 #endif
 #ifdef AUTOTEST
-            two_player = false;
+            for (int p = 1; p < MAX_PLAYERS; p++) joined[p] = false;
 #endif
             if (pr.start) {
-                new_game();
+#ifdef PERFTEST
+                new_game(5);
+#else
+                new_game(1);
+#endif
             }
             continue;
         }
 
         joypad_poll();
         joypad_buttons_t p1 = joypad_get_buttons_pressed(JOYPAD_PORT_1);
+        if (p1.l) show_perf = !show_perf;
+        uint64_t sim_t0 = get_ticks_us();
 
         if (game_state == ST_OVER) {
             if (p1.start) game_state = ST_TITLE;
         } else {
             if (p1.start) paused = !paused;
             if (!paused) {
+                prof_begin();
+                choose_targets();
+                prof_mark(PF_TGT);
+                for (int p = 0; p < num_players; p++) {
+                    int si = player_ship[p];
+                    if (ships[si].ai) continue;
 #ifdef AUTOTEST
-                /* Hands-free demo: scripted controller input drives KGV. */
-                {
-                    static float demo_t = 0.0f;
-                    demo_t += dt;
-                    scripted_pad(0, demo_t, dt);
-                }
-#else
-                player_input(0, JOYPAD_PORT_1, dt);
-#endif
-                if (two_player) player_input(1, JOYPAD_PORT_2, dt);
-                else            ai_update(1, dt);
-                for (int i = 0; i < MAX_SHIPS; i++) update_ship(&ships[i], dt);
-                for (int i = 0; i < MAX_SHIPS; i++) predict_collision(&ships[i], &ships[1 - i]);
-                update_rumble(&ships[0], JOYPAD_PORT_1, dt, true);
-                if (two_player) update_rumble(&ships[1], JOYPAD_PORT_2, dt, true);
-                update_shells(dt);
-                update_bullet_cams();
-                for (int i = 0; i < MAX_SHIPS; i++) {
-                    if (ships[i].sinking && ships[i].sink_t > 8.0f && game_state == ST_PLAY) {
-                        game_state = ST_OVER;
-                        /* both going down counts as a draw */
-                        winner = ships[1 - i].sinking ? 2 : 1 - i;
+                    if (p == 0) {
+                        /* Hands-free demo: scripted controller input drives P1's ship. */
+                        static float demo_t = 0.0f;
+                        demo_t += dt;
+                        scripted_pad(si, demo_t, dt);
+                        continue;
                     }
+#endif
+                    player_input(si, (joypad_port_t)p, dt);
+                }
+                prof_begin();
+                for (int i = 0; i < num_ships; i++) if (ships[i].ai) ai_update(i, dt);
+                prof_mark(PF_AI);
+                for (int i = 0; i < num_ships; i++) update_ship(&ships[i], dt);
+                prof_mark(PF_UPD);
+                /* Collision warnings are only for human players (a screen to
+                 * show them on). The benchmark treats its 4 watched ships as
+                 * humans so the test includes that cost. */
+                {
+#ifdef PERFTEST
+                    int np = MAX_PLAYERS;
+#else
+                    int np = num_players;
+#endif
+                    /* ~5 checks a second per player, staggered across frames;
+                     * between checks the countdown just runs down */
+                    static float col_timer[MAX_PLAYERS] = { 0.0f, 0.05f, 0.1f, 0.15f };
+                    for (int p = 0; p < np; p++) {
+                        ship_t *ps = &ships[player_ship[p]];
+                        col_timer[p] -= dt;
+                        if (col_timer[p] <= 0.0f) {
+                            predict_collision(ps);
+                            col_timer[p] = 0.2f;
+                        } else if (ps->warn) {
+                            ps->warn_t = fmaxf(ps->warn_t - dt, 0.0f);
+                        }
+                    }
+                }
+                prof_mark(PF_COL);
+                for (int p = 0; p < num_players; p++)
+                    update_rumble(&ships[player_ship[p]], (joypad_port_t)p, dt, !ships[player_ship[p]].ai);
+                prof_begin();
+                update_shells(dt);
+                prof_mark(PF_SHL);
+                update_bullet_cams();
+
+                /* a team loses when all its ships have gone down */
+                int afloat[2] = { 0, 0 };
+                for (int i = 0; i < num_ships; i++)
+                    if (!(ships[i].sinking && ships[i].sink_t > 8.0f)) afloat[ships[i].team]++;
+                if (game_state == ST_PLAY && (afloat[0] == 0 || afloat[1] == 0)) {
+                    game_state = ST_OVER;
+                    winner = afloat[0] == 0 && afloat[1] == 0 ? 2 : (afloat[0] == 0 ? 1 : 0);
                 }
             }
         }
         if (paused || game_state == ST_OVER) {
             /* motors off while paused or on the result screen */
-            update_rumble(&ships[0], JOYPAD_PORT_1, dt, false);
-            update_rumble(&ships[1], JOYPAD_PORT_2, dt, false);
+            for (int p = 0; p < num_players; p++)
+                update_rumble(&ships[player_ship[p]], (joypad_port_t)p, dt, false);
         }
         if (game_state == ST_OVER) {
             /* keep the sea alive behind the result screen */
-            for (int i = 0; i < MAX_SHIPS; i++) update_ship(&ships[i], dt);
+            for (int i = 0; i < num_ships; i++) update_ship(&ships[i], dt);
             update_shells(dt);
         }
+        uint64_t gfx_t0 = get_ticks_us();
         render_game();
+        uint64_t gfx_t1 = get_ticks_us();
+
+        /* frame statistics, averaged over half a second */
+        {
+            static float acc_t, acc_sim, acc_gfx; static int acc_n;
+            acc_t += raw_dt; acc_sim += (gfx_t0 - sim_t0) / 1000.0f; acc_gfx += (gfx_t1 - gfx_t0) / 1000.0f; acc_n++;
+            if (acc_t >= 0.5f) {
+                perf_fps = acc_n / acc_t; perf_sim_ms = acc_sim / acc_n; perf_gfx_ms = acc_gfx / acc_n;
+                acc_t = acc_sim = acc_gfx = 0.0f; acc_n = 0;
+            }
+        }
+#ifdef PERFTEST
+        /* Benchmark: 5 vs 5, cycling 1, 2 and 4 views every 20 s, with the
+         * chase camera for 10 s then the scope for 10 s in each. */
+        {
+            static float bench_t, sum_fps, sum_sim, sum_gfx; static int nsamp, phase;
+            static const int VIEWS[3] = { 1, 2, 4 };
+            show_perf = true;
+            if (game_state == ST_PLAY) {
+                bench_t += dt;
+                int half = fmodf(bench_t, 20.0f) < 10.0f ? 0 : 1;           /* 0 chase, 1 scope */
+                for (int p = 0; p < MAX_PLAYERS; p++) ships[player_ship[p]].zoom = half ? 6 : 1;
+                float ph = fmodf(bench_t, 10.0f);
+                if (ph > 2.0f) {                                             /* skip warm-up */
+                    sum_fps += 1.0f / raw_dt;
+                    sum_sim += (gfx_t0 - sim_t0) / 1000.0f; sum_gfx += (gfx_t1 - gfx_t0) / 1000.0f;
+                    nsamp++;
+                    bench_res[half][phase][0] = sum_fps / nsamp;
+                    bench_res[half][phase][1] = sum_sim / nsamp;
+                    bench_res[half][phase][2] = sum_gfx / nsamp;
+                }
+                static int last_half = 0;
+                if (half != last_half) { sum_fps = sum_sim = sum_gfx = 0.0f; nsamp = 0; last_half = half; }
+                if (bench_t >= 20.0f) {
+                    debugf("NCO PERF: views=%d ships=%d chase %.1ffps scope %.1ffps\n", num_players, num_ships,
+                           bench_res[0][phase][0], bench_res[1][phase][0]);
+                    bench_t = 0.0f; sum_fps = sum_sim = sum_gfx = 0.0f; nsamp = 0; last_half = 0;
+                    phase = (phase + 1) % 3;
+                    num_players = perf_views = VIEWS[phase];
+                }
+            }
+        }
+#endif
     }
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## Alpha 0.5 (2026-12-08)
+
+- Up to 10 ships in two teams (5 per team) and up to 4 players in split screen (1 full, 2 stacked, 3-4 in quarters); players 2-4 join with Start on the title screen
+- Targeting: AI ships engage the nearest enemy; a player's target is the enemy nearest their reticle (yellow marker); friendly ships show smaller blue markers
+- Compact HUD for quarter-screen views
+- Team victory when the other fleet is sunk; no friendly fire for now
+- Collision warnings run for human players only, about 5 times a second, staggered
+- Performance work (5 vs 5, 1 view: about 4 fps to 56 fps): ship, island, sea and map-edge geometry in display lists; three ship detail levels by on-screen size; view culling for ships, islands, posts, wakes, shells and particles; sea as rings around the camera, drawn only in front; wakes as single ribbons; shells and particles as camera-facing quads; narrower vertical field of view in wide split-screen views; shorter draw distance in quarter views
+- L toggles a frame counter; `PERFTEST=1` benchmark build and `PROFILE=1` per-section timings
+- Expansion Pak detected and shown on the title screen
+
 ## Alpha 0.4 (2026-12-08)
 
 - Collision warning: course projected 8 s ahead on current speed and rudder; red arrow toward the obstacle (scope: in the black area; other views: screen edge) with a countdown, blinking under 3 s

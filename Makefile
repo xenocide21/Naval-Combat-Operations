@@ -23,6 +23,14 @@ endif
 ifeq ($(COLLIDE),1)
   CFLAGS += -DAUTOTEST_COLLIDE
 endif
+# PERFTEST=1: benchmark ROM, 5 vs 5 AI battle cycling 1/2/4 views, frame counter on
+ifeq ($(PERFTEST),1)
+  CFLAGS += -DPERFTEST
+endif
+# PROFILE=1 (with PERFTEST=1): per-section timings; waits for the RSP at each step, so FPS reads lower
+ifeq ($(PROFILE),1)
+  CFLAGS += -DPROFILE
+endif
 
 all: $(ROMNAME).z64
 .PHONY: all

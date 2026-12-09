@@ -2,7 +2,7 @@
 
 A WWII naval battle game for the Nintendo 64, built with [libdragon](https://github.com/DragonMinded/libdragon) (preview branch, OpenGL). By Xenocide21, built with AI assistance (Claude).
 
-## Alpha 0.4
+## Alpha 0.5
 
 - One 10 km x 10 km sea with seven islands and a marked map edge
 - HMS King George V (10 x 14-inch guns in A quad, B twin and Y quad turrets) vs Bismarck (8 x 15-inch guns in Anton, Bruno, Caesar and Dora)
@@ -35,6 +35,22 @@ Hold the control stick with your left hand and the C buttons with your right.
 **Reticles:** a white cross on the water marks where your shells will land (in the scope, the crosshair centre does this). A small square marks where the next turret is actually pointing right now: green when it's on the reticle, yellow while it trains, orange while reloading. The reticle moves quickly; the turrets follow at their real, slower traverse speed.
 
 The HUD also shows `BRG` gun bearing from the bow, `EL` elevation, `RNG` where shells will land, and `TGT` range to the enemy.
+
+## Performance
+
+Target: 20 fps minimum in heavy scenes, 30 fps goal, 60 fps best case. Press **L** in game to show the frame counter.
+
+Benchmark ROM: `make PERFTEST=1 BUILD_DIR=build_perf ROMNAME=naval_perf` runs a 5 vs 5 AI battle, cycling 1, 2 and 4 views with the chase camera and the scope, and shows a results table. Add `PROFILE=1` for per-section timings (these pause at each step, so frame rates read lower).
+
+Results in Ares, alpha 0.5, 10 ships in combat (measured on the N64's own clock; real hardware still to confirm):
+
+| Views | Chase | Scope |
+| --- | --- | --- |
+| 1 | 56 fps | 47 fps |
+| 2 | 33 fps | 33 fps |
+| 4 | 25 fps | 22 fps |
+
+**Expansion Pak:** detected and shown on the title screen ("8MB"). Not required yet; planned for later builds.
 
 ## Not in yet
 

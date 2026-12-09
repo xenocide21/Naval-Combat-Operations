@@ -22,7 +22,8 @@
 #define KNOTS_TO_UPS  0.2f        /* knots -> units per second (4x time compression) */
 
 #define MAX_TURRETS   4
-#define MAX_SHIPS     2
+#define MAX_SHIPS     10        /* up to 5 per team */
+#define MAX_PLAYERS   4
 #define WAKE_POINTS   20
 #define NUM_TELEGRAPH 7
 #define ZOOM_LEVELS   10
@@ -71,6 +72,9 @@ typedef struct {
 typedef struct {
     const shipclass_t *c;
     int team;                  /* 0 = Royal Navy, 1 = Kriegsmarine */
+    int target;                /* index of the enemy ship being engaged, or -1 */
+    int player;                /* human player 0-3 commanding this ship, or -1 */
+    int cam_target;            /* bullet cam: ship the followed shell will hit */
     float x, z, h;             /* position and heading */
     float speed_kn;
     int telegraph;             /* index into the telegraph table */
@@ -108,7 +112,8 @@ extern const shipclass_t CLASS_KGV;
 extern const shipclass_t CLASS_BISMARCK;
 
 /* ships.c */
-void draw_ship(const ship_t *s);
+void ships_build_models(void);
+void draw_ship(const ship_t *s, int lod);   /* 0 full, 1 low, 2 far */
 
 /* helpers */
 static inline float wrap_angle(float a) {

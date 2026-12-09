@@ -117,33 +117,127 @@ static void draw_hull(const shipclass_t *c, bool dazzle_band)
     glEnd();
 }
 
-static void draw_turret(const shipclass_t *c, const turret_def_t *td, const turret_t *t, float elev)
+/* ---- Display lists ------------------------------------------------------
+ * Ship geometry is recorded once into GL display lists, which the RSP replays
+ * without the CPU resending every vertex each frame. Each class has a full
+ * hull list, a low-detail list for distant ships, and per-turret housing and
+ * barrel lists (turrets rotate and barrels elevate, so those stay separate). */
+typedef struct {
+    const shipclass_t *c;
+    GLuint full, low, far, housing[MAX_TURRETS], barrels[MAX_TURRETS];
+} ship_model_t;
+static ship_model_t models[4];
+static int num_models;
+
+static void emit_superstructure(const shipclass_t *c, bool detail)
 {
-    glPushMatrix();
-    glTranslatef(0.0f, DECK_Y + td->y, td->z);
-    glRotatef(RAD2DEG(td->facing + t->rel), 0.0f, 1.0f, 0.0f);
-
-    /* barbette for raised turrets */
-    if (td->y > 0.0f)
-        box(-td->w * 0.45f, -td->y, -td->d * 0.45f, td->w * 0.45f, 0.0f, td->d * 0.45f, c->superstructure);
-
-    box(-td->w * 0.5f, 0.0f, -td->d * 0.5f, td->w * 0.5f, 0.75f, td->d * 0.5f, c->turret);
-
-    /* barrels, pivoting at the turret face */
-    glTranslatef(0.0f, 0.4f, td->d * 0.4f);
-    glRotatef(-RAD2DEG(elev), 1.0f, 0.0f, 0.0f);
-    rgb_t bc = { c->turret.r * 0.8f, c->turret.g * 0.8f, c->turret.b * 0.8f };
-    float spacing = td->w / (float)(td->barrels + 1);
-    for (int b = 0; b < td->barrels; b++) {
-        float bx = -td->w * 0.5f + spacing * (b + 1);
-        box(bx - 0.09f, -0.09f, 0.0f, bx + 0.09f, 0.09f, c->barrel_len, bc);
+    float hb = c->beam * 0.5f;
+    box(-hb * 0.7f, DECK_Y, c->super_z0, hb * 0.7f, DECK_Y + 1.4f, c->super_z1, c->superstructure);
+    box(-hb * 0.45f, DECK_Y + 1.4f, c->super_z1 - 1.8f, hb * 0.45f, DECK_Y + c->super_h, c->super_z1 - 0.3f, c->superstructure);
+    rgb_t fc = { c->superstructure.r * 0.9f, c->superstructure.g * 0.9f, c->superstructure.b * 0.9f };
+    rgb_t cap = { 0.12f, 0.12f, 0.12f };
+    for (int f = 0; f < c->funnels; f++) {
+        float fz = c->funnel_z[f];
+        box(-0.55f, DECK_Y + 1.4f, fz - 0.6f, 0.55f, DECK_Y + 3.2f, fz + 0.6f, fc);
+        if (detail) box(-0.5f, DECK_Y + 3.2f, fz - 0.55f, 0.5f, DECK_Y + 3.4f, fz + 0.55f, cap);
     }
-    glPopMatrix();
+    if (!detail) return;
+    box(-0.12f, DECK_Y + c->super_h, c->super_z1 - 1.2f, 0.12f, DECK_Y + c->super_h + 3.0f, c->super_z1 - 0.95f, c->superstructure);
+    box(-hb * 0.5f, DECK_Y + 1.4f, c->super_z0, hb * 0.5f, DECK_Y + 2.3f, c->super_z0 + 1.4f, c->superstructure);
+    /* Secondary battery mounts along both sides (one block each) */
+    for (int side = -1; side <= 1; side += 2) {
+        for (int m = 0; m < 3; m++) {
+            float mz = c->super_z0 + 0.8f + m * ((c->super_z1 - c->super_z0 - 1.6f) * 0.5f);
+            float mx = side * (hb * 0.82f);
+            box(fminf(mx - 0.3f, mx + side * 0.9f), DECK_Y, mz - 0.3f, fmaxf(mx + 0.3f, mx + side * 0.9f), DECK_Y + 0.45f, mz + 0.3f, c->turret);
+        }
+    }
 }
 
-void draw_ship(const ship_t *s)
+static void build_model(const shipclass_t *c)
+{
+    ship_model_t *m = &models[num_models++];
+    m->c = c;
+    m->full = glGenLists(1);
+    glNewList(m->full, GL_COMPILE);
+    draw_hull(c, c->dazzle);
+    emit_superstructure(c, true);
+    glEndList();
+
+    m->low = glGenLists(1);
+    glNewList(m->low, GL_COMPILE);
+    draw_hull(c, c->dazzle);
+    emit_superstructure(c, false);
+    /* fixed turret blocks so the silhouette still reads at range */
+    for (int i = 0; i < c->nturrets; i++) {
+        const turret_def_t *td = &c->tur[i];
+        box(-td->w * 0.5f, DECK_Y, td->z - td->d * 0.5f, td->w * 0.5f, DECK_Y + td->y + 0.75f, td->z + td->d * 0.5f, c->turret);
+    }
+    glEndList();
+
+    /* far: hull sides and deck as single quads plus one superstructure block */
+    m->far = glGenLists(1);
+    glNewList(m->far, GL_COMPILE);
+    {
+        float L = c->length, hb = c->beam * 0.5f;
+        glBegin(GL_TRIANGLES);
+        glColor3f(c->hull.r * 0.8f, c->hull.g * 0.8f, c->hull.b * 0.8f);
+        /* each side: stern-low, stern-high, bow point */
+        glVertex3f(-hb, -0.4f, -0.5f * L); glVertex3f(-hb, DECK_Y, -0.5f * L); glVertex3f(0.0f, DECK_Y, 0.5f * L);
+        glVertex3f(-hb, -0.4f, -0.5f * L); glVertex3f(0.0f, DECK_Y, 0.5f * L); glVertex3f(0.0f, -0.4f, 0.5f * L);
+        glVertex3f(hb, -0.4f, -0.5f * L); glVertex3f(0.0f, DECK_Y, 0.5f * L); glVertex3f(hb, DECK_Y, -0.5f * L);
+        glVertex3f(hb, -0.4f, -0.5f * L); glVertex3f(0.0f, -0.4f, 0.5f * L); glVertex3f(0.0f, DECK_Y, 0.5f * L);
+        glColor3f(c->deck.r, c->deck.g, c->deck.b);
+        glVertex3f(-hb, DECK_Y, -0.5f * L); glVertex3f(hb, DECK_Y, -0.5f * L); glVertex3f(0.0f, DECK_Y, 0.5f * L);
+        glEnd();
+        box(-hb * 0.6f, DECK_Y, c->super_z0, hb * 0.6f, DECK_Y + c->super_h, c->super_z1, c->superstructure);
+    }
+    glEndList();
+
+    rgb_t bc = { c->turret.r * 0.8f, c->turret.g * 0.8f, c->turret.b * 0.8f };
+    for (int i = 0; i < c->nturrets; i++) {
+        const turret_def_t *td = &c->tur[i];
+        m->housing[i] = glGenLists(1);
+        glNewList(m->housing[i], GL_COMPILE);
+        if (td->y > 0.0f)   /* barbette for raised turrets */
+            box(-td->w * 0.45f, -td->y, -td->d * 0.45f, td->w * 0.45f, 0.0f, td->d * 0.45f, c->superstructure);
+        box(-td->w * 0.5f, 0.0f, -td->d * 0.5f, td->w * 0.5f, 0.75f, td->d * 0.5f, c->turret);
+        glEndList();
+
+        m->barrels[i] = glGenLists(1);
+        glNewList(m->barrels[i], GL_COMPILE);
+        float spacing = td->w / (float)(td->barrels + 1);
+        glBegin(GL_QUADS);
+        for (int b = 0; b < td->barrels; b++) {
+            float bx = -td->w * 0.5f + spacing * (b + 1), L = c->barrel_len, r = 0.09f;
+            glColor3f(bc.r, bc.g, bc.b);                               /* top */
+            glVertex3f(bx - r, r, 0.0f); glVertex3f(bx + r, r, 0.0f); glVertex3f(bx + r, r, L); glVertex3f(bx - r, r, L);
+            glColor3f(bc.r * 0.75f, bc.g * 0.75f, bc.b * 0.75f);       /* sides */
+            glVertex3f(bx - r, -r, 0.0f); glVertex3f(bx - r, r, 0.0f); glVertex3f(bx - r, r, L); glVertex3f(bx - r, -r, L);
+            glVertex3f(bx + r, -r, 0.0f); glVertex3f(bx + r, -r, L); glVertex3f(bx + r, r, L); glVertex3f(bx + r, r, 0.0f);
+        }
+        glEnd();
+        glEndList();
+    }
+}
+
+void ships_build_models(void)
+{
+    num_models = 0;
+    build_model(&CLASS_KGV);
+    build_model(&CLASS_BISMARCK);
+}
+
+static const ship_model_t *model_for(const shipclass_t *c)
+{
+    for (int i = 0; i < num_models; i++) if (models[i].c == c) return &models[i];
+    return &models[0];
+}
+
+void draw_ship(const ship_t *s, int lod)
 {
     const shipclass_t *c = s->c;
+    const ship_model_t *m = model_for(c);
     float sink_y = 0.0f, roll = 0.0f;
     if (s->sinking) {
         sink_y = -s->sink_t * 0.35f;
@@ -154,39 +248,25 @@ void draw_ship(const ship_t *s)
     glPushMatrix();
     glTranslatef(s->x, sink_y, s->z);
     glRotatef(RAD2DEG(s->h), 0.0f, 1.0f, 0.0f);
-    glRotatef(roll, 0.0f, 0.0f, 1.0f);
+    if (roll > 0.0f) glRotatef(roll, 0.0f, 0.0f, 1.0f);
 
-    draw_hull(c, c->dazzle);
-
-    /* Superstructure: main block, bridge tower, mast */
-    float hb = c->beam * 0.5f;
-    box(-hb * 0.7f, DECK_Y, c->super_z0, hb * 0.7f, DECK_Y + 1.4f, c->super_z1, c->superstructure);
-    box(-hb * 0.45f, DECK_Y + 1.4f, c->super_z1 - 1.8f, hb * 0.45f, DECK_Y + c->super_h, c->super_z1 - 0.3f, c->superstructure);
-    box(-0.12f, DECK_Y + c->super_h, c->super_z1 - 1.2f, 0.12f, DECK_Y + c->super_h + 3.0f, c->super_z1 - 0.95f, c->superstructure);
-    box(-hb * 0.5f, DECK_Y + 1.4f, c->super_z0, hb * 0.5f, DECK_Y + 2.3f, c->super_z0 + 1.4f, c->superstructure);
-
-    /* Funnels */
-    rgb_t fc = { c->superstructure.r * 0.9f, c->superstructure.g * 0.9f, c->superstructure.b * 0.9f };
-    rgb_t cap = { 0.12f, 0.12f, 0.12f };
-    for (int f = 0; f < c->funnels; f++) {
-        float fz = c->funnel_z[f];
-        box(-0.55f, DECK_Y + 1.4f, fz - 0.6f, 0.55f, DECK_Y + 3.2f, fz + 0.6f, fc);
-        box(-0.5f, DECK_Y + 3.2f, fz - 0.55f, 0.5f, DECK_Y + 3.4f, fz + 0.55f, cap);
-    }
-
-    /* Secondary battery mounts along both sides */
-    for (int side = -1; side <= 1; side += 2) {
-        for (int m = 0; m < 3; m++) {
-            float mz = c->super_z0 + 0.8f + m * ((c->super_z1 - c->super_z0 - 1.6f) * 0.5f);
-            float mx = side * (hb * 0.82f);
-            box(mx - 0.3f, DECK_Y, mz - 0.3f, mx + 0.3f, DECK_Y + 0.5f, mz + 0.3f, c->turret);
-            box(mx + side * 0.3f, DECK_Y + 0.25f, mz - 0.05f, mx + side * 1.1f, DECK_Y + 0.35f, mz + 0.05f, c->turret);
+    if (lod == 2) {
+        glCallList(m->far);
+    } else if (lod == 1) {
+        glCallList(m->low);
+    } else {
+        glCallList(m->full);
+        for (int i = 0; i < c->nturrets; i++) {
+            const turret_def_t *td = &c->tur[i];
+            glPushMatrix();
+            glTranslatef(0.0f, DECK_Y + td->y, td->z);
+            glRotatef(RAD2DEG(td->facing + s->tur[i].rel), 0.0f, 1.0f, 0.0f);
+            glCallList(m->housing[i]);
+            glTranslatef(0.0f, 0.4f, td->d * 0.4f);
+            glRotatef(-RAD2DEG(s->cur_elev), 1.0f, 0.0f, 0.0f);
+            glCallList(m->barrels[i]);
+            glPopMatrix();
         }
     }
-
-    /* Main battery */
-    for (int i = 0; i < c->nturrets; i++)
-        draw_turret(c, &c->tur[i], &s->tur[i], s->cur_elev);
-
     glPopMatrix();
 }
