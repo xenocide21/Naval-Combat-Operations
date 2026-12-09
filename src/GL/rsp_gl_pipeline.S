@@ -13,7 +13,7 @@
 
     RSPQ_BeginOverlayHeader
         RSPQ_DefineCommand GLCmd_InitPipe,      4
-        RSPQ_DefineCommand GLCmd_SetVtxLoader,  12 + VTX_LOADER_MAX_SIZE
+        RSPQ_DefineCommand GLCmd_SetVtxLoader,  16 + VTX_LOADER_MAX_SIZE   # +4: the NOP that fills the 8-byte DMA (see rsp_pipeline.c)
         RSPQ_DefineCommand GLCmd_SetVtxCmdSize, 8
         RSPQ_DefineCommand GLCmd_DrawTriangle,  8
         RSPQ_DefineCommand GLCmd_SetPrimVertex, 32

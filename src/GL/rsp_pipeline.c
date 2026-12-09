@@ -334,7 +334,7 @@ static void gl_asm_vtx_loader(const gl_array_t *arrays)
 {
     extern uint8_t rsp_gl_pipeline_text_start[];
 
-    rspq_write_t w = rspq_write_begin(glp_overlay_id, GLP_CMD_SET_VTX_LOADER, 3 + VTX_LOADER_MAX_COMMANDS);
+    rspq_write_t w = rspq_write_begin(glp_overlay_id, GLP_CMD_SET_VTX_LOADER, 4 + VTX_LOADER_MAX_COMMANDS);
     rspq_write_arg(&w, PhysicalAddr(rsp_gl_pipeline_text_start) - 0x1000);
 
     uint32_t pointer = PhysicalAddr(w.pointer);
@@ -411,11 +411,14 @@ static void gl_asm_vtx_loader(const gl_array_t *arrays)
         written++, rspq_write_arg(&w, rsp_asm_lbu(mtx_index_reg, cmd_offset, cmd_ptr_reg));
     }
 
-    // The RSP copies and runs all VTX_LOADER_MAX_COMMANDS slots. Fill the
-    // unused ones with NOPs: inside a block (display list) the command
-    // buffer is not cleared, so they would otherwise hold stale memory
-    // (a stray BREAK there stops the RSP).
-    while (written < VTX_LOADER_MAX_COMMANDS) { rspq_write_arg(&w, 0); written++; }
+    // The RSP copies the loader into IMEM with a DMA of VTX_LOADER_MAX_SIZE
+    // (44) bytes, which the hardware rounds up to 48: one word more than the
+    // loader. That extra word lands in the alignment slot right after
+    // gl_vtx_loader, and the RSP executes it. So every slot, used or not, plus
+    // that extra one, must hold a NOP: inside a block (display list) the
+    // command buffer is not cleared, and stale memory there (a BREAK, or any
+    // other word) stops or derails the RSP depending on what was there before.
+    while (written < VTX_LOADER_MAX_COMMANDS + 1) { rspq_write_arg(&w, 0); written++; }
 
     rspq_write_end(&w);
 }
