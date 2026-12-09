@@ -64,7 +64,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each build.
 
 ## Building
 
-1. Install the libdragon toolchain and the libdragon **preview** branch, and set `N64_INST` to the install path.
+1. Install the libdragon toolchain and libdragon itself, and set `N64_INST` to the install path. Use the patched copy kept on this repo's [`libdragon-patched`](https://github.com/xenocide21/Naval-Combat-Operations/tree/libdragon-patched) branch (upstream preview at 39d0d609 plus a GL display-list fix, see `patches/`); unpatched libdragon crashes 3D in the Orion web emulator.
 2. Run `make` in this folder. The ROM is `naval.z64`.
 
 Recommended for testing: Ares, or real hardware via a flash cart. libdragon's OpenGL output needs an accurate RDP, so older high-level emulator plugins may draw it wrong.
