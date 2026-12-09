@@ -21,7 +21,7 @@
 #define GRAVITY       40.0f       /* with 4x time: real maximum gun ranges, about 1/4 of real flight times */
 #define KNOTS_TO_UPS  0.2f        /* knots -> units per second (4x time compression) */
 
-#define MAX_TURRETS   4
+#define MAX_TURRETS   5
 #define MAX_SHIPS     10        /* up to 5 per team */
 #define MAX_PLAYERS   4
 #define WAKE_POINTS   20
@@ -57,30 +57,54 @@ typedef struct {
     float w, d;       /* turret housing width and depth */
 } turret_def_t;
 
+/* Nations and ship types. A class's index in SHIPS[] is nation * 5 + type. */
+enum { NAT_US, NAT_UK, NAT_DE, NAT_JP, NUM_NATIONS };
+enum { TYPE_BB, TYPE_CR, TYPE_DD, TYPE_CV, TYPE_SS, NUM_TYPES };
+#define NUM_CLASSES (NUM_NATIONS * NUM_TYPES)
+#define SIDE_OF_NATION(n) ((n) >= NAT_DE)          /* 0 = Allies, 1 = Axis */
+
 typedef struct {
+    /* ---- identity and real-world figures (see SHIPS.md) ---- */
     const char *name;
     const char *short_name;
-    const char *hull_id;
-    const char *turret_letters;   /* one letter per main turret, for the HUD */
-    float length, beam;
+    const char *hull_id;          /* hull or pennant number, "" if none */
+    const char *guns;             /* main battery, e.g. "9 x 16-in/50" */
+    const char *notes;            /* carriers and submarines: what they carry */
+    int   nation, type;
+    bool  playable;               /* has a model and the systems it needs */
+    float length_m, beam_m;
+    float disp_t;                 /* full load displacement, tonnes */
     float max_knots;
-    float turn_radius;
-    float hp;
+    float range_km;               /* main battery maximum range */
+    float reload_s;               /* main battery, seconds per salvo */
+    float shell_kg;               /* main battery armour-piercing shell */
+    float caliber_mm;
+    float belt_mm;                /* main armour belt */
+    float traverse_dps;           /* main turret training rate, degrees/s */
+    /* ---- model layout, in game units (1 unit = 10 m) ---- */
+    const char *turret_letters;   /* one letter per main turret, for the HUD */
     int nturrets;
     turret_def_t tur[MAX_TURRETS];
     float barrel_len;
-    float turret_rate;     /* main turret traverse, radians/s (game time) */
-    float shell_speed;     /* main battery muzzle velocity, units/s */
-    float main_reload;     /* seconds */
-    float main_damage;     /* per shell */
-    float sec_speed;       /* secondary battery muzzle velocity */
-    float sec_reload;
-    int   sec_shells;      /* shells per secondary salvo */
+    float turn_radius;            /* units, at full rudder */
+    int   sec_shells;             /* secondary battery shells per salvo (0 = none) */
     float super_z0, super_z1, super_h;
     int   funnels;
     float funnel_z[2];
     rgb_t hull, deck, superstructure, turret;
-    bool  dazzle;          /* Bismarck's 1941 black and white bands */
+    bool  dazzle;                 /* Bismarck's 1941 black and white bands */
+    /* ---- game values, worked out from the figures by ships_init() ---- */
+    float length, beam;           /* units */
+    float hp;
+    float turret_rate;            /* radians/s, game time */
+    float shell_speed;            /* units/s, gives the real maximum range */
+    float main_reload;            /* seconds, game time */
+    float main_damage;            /* per shell */
+    float pen0;                   /* belt penetration at point blank, mm */
+    float maxr;                   /* maximum range, units */
+    float sec_speed, sec_reload, sec_damage;
+    float deck_y;                 /* freeboard, units */
+    float k;                      /* model detail scale (1 = King George V) */
 } shipclass_t;
 
 typedef struct {
@@ -90,7 +114,7 @@ typedef struct {
 
 typedef struct {
     const shipclass_t *c;
-    int team;                  /* 0 = Royal Navy, 1 = Kriegsmarine */
+    int team;                  /* 0 = Allies, 1 = Axis */
     int target;                /* index of the enemy ship being engaged, or -1 */
     int player;                /* human player 0-3 commanding this ship, or -1 */
     int cam_target;            /* bullet cam: ship the followed shell will hit */
@@ -127,8 +151,11 @@ typedef struct {
     float hold_eye[3], hold_at[3];
 } ship_t;
 
-extern const shipclass_t CLASS_KGV;
-extern const shipclass_t CLASS_BISMARCK;
+extern shipclass_t SHIPS[NUM_CLASSES];
+#define CLASS_OF(nation, type) (&SHIPS[(nation) * NUM_TYPES + (type)])
+void ships_init(void);
+extern const char *const NATION_NAME[NUM_NATIONS];
+extern const char *const TYPE_NAME[NUM_TYPES];
 
 /* ships.c */
 void ships_build_models(void);

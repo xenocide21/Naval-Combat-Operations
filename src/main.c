@@ -78,6 +78,8 @@ typedef struct {
     float dmg;
     bool big;
     bool will_hit;     /* predicted at launch to hit the enemy (player shells) */
+    float ox, oz;      /* where it was fired from, for penetration by range */
+    float pen0, maxr;  /* belt penetration at point blank (mm), gun's maximum range */
 } shell_t;
 
 enum { P_SPLASH_BIG, P_SPLASH_SMALL, P_EXPLOSION, P_FLASH, P_DUST };
@@ -269,12 +271,26 @@ static int spawn_shell(int owner, float x, float y, float z, float yaw, float el
                 .active = true, .x = x, .y = y, .z = z,
                 .vx = v * ce * sinf(yaw), .vy = v * sinf(elev), .vz = v * ce * cosf(yaw),
                 .owner = owner, .dmg = dmg, .big = big,
+                .ox = x, .oz = z,
+                .pen0 = big ? ships[owner].c->pen0 : 120.0f,
+                .maxr = big ? ships[owner].c->maxr : 233.0f,
             };
             if (net_role == NET_HOST) net_queue_shot(i);
             return i;
         }
     }
     return -1;
+}
+
+/* Armour: penetration falls from its point-blank value to 60% at the gun's
+ * maximum range. A shell that can't get through the target's belt still
+ * wrecks superstructure and does a quarter of its damage. */
+static float armour_factor(const shell_t *sh, const ship_t *target)
+{
+    float dx = sh->x - sh->ox, dz = sh->z - sh->oz;
+    float f = sqrtf(dx * dx + dz * dz) / fmaxf(sh->maxr, 1.0f);
+    float pen = sh->pen0 * (1.0f - 0.4f * clampf(f, 0.0f, 1.0f));
+    return pen >= target->c->belt_mm ? 1.0f : 0.25f;
 }
 
 /* Fly a copy of the shell forward against the target's current course and
@@ -398,7 +414,7 @@ static void fire_secondary(int si)
     int ti = nearest_enemy(s, s->x, s->z);
     if (ti < 0) return;
     ship_t *t = &ships[ti];
-    if (s->sec_reload > 0.0f || !secondary_in_range(s, t)) return;
+    if (s->c->sec_shells <= 0 || s->sec_reload > 0.0f || !secondary_in_range(s, t)) return;
     float px, pz;
     float e = solve_lead(s, t, s->c->sec_speed, &px, &pz);
     if (e < 0.0f) return;
@@ -411,7 +427,7 @@ static void fire_secondary(int si)
     for (int i = 0; i < s->c->sec_shells; i++) {
         float along = (i - s->c->sec_shells * 0.5f) * 1.6f;
         spawn_shell(si, s->x + ox + sinf(s->h) * along, 1.6f, s->z + oz + cosf(s->h) * along,
-                    yaw + srand1() * 0.012f, e + srand1() * 0.006f, s->c->sec_speed, 1.0f, false);
+                    yaw + srand1() * 0.012f, e + srand1() * 0.006f, s->c->sec_speed, s->c->sec_damage, false);
     }
     s->sec_reload = s->c->sec_reload;
 }
@@ -441,28 +457,87 @@ static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float
  * start in the south heading north, Kriegsmarine (Bismarck class) in the
  * north heading south, in line abreast. Players take ships in join order:
  * P1 and P3 Royal Navy, P2 and P4 Kriegsmarine. AI fills the rest. */
-static void new_game(int per_team)
+/* ---- fleets ----
+ * Teams: Allies (US and UK ships) vs Axis (German and Japanese). Players 1
+ * and 3 sail Allied ships, 2 and 4 Axis ships, each picking their own. AI
+ * ships fill each fleet: an AI ship facing a human gets that ship's
+ * counterpart (same type, the opposing navy: US against Japan, UK against
+ * Germany); others go battleship, cruiser, destroyer, cruiser, destroyer. */
+static int player_class[MAX_PLAYERS] = {
+    NAT_UK * NUM_TYPES + TYPE_BB, NAT_DE * NUM_TYPES + TYPE_BB,     /* KGV, Bismarck */
+    NAT_US * NUM_TYPES + TYPE_BB, NAT_JP * NUM_TYPES + TYPE_BB,     /* Iowa, Yamato  */
+};
+static int fleet_class[MAX_SHIPS];
+
+static int counterpart(int cls) { return (NAT_JP - cls / NUM_TYPES) * NUM_TYPES + cls % NUM_TYPES; }
+
+/* Next playable class on a side after cls, stepping by dir (D-pad). */
+static int next_class(int side, int cls, int dir)
+{
+    for (int k = 0; k < NUM_CLASSES; k++) {
+        cls = (cls + dir + NUM_CLASSES) % NUM_CLASSES;
+        if (SHIPS[cls].playable && SIDE_OF_NATION(SHIPS[cls].nation) == side) return cls;
+    }
+    return cls;
+}
+
+/* human[slot] = class or -1; fills fleet_class for both teams */
+static void plan_fleets(int per_team, const int *human)
+{
+    static const int FILL[5] = { TYPE_BB, TYPE_CR, TYPE_DD, TYPE_CR, TYPE_DD };
+    for (int team = 0; team < 2; team++) {
+        const int nat[2] = { team ? NAT_DE : NAT_UK, team ? NAT_JP : NAT_US };
+        int first = -1;                               /* the side's first human sets its lead navy */
+        for (int k = 0; k < per_team && first < 0; k++) if (human[team * per_team + k] >= 0) first = human[team * per_team + k] / NUM_TYPES;
+        for (int k = 0; k < per_team; k++) {
+            int idx = team * per_team + k, opp = (1 - team) * per_team + k;
+            if (human[idx] >= 0)      fleet_class[idx] = human[idx];
+            else if (human[opp] >= 0) fleet_class[idx] = counterpart(human[opp]);
+            else {
+                int n = nat[k & 1];
+                if (first >= 0) n = (k & 1) ? (first == nat[0] ? nat[1] : nat[0]) : first;
+                fleet_class[idx] = n * NUM_TYPES + FILL[k % 5];
+            }
+        }
+    }
+}
+
+/* Set up a battle from fleet_class. */
+static void start_battle(int per_team)
 {
     memset(shells, 0, sizeof(shells));
     memset(parts, 0, sizeof(parts));
-    int humans[2] = { 0, 0 };
     num_players = 0;
-    for (int p = 0; p < MAX_PLAYERS; p++) if (joined[p]) humans[p & 1]++;
-    if (per_team < humans[0]) per_team = humans[0];
-    if (per_team < humans[1]) per_team = humans[1];
-    if (per_team > MAX_SHIPS / 2) per_team = MAX_SHIPS / 2;
     num_ships = per_team * 2;
     for (int team = 0; team < 2; team++) {
         for (int k = 0; k < per_team; k++) {
             int idx = team * per_team + k;
             float x = (k - (per_team - 1) * 0.5f) * 120.0f + (team ? 60.0f : 0.0f);
             float z = g_map->spawn_z;
-            reset_ship(&ships[idx], team ? &CLASS_BISMARCK : &CLASS_KGV, team,
+            reset_ship(&ships[idx], &SHIPS[fleet_class[idx]], team,
                        x, team ? z : -z, team ? PI_F : 0.0f, true);
             ships[idx].player = -1;
         }
     }
-    /* hand ships to joined players: P1 -> RN ship 0, P2 -> KM ship 0, P3 -> RN 1, P4 -> KM 1 */
+    winner = -1;
+    paused = false;
+    game_state = ST_PLAY;
+}
+
+static void new_game(int per_team)
+{
+    int humans[2] = { 0, 0 };
+    for (int p = 0; p < MAX_PLAYERS; p++) if (joined[p]) humans[p & 1]++;
+    if (per_team < humans[0]) per_team = humans[0];
+    if (per_team < humans[1]) per_team = humans[1];
+    if (per_team > MAX_SHIPS / 2) per_team = MAX_SHIPS / 2;
+    int human[MAX_SHIPS];
+    for (int i = 0; i < MAX_SHIPS; i++) human[i] = -1;
+    for (int p = 0; p < MAX_PLAYERS; p++)
+        if (joined[p]) human[(p & 1) * per_team + (p >> 1)] = player_class[p];
+    plan_fleets(per_team, human);
+    start_battle(per_team);
+    /* hand ships to joined players: P1 -> Allied ship 0, P2 -> Axis ship 0, P3 -> Allied 1, P4 -> Axis 1 */
     for (int p = 0; p < MAX_PLAYERS; p++) {
         if (!joined[p]) continue;
         int idx = (p & 1) * per_team + (p >> 1);
@@ -478,6 +553,22 @@ static void new_game(int per_team)
 #endif
 #ifdef AUTOTEST_KILLCAM
     ships[per_team].hp = 20.0f;   /* test build: Bismarck starts nearly sunk */
+#endif
+#ifdef SHOWCASE
+    /* test build: every playable ship parked in a row, for checking models */
+    num_ships = 0;
+    int skip = (SHOWCASE - 1) * 2;          /* SHOWCASE=2 shows the last ten */
+    for (int c = 0; c < NUM_CLASSES && num_ships < MAX_SHIPS; c++) {
+        if (!SHIPS[c].playable) continue;
+#ifdef SHOWMASK
+        if (!((SHOWMASK >> c) & 1)) continue;
+#endif
+        if (skip > 0) { skip--; continue; }
+        int i = num_ships++;
+        reset_ship(&ships[i], &SHIPS[c], SIDE_OF_NATION(SHIPS[c].nation), i * 45.0f - 250.0f, 0.0f, 0.3f, false);
+        ships[i].telegraph = TELEGRAPH_STOP; ships[i].speed_kn = 0.0f; ships[i].player = -1;
+    }
+    ships[0].player = 0; player_ship[0] = 0; num_players = 1;
 #endif
     winner = -1;
     paused = false;
@@ -889,7 +980,7 @@ static void update_shells(float dt)
                 if (ship_contains(target, sh->x, sh->y, sh->z)) {
                     if (!target->sinking && net_role != NET_CLIENT) {
                         target->rumble_heavy = fmaxf(target->rumble_heavy, sh->big ? 0.45f : 0.2f);
-                        target->hp -= sh->dmg;
+                        target->hp -= sh->dmg * armour_factor(sh, target);
                         if (target->hp <= 0.0f) { target->hp = 0.0f; target->sinking = true; target->sink_t = 0.0f; }
                     }
                     spawn_particle(P_EXPLOSION, sh->x, sh->y, sh->z);
@@ -1281,6 +1372,17 @@ typedef struct {
 static view_t compute_view(const ship_t *s)
 {
     view_t v = { .fov = 60.0f, .znear = 1.5f, .zfar = 1500.0f };
+#ifdef SHOWCASE
+    {   /* orbit each ship in turn, 6 seconds each */
+        static float st; st += 1.0f / 30.0f;
+        const ship_t *f = &ships[(int)(st / 6.0f) % num_ships];
+        float a = st * 0.5f, r = f->c->length * 1.1f;
+        v.eye[0] = f->x + sinf(a) * r; v.eye[1] = f->c->length * 0.3f; v.eye[2] = f->z + cosf(a) * r;
+        v.at[0] = f->x; v.at[1] = 1.5f; v.at[2] = f->z;
+        v.fog_end = 900.0f; v.fog_start = 600.0f; v.zfar = 920.0f;
+        return v;
+    }
+#endif
     float yaw = s->h + s->aim_rel;
     float dx = sinf(yaw), dz = cosf(yaw);
 
@@ -1513,13 +1615,13 @@ static void draw_controls_panel(int ox, int oy)
 
     rdpq_set_mode_standard();
     rdpq_text_printf(NULL, FONT_HUD, ox + 71, oy + 87, "Z");
-    int ly = oy + 116;
+    int ly = oy + 106;
     rdpq_text_printf(NULL, FONT_HUD, 20,  ly,      "STICK AIM GUNS");
-    rdpq_text_printf(NULL, FONT_HUD, 20,  ly + 11, "Z     FIRE SALVO");
-    rdpq_text_printf(NULL, FONT_HUD, 20,  ly + 22, "R     SECONDARY");
+    rdpq_text_printf(NULL, FONT_HUD, 20,  ly + 10, "Z     FIRE SALVO");
+    rdpq_text_printf(NULL, FONT_HUD, 20,  ly + 20, "R     SECONDARY");
     rdpq_text_printf(NULL, FONT_HUD, 168, ly,      "C UP/DN ENGINE");
-    rdpq_text_printf(NULL, FONT_HUD, 168, ly + 11, "C LT/RT RUDDER");
-    rdpq_text_printf(NULL, FONT_HUD, 168, ly + 22, "A/B ZOOM IN/OUT");
+    rdpq_text_printf(NULL, FONT_HUD, 168, ly + 10, "C LT/RT RUDDER");
+    rdpq_text_printf(NULL, FONT_HUD, 168, ly + 20, "A/B ZOOM IN/OUT");
 }
 
 static const char *TELEGRAPH_SHORT[NUM_TELEGRAPH] = {
@@ -1553,7 +1655,8 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
         if (t) rdpq_text_printf(NULL, FONT_HUD, L, top + h - 20, "RNG%4.1f TGT%4.1f", rng_km, tgt_km);
         else   rdpq_text_printf(NULL, FONT_HUD, L, top + h - 20, "RNG%4.1f TGT --", rng_km);
     } else {
-        rdpq_text_printf(NULL, FONT_HUD, L, top + 16, "%s  HULL %d%%", c->name, hull_pct);
+        if (c->hull_id[0]) rdpq_text_printf(NULL, FONT_HUD, L, top + 16, "%s (%s)  HULL %d%%", c->name, c->hull_id, hull_pct);
+        else               rdpq_text_printf(NULL, FONT_HUD, L, top + 16, "%s  HULL %d%%", c->name, hull_pct);
         rdpq_text_printf(NULL, FONT_HUD, L, top + 26, "%s %4.1fkn  RUD %2d%s",
                          TELEGRAPH_NAME[s->telegraph], s->speed_kn, rud, rs);
         int brg = (int)(RAD2DEG(-s->aim_rel) + 360.5f) % 360;
@@ -1593,7 +1696,7 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
     if (!compact) rdpq_text_printf(NULL, FONT_HUD, L, ty, "Z%d", s->zoom);
     for (int i = 0; i < c->nturrets; i++)
         rdpq_text_printf(NULL, FONT_HUD, BX0 + i * CELL, ty, "%c", c->turret_letters[i]);
-    if (!compact) {
+    if (!compact && c->sec_shells > 0) {
         int sx0 = BX0 + c->nturrets * CELL + 4;
         bool in_range = ni >= 0 && secondary_in_range(s, &ships[ni]);
         if (s->sec_reload > 0.0f)
@@ -1614,8 +1717,8 @@ static void draw_center_text(void)
 {
     net_draw_message();
     if (game_state == ST_OVER) {
-        const char *msg = winner == 0 ? "VICTORY: ROYAL NAVY"
-                        : winner == 1 ? "VICTORY: KRIEGSMARINE" : "BOTH FLEETS LOST: DRAW";
+        const char *msg = winner == 0 ? "VICTORY: ALLIES"
+                        : winner == 1 ? "VICTORY: AXIS" : "BOTH FLEETS LOST: DRAW";
         rdpq_text_printf(NULL, FONT_HUD, 160 - 80, 108, "^01%s", msg);
         rdpq_text_printf(NULL, FONT_HUD, 160 - 68, 124, "PRESS START TO RESTART");
     } else if (paused) {
@@ -1716,24 +1819,43 @@ static void render_title(void)
     rdpq_fill_rectangle(0, 196, 320, 240);
     rdpq_set_mode_standard();
     rdpq_text_printf(NULL, FONT_HUD, 68, 18, "^01NAVAL COMBAT OPERATIONS");
-    rdpq_text_printf(NULL, FONT_HUD, 96, 30, "ALPHA 0.7  by Xenocide21");
+    rdpq_text_printf(NULL, FONT_HUD, 96, 30, "ALPHA 0.8  by Xenocide21");
+    char line[48];
     if (net_role == NET_CLIENT) {
-        rdpq_text_printf(NULL, FONT_HUD, 84, 44, "MAP: CHOSEN BY THE HOST");
+        rdpq_text_printf(NULL, FONT_HUD, 68, 40, "MAP: CHOSEN BY THE HOST");
     } else {
-        char line[40];
-        snprintf(line, sizeof(line), "MAP  < %s >", g_map->name);
-        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(line) * 4, 44, "^01%s", line);
+        snprintf(line, sizeof(line), "MAP < %s >", g_map->name);
+        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(line) * 4, 40, "^01%s", line);
     }
-    draw_controls_panel(85, 52);
+    /* player 1's (or this console's) ship, with speed and gun range */
+    {
+        const shipclass_t *c = &SHIPS[player_class[0]];
+        snprintf(line, sizeof(line), "< %s%s%s%s  %.0fKN %.1fKM >", c->name,
+                 c->hull_id[0] ? " " : "", c->hull_id, "", c->max_knots, c->range_km);
+        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(line) * 4, 50, "%s", line);
+    }
+    draw_controls_panel(85, 60);
     rdpq_set_mode_standard();
     if (net_role != NET_OFF) {
         net_draw_lobby();                   /* online: lobby status instead */
     } else {
-        int np = 0;
-        for (int p = 0; p < MAX_PLAYERS; p++) np += joined[p];
-        rdpq_text_printf(NULL, FONT_HUD, 20, 212, "PLAYERS %d  (P2-P4: START TO JOIN)", np);
+        /* every joined player's ship */
+        int x = 8;
+        for (int p = 0; p < MAX_PLAYERS; p++) {
+            if (!joined[p]) continue;
+            snprintf(line, sizeof(line), "%d:%s", p + 1, SHIPS[player_class[p]].short_name);
+            rdpq_text_printf(NULL, FONT_HUD, x, 200, "%s%s", (p & 1) ? "^02" : "", line);
+            x += ((int)strlen(line) + 1) * 8;
+        }
+        rdpq_text_printf(NULL, FONT_HUD, 8, 214, "UP/DN SHIP  L/R MAP  P2-P4 START: JOIN");
         rdpq_text_printf(NULL, FONT_HUD, 96, 228, "^01P1: PRESS START");
     }
+#ifdef AUTOTEST
+    {   /* test builds: memory in use, to keep an eye on display-list growth */
+        heap_stats_t hs; sys_get_heap_stats(&hs);
+        rdpq_text_printf(NULL, FONT_HUD, 8, 4, "HEAP %dK/%dK", hs.used / 1024, hs.total / 1024);
+    }
+#endif
     /* Expansion Pak: detected and reported; not required yet */
     if (is_memory_expanded()) rdpq_text_printf(NULL, FONT_HUD, 252, 228, "8MB");
     rdpq_detach_show();
@@ -1747,11 +1869,11 @@ static void render_title(void)
  * second plus every shot fired. Between states a client moves the ships on
  * itself and eases them toward the host's figures, so motion stays smooth
  * with internet latency. Packet layouts: NETPLAY.md. */
-#define NET_VERSION 2
+#define NET_VERSION 3
 #ifndef NET_AUTOSTART_PLAYERS
 #define NET_AUTOSTART_PLAYERS 2   /* test builds: host starts once this many are in */
 #endif
-enum { PK_HELLO = 'H', PK_WELCOME = 'W', PK_START = 'G', PK_CMD = 'C',
+enum { PK_HELLO = 'H', PK_WELCOME = 'W', PK_START = 'G', PK_CMD = 'C', PK_PICK = 'P',
        PK_STATE = 'S', PK_SHOTS = 'F', PK_LOBBY = 'L' };
 
 static int my_node = -1, host_node = -1;
@@ -1827,13 +1949,13 @@ static void net_client_spawn_shots(rd_t *r)
 }
 
 /* ---- starting a session battle ---- */
+static int node_class[NET_MAX_NODES] = { -1, -1, -1, -1 };   /* host: each console's ship pick */
+
+/* Start a session battle from fleet_class (filled by the host's plan, or by
+ * the START packet on a client). */
 static void new_game_net(int per_team, unsigned peers)
 {
-    bool saved[MAX_PLAYERS];
-    memcpy(saved, joined, sizeof(saved));
-    memset(joined, 0, sizeof(joined));
-    new_game(per_team);                     /* all ships AI, no local players */
-    memcpy(joined, saved, sizeof(saved));
+    start_battle(per_team);                 /* all ships AI to begin with */
     per_team = num_ships / 2;
     for (int n = 0; n < NET_MAX_NODES; n++) {
         node_ship[n] = -1;
@@ -1861,8 +1983,21 @@ static void net_host_start(void)
     for (int n = 0; n < NET_MAX_NODES; n++) if (peers & (1u << n)) team_humans[n & 1]++;
     int per_team = team_humans[0] > team_humans[1] ? team_humans[0] : team_humans[1];
     if (per_team < 1) per_team = 1;
+    /* everyone's pick: our own from the title screen, the others' from PICK packets */
+    node_class[my_node] = player_class[0];
+    int human[MAX_SHIPS];
+    for (int i = 0; i < MAX_SHIPS; i++) human[i] = -1;
+    for (int n = 0; n < NET_MAX_NODES; n++) {
+        if (!(peers & (1u << n))) continue;
+        int c = node_class[n];
+        if (c < 0 || c >= NUM_CLASSES || !SHIPS[c].playable || SIDE_OF_NATION(SHIPS[c].nation) != (n & 1))
+            c = player_class[n];                    /* no valid pick heard: that seat's default */
+        human[(n & 1) * per_team + (n >> 1)] = c;
+    }
+    plan_fleets(per_team, human);
     pk_t p = { .n = 0 };
     pk_u8(&p, PK_START); pk_u8(&p, NET_VERSION); pk_u8(&p, per_team); pk_u8(&p, peers); pk_u8(&p, g_map_index);
+    for (int i = 0; i < per_team * 2; i++) pk_u8(&p, fleet_class[i]);
     net_send(NET_BROADCAST, p.b, p.n);
     new_game_net(per_team, peers);
 }
@@ -1988,10 +2123,17 @@ static void net_poll(void)
         case PK_START:
             if (net_role == NET_CLIENT && game_state != ST_PLAY) {
                 unsigned ver = rd_u8(&r), per_team = rd_u8(&r), peers = rd_u8(&r), map = rd_u8(&r);
-                if (ver != NET_VERSION) { net_version_bad = true; break; }
+                if (ver != NET_VERSION || per_team < 1 || per_team > MAX_SHIPS / 2) { net_version_bad = true; break; }
                 set_map((int)map);
+                for (unsigned i = 0; i < per_team * 2; i++) {
+                    unsigned c = rd_u8(&r);
+                    fleet_class[i] = (c < NUM_CLASSES && SHIPS[c].playable) ? (int)c : 0;
+                }
                 new_game_net((int)per_team, peers);
             }
+            break;
+        case PK_PICK:                           /* a guest's ship choice in the lobby */
+            if (net_role == NET_HOST && src < NET_MAX_NODES) node_class[src] = rd_u8(&r);
             break;
         case PK_CMD:
             if (net_role == NET_HOST && game_state == ST_PLAY && src < NET_MAX_NODES) net_host_apply_cmd(src, &r);
@@ -2025,6 +2167,9 @@ static void net_update_role(void)
         net_welcomed = false;
         /* just went online: leave any local battle for the lobby */
         if (game_state != ST_TITLE) { game_state = ST_TITLE; paused = false; }
+        /* this console's seat decides its side: start from that seat's default
+         * ship (KGV, Bismarck, Iowa, Yamato); change it in the lobby */
+        if (my_node >= 0) player_class[0] = player_class[my_node & 3];   /* the seat's default */
         net_message("ONLINE");
     }
     net_role = role;
@@ -2079,6 +2224,16 @@ static void net_frame_begin(float dt)
     net_poll();
     if (net_msg_timer > 0.0f) net_msg_timer -= dt;
     if (game_state == ST_PLAY) net_check_peers();
+    if (net_role == NET_CLIENT && net_welcomed && game_state == ST_TITLE) {
+        static float pick_timer;                /* tell the host our ship, once a second */
+        pick_timer -= dt;
+        if (pick_timer <= 0.0f) {
+            pk_t p = { .n = 0 };
+            pk_u8(&p, PK_PICK); pk_u8(&p, player_class[0]);
+            net_send(host_node, p.b, p.n);
+            pick_timer = 1.0f;
+        }
+    }
     if (net_role == NET_CLIENT && !net_welcomed && host_node >= 0) {
         net_hello_timer -= dt;
         if (net_hello_timer <= 0.0f) {      /* the handshake: say hello until welcomed */
@@ -2127,6 +2282,7 @@ int main(void)
     gl_init();
     debugf("NCO: gl ok\n");
     set_map(START_MAP);
+    ships_init();
     ships_build_models();
     world_build_lists();
     joypad_init();
@@ -2162,6 +2318,16 @@ int main(void)
             if (net_role != NET_CLIENT) {           /* D-pad left/right: choose the map */
                 if (pr.d_left)  set_map(g_map_index - 1);
                 if (pr.d_right) set_map(g_map_index + 1);
+            }
+            /* D-pad up/down: each player picks a ship from their side
+             * (online, player 1 picks for this console's seat) */
+            for (int p = 0; p < MAX_PLAYERS; p++) {
+                if (net_role != NET_OFF && p > 0) break;
+                if (!joined[p] && p > 0) continue;
+                joypad_buttons_t b = p ? joypad_get_buttons_pressed((joypad_port_t)p) : pr;
+                int side = net_role != NET_OFF ? (my_node & 1) : (p & 1);
+                if (b.d_up)   player_class[p] = next_class(side, player_class[p], -1);
+                if (b.d_down) player_class[p] = next_class(side, player_class[p], +1);
             }
 #if defined(AUTOTEST) || defined(PERFTEST)
             static int title_frames = 0;

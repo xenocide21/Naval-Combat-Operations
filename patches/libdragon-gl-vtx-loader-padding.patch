@@ -1,6 +1,30 @@
---- a/src/GL/rsp_pipeline.c	2026-12-08 20:15:19.978125017 -0800
-+++ b/src/GL/rsp_pipeline.c	2026-12-08 20:15:19.954922758 -0800
-@@ -356,6 +356,7 @@
+diff --git a/src/GL/rsp_gl_pipeline.S b/src/GL/rsp_gl_pipeline.S
+index 34d2055..d636062 100644
+--- a/src/GL/rsp_gl_pipeline.S
++++ b/src/GL/rsp_gl_pipeline.S
+@@ -13,7 +13,7 @@
+ 
+     RSPQ_BeginOverlayHeader
+         RSPQ_DefineCommand GLCmd_InitPipe,      4
+-        RSPQ_DefineCommand GLCmd_SetVtxLoader,  12 + VTX_LOADER_MAX_SIZE
++        RSPQ_DefineCommand GLCmd_SetVtxLoader,  16 + VTX_LOADER_MAX_SIZE   # +4: the NOP that fills the 8-byte DMA (see rsp_pipeline.c)
+         RSPQ_DefineCommand GLCmd_SetVtxCmdSize, 8
+         RSPQ_DefineCommand GLCmd_DrawTriangle,  8
+         RSPQ_DefineCommand GLCmd_SetPrimVertex, 32
+diff --git a/src/GL/rsp_pipeline.c b/src/GL/rsp_pipeline.c
+index 901578d..86f58ca 100644
+--- a/src/GL/rsp_pipeline.c
++++ b/src/GL/rsp_pipeline.c
+@@ -334,7 +334,7 @@ static void gl_asm_vtx_loader(const gl_array_t *arrays)
+ {
+     extern uint8_t rsp_gl_pipeline_text_start[];
+ 
+-    rspq_write_t w = rspq_write_begin(glp_overlay_id, GLP_CMD_SET_VTX_LOADER, 3 + VTX_LOADER_MAX_COMMANDS);
++    rspq_write_t w = rspq_write_begin(glp_overlay_id, GLP_CMD_SET_VTX_LOADER, 4 + VTX_LOADER_MAX_COMMANDS);
+     rspq_write_arg(&w, PhysicalAddr(rsp_gl_pipeline_text_start) - 0x1000);
+ 
+     uint32_t pointer = PhysicalAddr(w.pointer);
+@@ -356,6 +356,7 @@ static void gl_asm_vtx_loader(const gl_array_t *arrays)
      const uint32_t current_mtx_index_offset = offsetof(gl_server_state_t, mtx_index) - offsetof(gl_server_state_t, color);
  
      uint32_t cmd_offset = 0;
@@ -8,7 +32,7 @@
  
      for (uint32_t i = 0; i < ATTRIB_NORMAL; i++)
      {
-@@ -363,31 +364,31 @@
+@@ -363,31 +364,31 @@ static void gl_asm_vtx_loader(const gl_array_t *arrays)
          const gl_array_t *array = &arrays[i];
  
          if (!array->enabled) {
@@ -49,7 +73,7 @@
                  break;
              }
  
-@@ -398,18 +399,24 @@
+@@ -398,18 +399,27 @@ static void gl_asm_vtx_loader(const gl_array_t *arrays)
      // TODO: optimize for when both normal and matrix index com from the same source (They fit into a single word)
  
      if (!arrays[ATTRIB_NORMAL].enabled) {
@@ -69,11 +93,14 @@
 +        written++, rspq_write_arg(&w, rsp_asm_lbu(mtx_index_reg, cmd_offset, cmd_ptr_reg));
      }
  
-+    // The RSP copies and runs all VTX_LOADER_MAX_COMMANDS slots. Fill the
-+    // unused ones with NOPs: inside a block (display list) the command
-+    // buffer is not cleared, so they would otherwise hold stale memory
-+    // (a stray BREAK there stops the RSP).
-+    while (written < VTX_LOADER_MAX_COMMANDS) { rspq_write_arg(&w, 0); written++; }
++    // The RSP copies the loader into IMEM with a DMA of VTX_LOADER_MAX_SIZE
++    // (44) bytes, which the hardware rounds up to 48: one word more than the
++    // loader. That extra word lands in the alignment slot right after
++    // gl_vtx_loader, and the RSP executes it. So every slot, used or not, plus
++    // that extra one, must hold a NOP: inside a block (display list) the
++    // command buffer is not cleared, and stale memory there (a BREAK, or any
++    // other word) stops or derails the RSP depending on what was there before.
++    while (written < VTX_LOADER_MAX_COMMANDS + 1) { rspq_write_arg(&w, 0); written++; }
 +
      rspq_write_end(&w);
  }

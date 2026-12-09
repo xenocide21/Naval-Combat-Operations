@@ -1,5 +1,16 @@
 # Changelog
 
+## Alpha 0.8 (2026-12-08)
+
+- Ship data table (`src/ships.c`, documented in SHIPS.md): all 20 ships of the roster with real length, displacement, speed, gun range, reload, shell weight and belt armour; game values are worked out from them
+- 12 playable ships: Iowa, Baltimore, Fletcher, King George V, Belfast, Tartar, Bismarck, Prinz Eugen, Z1 Leberecht Maass, Yamato, Mogami, Yukikaze, each with its own model built from its turret layout. Carriers and submarines are in the table, locked until aircraft and diving exist
+- Teams are now Allies (US, UK) vs Axis (Germany, Japan). Each player picks a ship with the D-pad up/down on the title screen; online, each console picks for its seat and the host sends everyone's fleet. AI fills fleets with counterparts (US vs Japan, UK vs Germany) or battleship, cruiser, destroyer, cruiser, destroyer
+- Armour: penetration falls with range; shells that can't pierce a belt do a quarter damage
+- Up to 5 main turrets per ship (Mogami, Fletcher, Z1)
+- HUD shows hull or pennant numbers; destroyers have no secondary battery readout
+- libdragon fix (patches/): the GL vertex-loader DMA copies one word more than the loader, and the RSP ran that word; it was stale memory, which crashed some builds at random (the RSP "invalid overlay" crash and stray triangles). It now always holds a NOP
+- Network version 3 (ship picks, fleet list in START); test switches `SHOWCASE=1/2` and `SHOWMASK=bits` orbit every ship model; title shows heap use in test builds
+
 ## Alpha 0.7 (2026-12-08)
 
 - Three 100 km x 100 km maps, chosen with the D-pad on the title screen (the online host's choice is sent to everyone): Open Atlantic (a few islets, long-range duel), Archipelago (40 islands: a dense group about 40 km across with channels, more farther out), Coastal Strait (mountainous coast the length of the map, island chain with gaps, 43 km channel); islands placed by `tools/genmaps.py` with a fixed seed

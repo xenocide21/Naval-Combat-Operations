@@ -15,6 +15,14 @@ include $(N64_INST)/include/n64.mk
 ifeq ($(AUTOTEST),1)
   CFLAGS += -DAUTOTEST
 endif
+# SHOWCASE=1 or 2 (with AUTOTEST=1): the first or last ten playable ships parked in a row
+# (SHOWMASK=bits picks classes by index instead), the camera orbiting each in turn
+ifneq ($(SHOWCASE),)
+  CFLAGS += -DSHOWCASE=$(SHOWCASE)
+endif
+ifneq ($(SHOWMASK),)
+  CFLAGS += -DSHOWMASK=$(SHOWMASK)
+endif
 # MAP=n: start on map n (0 Open Atlantic, 1 Archipelago, 2 Coastal Strait)
 ifneq ($(MAP),)
   CFLAGS += -DSTART_MAP=$(MAP)

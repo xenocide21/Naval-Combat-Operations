@@ -13,9 +13,9 @@ the game simply plays offline.
 - **Guests (nodes 1-3):** each guest runs the same simulation locally, so motion
   stays smooth. It only sends its player's commands, and takes the host's word
   for everything else.
-- **Teams:** nodes alternate between them. Nodes 0 and 2 sail Royal Navy (King
-  George V class), and nodes 1 and 3 sail Kriegsmarine (Bismarck class), the
-  same order as split screen. AI ships fill each fleet up to the larger human
+- **Teams:** nodes alternate between them. Nodes 0 and 2 sail for the Allies
+  and nodes 1 and 3 for the Axis, the same order as split screen. Each console
+  picks its own ship on its side. AI ships fill each fleet up to the larger human
   team: 2 players is 1v1, 3 or 4 players is 2v2.
 - **Leaving:**
   - A guest who leaves mid-battle hands their ship to the AI.
@@ -44,7 +44,8 @@ Byte 0 is the packet type. Numbers are big-endian, and `f32` is an IEEE float.
 |---|---|---|
 | `H` HELLO | guest → host | version u8 |
 | `W` WELCOME | host → guest | version u8 |
-| `G` START | host → all | version u8 (2), ships per team u8, peers mask u8, map u8 |
+| `G` START | host → all | version u8 (3), ships per team u8, peers mask u8, map u8, then one class index u8 per ship (Allied fleet first) |
+| `P` PICK | guest → host, once a second in the lobby | class index u8 of the guest's chosen ship |
 | `C` COMMAND | guest → host, every frame | telegraph u8, rudder f32, aim bearing f32, aim elevation f32, fire count u8, secondary count u8 |
 | `S` STATE | host → all, 15 per second | seq u16, game state u8, winner u8, ship count u8, then per ship: x, z, heading, speed, rudder, hp, sink time, gun elevation, aim bearing, aim elevation (f32 each), turret bearings and reloads (f32 per turret slot), secondary reload f32, telegraph u8, sinking u8, next gun u8, target u8 |
 | `F` SHOTS | host → all, when guns fire | count u8, then per shell: owner u8, big u8, damage f32, position xyz f32, velocity xyz f32 |

@@ -10,50 +10,285 @@
 #include <math.h>
 #include "game.h"
 
-/* HMS King George V (pennant 41): 10 x 14-inch guns in A (quad), B (twin), Y (quad). */
-const shipclass_t CLASS_KGV = {
-    .name = "HMS KING GEORGE V", .short_name = "KGV", .hull_id = "41", .turret_letters = "ABY",
-    .length = 22.7f, .beam = 3.1f,
-    .max_knots = 28.0f, .turn_radius = 55.0f, .hp = 125.0f,
-    .nturrets = 3,
-    .tur = {
-        { .z =  6.0f, .y = 0.0f, .facing = 0.0f, .barrels = 4, .w = 2.0f, .d = 2.3f },
-        { .z =  3.4f, .y = 0.8f, .facing = 0.0f, .barrels = 2, .w = 1.6f, .d = 1.9f },
-        { .z = -7.0f, .y = 0.0f, .facing = PI_F, .barrels = 4, .w = 2.0f, .d = 2.3f },
+/* ---------------------------------------------------------------------------
+ * The ship data table: 4 nations x 5 types, in SHIPS[nation * 5 + type].
+ * Real figures (length, displacement, speed, gun range, reload, shell weight,
+ * belt armour) are as built or as refitted for the war; SHIPS.md lists them
+ * with sources. ships_init() turns them into game values. Turn radii and
+ * turret training rates are approximate. Carriers and submarines are in the
+ * table for the shipyard but are not playable until aircraft and diving exist.
+ * ------------------------------------------------------------------------- */
+#define GREY(v)  { v, v + 0.02f, v + 0.04f }
+#define TUR(zz, yy, ff, bb, ww, dd) { .z = zz, .y = yy, .facing = ff, .barrels = bb, .w = ww, .d = dd }
+#define FWD 0.0f
+#define AFT PI_F
+
+const char *const NATION_NAME[NUM_NATIONS] = { "UNITED STATES", "UNITED KINGDOM", "GERMANY", "JAPAN" };
+const char *const TYPE_NAME[NUM_TYPES] = { "BATTLESHIP", "CRUISER", "DESTROYER", "CARRIER", "SUBMARINE" };
+
+/* US Navy: Measure 21 navy blue / haze grey */
+#define US_HULL  { 0.38f, 0.43f, 0.50f }
+#define US_DECK  { 0.33f, 0.36f, 0.42f }
+#define US_SUP   { 0.52f, 0.56f, 0.61f }
+#define US_TUR   { 0.45f, 0.49f, 0.55f }
+/* Royal Navy: light Admiralty grey */
+#define UK_HULL  GREY(0.60f)
+#define UK_DECK  { 0.52f, 0.48f, 0.40f }
+#define UK_SUP   GREY(0.68f)
+#define UK_TUR   GREY(0.58f)
+/* Kriegsmarine: dark and light grey */
+#define DE_HULL  GREY(0.45f)
+#define DE_DECK  { 0.50f, 0.46f, 0.38f }
+#define DE_SUP   GREY(0.55f)
+#define DE_TUR   GREY(0.48f)
+/* Imperial Japanese Navy: Kure grey, wooden decks */
+#define JP_HULL  { 0.48f, 0.50f, 0.51f }
+#define JP_DECK  { 0.60f, 0.53f, 0.40f }
+#define JP_SUP   { 0.55f, 0.57f, 0.58f }
+#define JP_TUR   { 0.50f, 0.52f, 0.53f }
+
+shipclass_t SHIPS[NUM_CLASSES] = {
+    /* ======================== United States ======================== */
+    [NAT_US * 5 + TYPE_BB] = {
+        .name = "USS IOWA", .short_name = "IOWA", .hull_id = "BB-61", .guns = "9 x 16-in/50 Mark 7",
+        .nation = NAT_US, .type = TYPE_BB, .playable = true,
+        .length_m = 270.4f, .beam_m = 33.0f, .disp_t = 57540.0f, .max_knots = 33.0f,
+        .range_km = 38.7f, .reload_s = 30.0f, .shell_kg = 1225.0f, .caliber_mm = 406.0f, .belt_mm = 307.0f, .traverse_dps = 4.0f,
+        .turret_letters = "123", .nturrets = 3,
+        .tur = { TUR(8.2f, 0.0f, FWD, 3, 2.6f, 2.8f), TUR(5.6f, 1.0f, FWD, 3, 2.6f, 2.8f), TUR(-7.6f, 0.0f, AFT, 3, 2.6f, 2.8f) },
+        .barrel_len = 3.6f, .turn_radius = 70.0f, .sec_shells = 4,
+        .super_z0 = -3.4f, .super_z1 = 3.6f, .super_h = 4.4f, .funnels = 2, .funnel_z = { 0.8f, -1.6f },
+        .hull = US_HULL, .deck = US_DECK, .superstructure = US_SUP, .turret = US_TUR,
     },
-    .barrel_len = 3.2f, .turret_rate = 0.17f,
-    .shell_speed = 366.0f, .main_reload = 12.0f, .main_damage = 7.0f,
-    .sec_speed = 96.5f, .sec_reload = 4.0f, .sec_shells = 4,
-    .super_z0 = -3.0f, .super_z1 = 2.2f, .super_h = 3.4f,
-    .funnels = 2, .funnel_z = { 0.4f, -1.8f },
-    .hull = { 0.60f, 0.62f, 0.65f }, .deck = { 0.52f, 0.48f, 0.40f },
-    .superstructure = { 0.68f, 0.70f, 0.72f }, .turret = { 0.58f, 0.60f, 0.63f },
-    .dazzle = false,
+    [NAT_US * 5 + TYPE_CR] = {
+        .name = "USS BALTIMORE", .short_name = "BALTIMORE", .hull_id = "CA-68", .guns = "9 x 8-in/55 Mark 12",
+        .nation = NAT_US, .type = TYPE_CR, .playable = true,
+        .length_m = 205.3f, .beam_m = 21.6f, .disp_t = 17030.0f, .max_knots = 33.0f,
+        .range_km = 27.5f, .reload_s = 17.0f, .shell_kg = 152.0f, .caliber_mm = 203.0f, .belt_mm = 152.0f, .traverse_dps = 5.0f,
+        .turret_letters = "123", .nturrets = 3,
+        .tur = { TUR(5.8f, 0.0f, FWD, 3, 1.7f, 1.9f), TUR(4.0f, 0.7f, FWD, 3, 1.7f, 1.9f), TUR(-5.6f, 0.0f, AFT, 3, 1.7f, 1.9f) },
+        .barrel_len = 2.2f, .turn_radius = 50.0f, .sec_shells = 2,
+        .super_z0 = -2.6f, .super_z1 = 2.6f, .super_h = 3.4f, .funnels = 2, .funnel_z = { 0.8f, -1.2f },
+        .hull = US_HULL, .deck = US_DECK, .superstructure = US_SUP, .turret = US_TUR,
+    },
+    [NAT_US * 5 + TYPE_DD] = {
+        .name = "USS FLETCHER", .short_name = "FLETCHER", .hull_id = "DD-445", .guns = "5 x 5-in/38 Mark 12",
+        .nation = NAT_US, .type = TYPE_DD, .playable = true,
+        .length_m = 114.8f, .beam_m = 12.0f, .disp_t = 2924.0f, .max_knots = 36.5f,
+        .range_km = 15.9f, .reload_s = 4.0f, .shell_kg = 25.0f, .caliber_mm = 127.0f, .belt_mm = 10.0f, .traverse_dps = 25.0f,
+        .turret_letters = "12345", .nturrets = 5,
+        .tur = { TUR(3.7f, 0.0f, FWD, 1, 0.6f, 0.8f), TUR(2.8f, 0.4f, FWD, 1, 0.6f, 0.8f), TUR(-1.8f, 0.5f, AFT, 1, 0.6f, 0.8f),
+                 TUR(-3.0f, 0.3f, AFT, 1, 0.6f, 0.8f), TUR(-4.2f, 0.0f, AFT, 1, 0.6f, 0.8f) },
+        .barrel_len = 1.0f, .turn_radius = 40.0f, .sec_shells = 0,
+        .super_z0 = -0.6f, .super_z1 = 2.2f, .super_h = 2.2f, .funnels = 2, .funnel_z = { 1.0f, -0.2f },
+        .hull = US_HULL, .deck = US_DECK, .superstructure = US_SUP, .turret = US_TUR,
+    },
+    [NAT_US * 5 + TYPE_CV] = {
+        .name = "USS ESSEX", .short_name = "ESSEX", .hull_id = "CV-9", .guns = "12 x 5-in/38",
+        .notes = "About 90 aircraft: fighters, dive bombers, torpedo bombers",
+        .nation = NAT_US, .type = TYPE_CV,
+        .length_m = 267.0f, .beam_m = 28.3f, .disp_t = 36380.0f, .max_knots = 33.0f,
+        .range_km = 15.9f, .reload_s = 4.0f, .shell_kg = 25.0f, .caliber_mm = 127.0f, .belt_mm = 102.0f,
+        .hull = US_HULL, .deck = US_DECK, .superstructure = US_SUP, .turret = US_TUR,
+    },
+    [NAT_US * 5 + TYPE_SS] = {
+        .name = "USS GATO", .short_name = "GATO", .hull_id = "SS-212", .guns = "1 x 3-in/50 deck gun",
+        .notes = "10 x 21-in torpedo tubes, 24 torpedoes; 21 knots surfaced, 9 submerged",
+        .nation = NAT_US, .type = TYPE_SS,
+        .length_m = 95.0f, .beam_m = 8.3f, .disp_t = 2463.0f, .max_knots = 21.0f,
+        .range_km = 13.0f, .reload_s = 4.0f, .shell_kg = 6.0f, .caliber_mm = 76.0f, .belt_mm = 0.0f,
+        .hull = US_HULL, .deck = US_DECK, .superstructure = US_SUP, .turret = US_TUR,
+    },
+
+    /* ======================== United Kingdom ======================== */
+    [NAT_UK * 5 + TYPE_BB] = {
+        .name = "HMS KING GEORGE V", .short_name = "KGV", .hull_id = "41", .guns = "10 x 14-in/45 Mark VII",
+        .nation = NAT_UK, .type = TYPE_BB, .playable = true,
+        .length_m = 227.1f, .beam_m = 31.4f, .disp_t = 42245.0f, .max_knots = 28.0f,
+        .range_km = 35.3f, .reload_s = 30.0f, .shell_kg = 721.0f, .caliber_mm = 356.0f, .belt_mm = 374.0f, .traverse_dps = 2.0f,
+        .turret_letters = "ABY", .nturrets = 3,
+        .tur = { TUR(6.0f, 0.0f, FWD, 4, 2.0f, 2.3f), TUR(3.4f, 0.8f, FWD, 2, 1.6f, 1.9f), TUR(-7.0f, 0.0f, AFT, 4, 2.0f, 2.3f) },
+        .barrel_len = 3.2f, .turn_radius = 55.0f, .sec_shells = 4,
+        .super_z0 = -3.0f, .super_z1 = 2.2f, .super_h = 3.4f, .funnels = 2, .funnel_z = { 0.4f, -1.8f },
+        .hull = UK_HULL, .deck = UK_DECK, .superstructure = UK_SUP, .turret = UK_TUR,
+    },
+    [NAT_UK * 5 + TYPE_CR] = {
+        .name = "HMS BELFAST", .short_name = "BELFAST", .hull_id = "C35", .guns = "12 x 6-in/50 Mark XXIII",
+        .nation = NAT_UK, .type = TYPE_CR, .playable = true,
+        .length_m = 187.0f, .beam_m = 19.3f, .disp_t = 11550.0f, .max_knots = 32.0f,
+        .range_km = 23.3f, .reload_s = 8.0f, .shell_kg = 51.0f, .caliber_mm = 152.0f, .belt_mm = 114.0f, .traverse_dps = 10.0f,
+        .turret_letters = "ABXY", .nturrets = 4,
+        .tur = { TUR(5.6f, 0.0f, FWD, 3, 1.4f, 1.6f), TUR(4.1f, 0.6f, FWD, 3, 1.4f, 1.6f), TUR(-4.2f, 0.6f, AFT, 3, 1.4f, 1.6f),
+                 TUR(-5.7f, 0.0f, AFT, 3, 1.4f, 1.6f) },
+        .barrel_len = 1.7f, .turn_radius = 45.0f, .sec_shells = 2,
+        .super_z0 = -2.6f, .super_z1 = 2.6f, .super_h = 3.0f, .funnels = 2, .funnel_z = { 1.0f, -1.4f },
+        .hull = UK_HULL, .deck = UK_DECK, .superstructure = UK_SUP, .turret = UK_TUR,
+    },
+    [NAT_UK * 5 + TYPE_DD] = {
+        .name = "HMS TARTAR", .short_name = "TARTAR", .hull_id = "F43", .guns = "8 x 4.7-in/45 QF Mark XII",
+        .nation = NAT_UK, .type = TYPE_DD, .playable = true,
+        .length_m = 115.1f, .beam_m = 11.1f, .disp_t = 2520.0f, .max_knots = 36.0f,
+        .range_km = 15.5f, .reload_s = 5.0f, .shell_kg = 23.0f, .caliber_mm = 120.0f, .belt_mm = 10.0f, .traverse_dps = 20.0f,
+        .turret_letters = "ABXY", .nturrets = 4,
+        .tur = { TUR(3.8f, 0.0f, FWD, 2, 0.8f, 0.9f), TUR(2.8f, 0.4f, FWD, 2, 0.8f, 0.9f), TUR(-2.6f, 0.4f, AFT, 2, 0.8f, 0.9f),
+                 TUR(-3.8f, 0.0f, AFT, 2, 0.8f, 0.9f) },
+        .barrel_len = 0.9f, .turn_radius = 40.0f, .sec_shells = 0,
+        .super_z0 = -0.8f, .super_z1 = 2.2f, .super_h = 2.2f, .funnels = 2, .funnel_z = { 0.9f, -0.3f },
+        .hull = UK_HULL, .deck = UK_DECK, .superstructure = UK_SUP, .turret = UK_TUR,
+    },
+    [NAT_UK * 5 + TYPE_CV] = {
+        .name = "HMS ARK ROYAL", .short_name = "ARK ROYAL", .hull_id = "91", .guns = "16 x 4.5-in",
+        .notes = "About 50-60 aircraft: Swordfish torpedo bombers, Skua and Fulmar fighters",
+        .nation = NAT_UK, .type = TYPE_CV,
+        .length_m = 243.8f, .beam_m = 28.9f, .disp_t = 27720.0f, .max_knots = 31.0f,
+        .range_km = 19.0f, .reload_s = 5.0f, .shell_kg = 25.0f, .caliber_mm = 114.0f, .belt_mm = 114.0f,
+        .hull = UK_HULL, .deck = UK_DECK, .superstructure = UK_SUP, .turret = UK_TUR,
+    },
+    [NAT_UK * 5 + TYPE_SS] = {
+        .name = "HMS UPHOLDER", .short_name = "UPHOLDER", .hull_id = "P37", .guns = "1 x 12-pdr deck gun",
+        .notes = "4 x 21-in torpedo tubes, 8 torpedoes; 11.25 knots surfaced, 10 submerged",
+        .nation = NAT_UK, .type = TYPE_SS,
+        .length_m = 58.2f, .beam_m = 4.9f, .disp_t = 740.0f, .max_knots = 11.25f,
+        .range_km = 10.0f, .reload_s = 4.0f, .shell_kg = 5.7f, .caliber_mm = 76.0f, .belt_mm = 0.0f,
+        .hull = UK_HULL, .deck = UK_DECK, .superstructure = UK_SUP, .turret = UK_TUR,
+    },
+
+    /* ======================== Germany ======================== */
+    [NAT_DE * 5 + TYPE_BB] = {
+        .name = "BISMARCK", .short_name = "BISMARCK", .hull_id = "", .guns = "8 x 38 cm SK C/34",
+        .nation = NAT_DE, .type = TYPE_BB, .playable = true,
+        .length_m = 251.0f, .beam_m = 36.0f, .disp_t = 50300.0f, .max_knots = 30.0f,
+        .range_km = 36.5f, .reload_s = 26.0f, .shell_kg = 800.0f, .caliber_mm = 380.0f, .belt_mm = 320.0f, .traverse_dps = 5.4f,
+        .turret_letters = "ABCD", .nturrets = 4,
+        .tur = { TUR(8.0f, 0.0f, FWD, 2, 1.9f, 2.2f), TUR(5.4f, 0.8f, FWD, 2, 1.9f, 2.2f), TUR(-5.6f, 0.8f, AFT, 2, 1.9f, 2.2f),
+                 TUR(-8.2f, 0.0f, AFT, 2, 1.9f, 2.2f) },
+        .barrel_len = 3.4f, .turn_radius = 60.0f, .sec_shells = 4,
+        .super_z0 = -3.8f, .super_z1 = 3.0f, .super_h = 3.6f, .funnels = 1, .funnel_z = { -0.4f, 0.0f },
+        .hull = DE_HULL, .deck = DE_DECK, .superstructure = DE_SUP, .turret = DE_TUR,
+        .dazzle = true,
+    },
+    [NAT_DE * 5 + TYPE_CR] = {
+        .name = "PRINZ EUGEN", .short_name = "P.EUGEN", .hull_id = "", .guns = "8 x 20.3 cm SK C/34",
+        .nation = NAT_DE, .type = TYPE_CR, .playable = true,
+        .length_m = 212.5f, .beam_m = 21.7f, .disp_t = 18750.0f, .max_knots = 32.0f,
+        .range_km = 33.5f, .reload_s = 13.0f, .shell_kg = 122.0f, .caliber_mm = 203.0f, .belt_mm = 80.0f, .traverse_dps = 8.0f,
+        .turret_letters = "ABCD", .nturrets = 4,
+        .tur = { TUR(6.2f, 0.0f, FWD, 2, 1.5f, 1.7f), TUR(4.6f, 0.6f, FWD, 2, 1.5f, 1.7f), TUR(-4.6f, 0.6f, AFT, 2, 1.5f, 1.7f),
+                 TUR(-6.2f, 0.0f, AFT, 2, 1.5f, 1.7f) },
+        .barrel_len = 2.2f, .turn_radius = 50.0f, .sec_shells = 2,
+        .super_z0 = -2.2f, .super_z1 = 2.8f, .super_h = 3.6f, .funnels = 1, .funnel_z = { -0.4f, 0.0f },
+        .hull = DE_HULL, .deck = DE_DECK, .superstructure = DE_SUP, .turret = DE_TUR,
+    },
+    [NAT_DE * 5 + TYPE_DD] = {
+        .name = "Z1 LEBERECHT MAASS", .short_name = "Z1 MAASS", .hull_id = "", .guns = "5 x 12.7 cm SK C/34",
+        .nation = NAT_DE, .type = TYPE_DD, .playable = true,
+        .length_m = 119.0f, .beam_m = 11.3f, .disp_t = 3156.0f, .max_knots = 38.0f,
+        .range_km = 17.4f, .reload_s = 6.0f, .shell_kg = 28.0f, .caliber_mm = 127.0f, .belt_mm = 10.0f, .traverse_dps = 20.0f,
+        .turret_letters = "12345", .nturrets = 5,
+        .tur = { TUR(4.0f, 0.0f, FWD, 1, 0.6f, 0.8f), TUR(3.1f, 0.4f, FWD, 1, 0.6f, 0.8f), TUR(-2.4f, 0.5f, AFT, 1, 0.6f, 0.8f),
+                 TUR(-3.4f, 0.3f, AFT, 1, 0.6f, 0.8f), TUR(-4.4f, 0.0f, AFT, 1, 0.6f, 0.8f) },
+        .barrel_len = 1.0f, .turn_radius = 42.0f, .sec_shells = 0,
+        .super_z0 = -1.2f, .super_z1 = 2.4f, .super_h = 2.2f, .funnels = 2, .funnel_z = { 0.8f, -0.6f },
+        .hull = DE_HULL, .deck = DE_DECK, .superstructure = DE_SUP, .turret = DE_TUR,
+    },
+    [NAT_DE * 5 + TYPE_CV] = {
+        .name = "GRAF ZEPPELIN", .short_name = "G.ZEPPELIN", .hull_id = "", .guns = "16 x 15 cm SK C/28",
+        .notes = "As if completed: 42 aircraft planned, Bf 109T fighters and Ju 87C dive bombers",
+        .nation = NAT_DE, .type = TYPE_CV,
+        .length_m = 262.5f, .beam_m = 31.5f, .disp_t = 33550.0f, .max_knots = 33.8f,
+        .range_km = 23.0f, .reload_s = 7.5f, .shell_kg = 45.3f, .caliber_mm = 150.0f, .belt_mm = 100.0f,
+        .hull = DE_HULL, .deck = DE_DECK, .superstructure = DE_SUP, .turret = DE_TUR,
+    },
+    [NAT_DE * 5 + TYPE_SS] = {
+        .name = "U-47", .short_name = "U-47", .hull_id = "", .guns = "1 x 8.8 cm SK C/35 deck gun",
+        .notes = "Type VIIB: 5 x 53.3 cm torpedo tubes, 14 torpedoes; 17.9 knots surfaced, 8 submerged",
+        .nation = NAT_DE, .type = TYPE_SS,
+        .length_m = 66.5f, .beam_m = 6.2f, .disp_t = 1040.0f, .max_knots = 17.9f,
+        .range_km = 11.5f, .reload_s = 4.0f, .shell_kg = 9.0f, .caliber_mm = 88.0f, .belt_mm = 0.0f,
+        .hull = DE_HULL, .deck = DE_DECK, .superstructure = DE_SUP, .turret = DE_TUR,
+    },
+
+    /* ======================== Japan ======================== */
+    [NAT_JP * 5 + TYPE_BB] = {
+        .name = "YAMATO", .short_name = "YAMATO", .hull_id = "", .guns = "9 x 46 cm/45 Type 94",
+        .nation = NAT_JP, .type = TYPE_BB, .playable = true,
+        .length_m = 263.0f, .beam_m = 38.9f, .disp_t = 72800.0f, .max_knots = 27.0f,
+        .range_km = 42.0f, .reload_s = 40.0f, .shell_kg = 1460.0f, .caliber_mm = 460.0f, .belt_mm = 410.0f, .traverse_dps = 2.0f,
+        .turret_letters = "123", .nturrets = 3,
+        .tur = { TUR(6.6f, 0.0f, FWD, 3, 3.0f, 3.2f), TUR(4.0f, 1.1f, FWD, 3, 3.0f, 3.2f), TUR(-6.6f, 0.0f, AFT, 3, 3.0f, 3.2f) },
+        .barrel_len = 3.6f, .turn_radius = 40.0f, .sec_shells = 4,
+        .super_z0 = -2.4f, .super_z1 = 2.6f, .super_h = 5.4f, .funnels = 1, .funnel_z = { -1.4f, 0.0f },
+        .hull = JP_HULL, .deck = JP_DECK, .superstructure = JP_SUP, .turret = JP_TUR,
+    },
+    [NAT_JP * 5 + TYPE_CR] = {
+        .name = "MOGAMI", .short_name = "MOGAMI", .hull_id = "", .guns = "10 x 20 cm/50 3rd Year Type No. 2",
+        .nation = NAT_JP, .type = TYPE_CR, .playable = true,
+        .length_m = 200.6f, .beam_m = 20.6f, .disp_t = 15057.0f, .max_knots = 35.0f,
+        .range_km = 29.0f, .reload_s = 15.0f, .shell_kg = 126.0f, .caliber_mm = 203.0f, .belt_mm = 100.0f, .traverse_dps = 6.0f,
+        .turret_letters = "12345", .nturrets = 5,
+        .tur = { TUR(7.0f, 0.0f, FWD, 2, 1.3f, 1.5f), TUR(5.6f, 0.4f, FWD, 2, 1.3f, 1.5f), TUR(4.1f, 0.9f, FWD, 2, 1.3f, 1.5f),
+                 TUR(-4.8f, 0.4f, AFT, 2, 1.3f, 1.5f), TUR(-6.2f, 0.0f, AFT, 2, 1.3f, 1.5f) },
+        .barrel_len = 2.0f, .turn_radius = 45.0f, .sec_shells = 2,
+        .super_z0 = -1.6f, .super_z1 = 2.8f, .super_h = 3.6f, .funnels = 1, .funnel_z = { -0.8f, 0.0f },
+        .hull = JP_HULL, .deck = JP_DECK, .superstructure = JP_SUP, .turret = JP_TUR,
+    },
+    [NAT_JP * 5 + TYPE_DD] = {
+        .name = "YUKIKAZE", .short_name = "YUKIKAZE", .hull_id = "", .guns = "6 x 12.7 cm/50 Type 3",
+        .nation = NAT_JP, .type = TYPE_DD, .playable = true,
+        .length_m = 118.5f, .beam_m = 10.8f, .disp_t = 2490.0f, .max_knots = 35.0f,
+        .range_km = 18.4f, .reload_s = 7.0f, .shell_kg = 23.0f, .caliber_mm = 127.0f, .belt_mm = 10.0f, .traverse_dps = 12.0f,
+        .turret_letters = "123", .nturrets = 3,
+        .tur = { TUR(3.8f, 0.0f, FWD, 2, 0.8f, 0.9f), TUR(-2.8f, 0.4f, AFT, 2, 0.8f, 0.9f), TUR(-3.9f, 0.0f, AFT, 2, 0.8f, 0.9f) },
+        .barrel_len = 1.0f, .turn_radius = 38.0f, .sec_shells = 0,
+        .super_z0 = -1.4f, .super_z1 = 2.8f, .super_h = 2.2f, .funnels = 2, .funnel_z = { 0.9f, -0.4f },
+        .hull = JP_HULL, .deck = JP_DECK, .superstructure = JP_SUP, .turret = JP_TUR,
+    },
+    [NAT_JP * 5 + TYPE_CV] = {
+        .name = "AKAGI", .short_name = "AKAGI", .hull_id = "", .guns = "6 x 20 cm/50, 12 x 12 cm/45",
+        .notes = "66 operational aircraft plus 25 spare: Zero fighters, Val dive bombers, Kate torpedo bombers",
+        .nation = NAT_JP, .type = TYPE_CV,
+        .length_m = 260.7f, .beam_m = 31.3f, .disp_t = 41300.0f, .max_knots = 31.2f,
+        .range_km = 29.0f, .reload_s = 15.0f, .shell_kg = 110.0f, .caliber_mm = 200.0f, .belt_mm = 152.0f,
+        .hull = JP_HULL, .deck = JP_DECK, .superstructure = JP_SUP, .turret = JP_TUR,
+    },
+    [NAT_JP * 5 + TYPE_SS] = {
+        .name = "I-58", .short_name = "I-58", .hull_id = "", .guns = "1 x 14 cm/40 deck gun",
+        .notes = "Type B3: 6 x 53.3 cm torpedo tubes, 19 torpedoes; 17.7 knots surfaced, 6.5 submerged",
+        .nation = NAT_JP, .type = TYPE_SS,
+        .length_m = 108.7f, .beam_m = 9.3f, .disp_t = 3688.0f, .max_knots = 17.7f,
+        .range_km = 15.0f, .reload_s = 8.0f, .shell_kg = 38.0f, .caliber_mm = 140.0f, .belt_mm = 0.0f,
+        .hull = JP_HULL, .deck = JP_DECK, .superstructure = JP_SUP, .turret = JP_TUR,
+    },
 };
 
-/* Bismarck: 8 x 15-inch guns in four twin turrets, Anton, Bruno, Caesar, Dora. */
-const shipclass_t CLASS_BISMARCK = {
-    .name = "BISMARCK", .short_name = "BISMARCK", .hull_id = "", .turret_letters = "ABCD",
-    .length = 25.1f, .beam = 3.6f,
-    .max_knots = 30.0f, .turn_radius = 60.0f, .hp = 135.0f,
-    .nturrets = 4,
-    .tur = {
-        { .z =  8.0f, .y = 0.0f, .facing = 0.0f, .barrels = 2, .w = 1.9f, .d = 2.2f },
-        { .z =  5.4f, .y = 0.8f, .facing = 0.0f, .barrels = 2, .w = 1.9f, .d = 2.2f },
-        { .z = -5.6f, .y = 0.8f, .facing = PI_F, .barrels = 2, .w = 1.9f, .d = 2.2f },
-        { .z = -8.2f, .y = 0.0f, .facing = PI_F, .barrels = 2, .w = 1.9f, .d = 2.2f },
-    },
-    .barrel_len = 3.4f, .turret_rate = 0.19f,
-    .shell_speed = 382.0f, .main_reload = 13.0f, .main_damage = 8.0f,
-    .sec_speed = 96.5f, .sec_reload = 4.0f, .sec_shells = 4,
-    .super_z0 = -3.8f, .super_z1 = 3.0f, .super_h = 3.6f,
-    .funnels = 1, .funnel_z = { -0.4f, 0.0f },
-    .hull = { 0.45f, 0.47f, 0.50f }, .deck = { 0.50f, 0.46f, 0.38f },
-    .superstructure = { 0.55f, 0.57f, 0.60f }, .turret = { 0.48f, 0.50f, 0.53f },
-    .dazzle = true,
-};
+/* Game values from the real figures. Time runs 4x, so reloads and turret
+ * training take a quarter as long in game seconds. */
+void ships_init(void)
+{
+    for (int i = 0; i < NUM_CLASSES; i++) {
+        shipclass_t *c = &SHIPS[i];
+        c->length = c->length_m * 0.1f;
+        c->beam = c->beam_m * 0.1f;
+        c->hp = c->disp_t / 340.0f;                         /* KGV about 124, Fletcher about 9 */
+        c->maxr = c->range_km * 100.0f;
+        c->shell_speed = sqrtf(GRAVITY * c->maxr);          /* 45-degree range = v^2 / g */
+        c->main_reload = c->reload_s / 4.0f;
+        c->main_damage = c->shell_kg / 100.0f;              /* KGV's 721 kg shell: about 7 */
+        c->pen0 = c->caliber_mm * 1.25f;                    /* falls to 60% at maximum range */
+        c->turret_rate = DEG2RAD(c->traverse_dps) * 4.0f;
+        /* secondaries: about 2.2 km for every ship that has them */
+        c->sec_speed = 96.5f;
+        c->sec_reload = 4.0f;
+        c->sec_damage = c->type == TYPE_BB ? 0.35f : 0.25f;
+        c->k = fminf(fmaxf(c->beam / 3.14f, 0.35f), 1.25f);
+        c->deck_y = 0.45f + 0.65f * c->k;
+        if (!c->hull_id) c->hull_id = "";
+        if (!c->notes) c->notes = "";
+    }
+}
 
-#define DECK_Y 1.1f
+#define DECK_Y (c->deck_y)   /* freeboard of the class being built or drawn */
+#define K      (c->k)        /* detail scale: 1 for King George V, about 0.35 for destroyers */
 
 /* A shaded axis-aligned box. Top full colour, sides darker for a lit look. */
 static void box(float x0, float y0, float z0, float x1, float y1, float z1, rgb_t c)
@@ -78,7 +313,7 @@ static const float hull_wf[HULL_PTS] = {  0.62f,  0.98f,  1.00f, 0.96f, 0.55f, 0
 static void draw_hull(const shipclass_t *c, bool dazzle_band)
 {
     float L = c->length, hb = c->beam * 0.5f;
-    float bot = -0.4f;
+    float bot = -0.4f * K;
     (void)dazzle_band;
 
     /* Hull sides: one quad strip per side, bow rises a little (sheer). */
@@ -87,8 +322,8 @@ static void draw_hull(const shipclass_t *c, bool dazzle_band)
         for (int i = 0; i < HULL_PTS - 1; i++) {
             float za = hull_zf[i] * L, zb = hull_zf[i + 1] * L;
             float xa = side * hull_wf[i] * hb, xb = side * hull_wf[i + 1] * hb;
-            float ta = DECK_Y + (hull_zf[i] > 0.3f ? (hull_zf[i] - 0.3f) * 3.0f : 0.0f);
-            float tb = DECK_Y + (hull_zf[i + 1] > 0.3f ? (hull_zf[i + 1] - 0.3f) * 3.0f : 0.0f);
+            float ta = DECK_Y + (hull_zf[i] > 0.3f ? (hull_zf[i] - 0.3f) * 3.0f * K : 0.0f);
+            float tb = DECK_Y + (hull_zf[i + 1] > 0.3f ? (hull_zf[i + 1] - 0.3f) * 3.0f * K : 0.0f);
             rgb_t col = c->hull;
             /* Bismarck's 1941 scheme: dark bands near bow and stern. */
             if (c->dazzle && ((hull_zf[i] >= 0.22f && hull_zf[i] < 0.40f) || (hull_zf[i] <= -0.36f)))
@@ -109,8 +344,8 @@ static void draw_hull(const shipclass_t *c, bool dazzle_band)
     for (int i = 0; i < HULL_PTS - 1; i++) {
         float za = hull_zf[i] * L, zb = hull_zf[i + 1] * L;
         float xa = hull_wf[i] * hb, xb = hull_wf[i + 1] * hb;
-        float ta = DECK_Y + (hull_zf[i] > 0.3f ? (hull_zf[i] - 0.3f) * 3.0f : 0.0f);
-        float tb = DECK_Y + (hull_zf[i + 1] > 0.3f ? (hull_zf[i + 1] - 0.3f) * 3.0f : 0.0f);
+        float ta = DECK_Y + (hull_zf[i] > 0.3f ? (hull_zf[i] - 0.3f) * 3.0f * K : 0.0f);
+        float tb = DECK_Y + (hull_zf[i + 1] > 0.3f ? (hull_zf[i + 1] - 0.3f) * 3.0f * K : 0.0f);
         glVertex3f(-xa, ta, za); glVertex3f(xa, ta, za);
         glVertex3f(xb, tb, zb);  glVertex3f(-xb, tb, zb);
     }
@@ -126,30 +361,34 @@ typedef struct {
     const shipclass_t *c;
     GLuint full, low, far, housing[MAX_TURRETS], barrels[MAX_TURRETS];
 } ship_model_t;
-static ship_model_t models[4];
+static ship_model_t models[NUM_CLASSES];
 static int num_models;
 
 static void emit_superstructure(const shipclass_t *c, bool detail)
 {
     float hb = c->beam * 0.5f;
-    box(-hb * 0.7f, DECK_Y, c->super_z0, hb * 0.7f, DECK_Y + 1.4f, c->super_z1, c->superstructure);
-    box(-hb * 0.45f, DECK_Y + 1.4f, c->super_z1 - 1.8f, hb * 0.45f, DECK_Y + c->super_h, c->super_z1 - 0.3f, c->superstructure);
+    float h1 = 1.4f * K;                         /* deckhouse height */
+    box(-hb * 0.7f, DECK_Y, c->super_z0, hb * 0.7f, DECK_Y + h1, c->super_z1, c->superstructure);
+    box(-hb * 0.45f, DECK_Y + h1, c->super_z1 - 1.8f * K, hb * 0.45f, DECK_Y + c->super_h, c->super_z1 - 0.3f * K, c->superstructure);
     rgb_t fc = { c->superstructure.r * 0.9f, c->superstructure.g * 0.9f, c->superstructure.b * 0.9f };
     rgb_t cap = { 0.12f, 0.12f, 0.12f };
     for (int f = 0; f < c->funnels; f++) {
-        float fz = c->funnel_z[f];
-        box(-0.55f, DECK_Y + 1.4f, fz - 0.6f, 0.55f, DECK_Y + 3.2f, fz + 0.6f, fc);
-        if (detail) box(-0.5f, DECK_Y + 3.2f, fz - 0.55f, 0.5f, DECK_Y + 3.4f, fz + 0.55f, cap);
+        float fz = c->funnel_z[f], fw = 0.55f * fmaxf(K, 0.6f), fd = 0.6f * fmaxf(K, 0.6f);
+        box(-fw, DECK_Y + h1, fz - fd, fw, DECK_Y + 3.2f * K, fz + fd, fc);
+        if (detail) box(-fw * 0.9f, DECK_Y + 3.2f * K, fz - fd * 0.9f, fw * 0.9f, DECK_Y + 3.4f * K, fz + fd * 0.9f, cap);
     }
     if (!detail) return;
-    box(-0.12f, DECK_Y + c->super_h, c->super_z1 - 1.2f, 0.12f, DECK_Y + c->super_h + 3.0f, c->super_z1 - 0.95f, c->superstructure);
-    box(-hb * 0.5f, DECK_Y + 1.4f, c->super_z0, hb * 0.5f, DECK_Y + 2.3f, c->super_z0 + 1.4f, c->superstructure);
+    float mw = 0.12f * fmaxf(K, 0.5f);
+    box(-mw, DECK_Y + c->super_h, c->super_z1 - 1.2f * K, mw, DECK_Y + c->super_h + 3.0f * K, c->super_z1 - 0.95f * K, c->superstructure);
+    box(-hb * 0.5f, DECK_Y + h1, c->super_z0, hb * 0.5f, DECK_Y + 2.3f * K, c->super_z0 + 1.4f * K, c->superstructure);
+    if (c->sec_shells <= 0) return;
     /* Secondary battery mounts along both sides (one block each) */
     for (int side = -1; side <= 1; side += 2) {
         for (int m = 0; m < 3; m++) {
-            float mz = c->super_z0 + 0.8f + m * ((c->super_z1 - c->super_z0 - 1.6f) * 0.5f);
+            float mz = c->super_z0 + 0.8f * K + m * ((c->super_z1 - c->super_z0 - 1.6f * K) * 0.5f);
             float mx = side * (hb * 0.82f);
-            box(fminf(mx - 0.3f, mx + side * 0.9f), DECK_Y, mz - 0.3f, fmaxf(mx + 0.3f, mx + side * 0.9f), DECK_Y + 0.45f, mz + 0.3f, c->turret);
+            float a = 0.3f * K, b = 0.9f * K;
+            box(fminf(mx - a, mx + side * b), DECK_Y, mz - a, fmaxf(mx + a, mx + side * b), DECK_Y + 0.45f * K, mz + a, c->turret);
         }
     }
 }
@@ -171,7 +410,7 @@ static void build_model(const shipclass_t *c)
     /* fixed turret blocks so the silhouette still reads at range */
     for (int i = 0; i < c->nturrets; i++) {
         const turret_def_t *td = &c->tur[i];
-        box(-td->w * 0.5f, DECK_Y, td->z - td->d * 0.5f, td->w * 0.5f, DECK_Y + td->y + 0.75f, td->z + td->d * 0.5f, c->turret);
+        box(-td->w * 0.5f, DECK_Y, td->z - td->d * 0.5f, td->w * 0.5f, DECK_Y + td->y + 0.75f * fmaxf(K, 0.5f), td->z + td->d * 0.5f, c->turret);
     }
     glEndList();
 
@@ -201,7 +440,7 @@ static void build_model(const shipclass_t *c)
         glNewList(m->housing[i], GL_COMPILE);
         if (td->y > 0.0f)   /* barbette for raised turrets */
             box(-td->w * 0.45f, -td->y, -td->d * 0.45f, td->w * 0.45f, 0.0f, td->d * 0.45f, c->superstructure);
-        box(-td->w * 0.5f, 0.0f, -td->d * 0.5f, td->w * 0.5f, 0.75f, td->d * 0.5f, c->turret);
+        box(-td->w * 0.5f, 0.0f, -td->d * 0.5f, td->w * 0.5f, 0.75f * fmaxf(K, 0.5f), td->d * 0.5f, c->turret);
         glEndList();
 
         m->barrels[i] = glGenLists(1);
@@ -209,7 +448,7 @@ static void build_model(const shipclass_t *c)
         float spacing = td->w / (float)(td->barrels + 1);
         glBegin(GL_QUADS);
         for (int b = 0; b < td->barrels; b++) {
-            float bx = -td->w * 0.5f + spacing * (b + 1), L = c->barrel_len, r = 0.09f;
+            float bx = -td->w * 0.5f + spacing * (b + 1), L = c->barrel_len, r = fmaxf(0.09f * c->caliber_mm / 356.0f, 0.035f);
             glColor3f(bc.r, bc.g, bc.b);                               /* top */
             glVertex3f(bx - r, r, 0.0f); glVertex3f(bx + r, r, 0.0f); glVertex3f(bx + r, r, L); glVertex3f(bx - r, r, L);
             glColor3f(bc.r * 0.75f, bc.g * 0.75f, bc.b * 0.75f);       /* sides */
@@ -224,8 +463,8 @@ static void build_model(const shipclass_t *c)
 void ships_build_models(void)
 {
     num_models = 0;
-    build_model(&CLASS_KGV);
-    build_model(&CLASS_BISMARCK);
+    for (int i = 0; i < NUM_CLASSES; i++)
+        if (SHIPS[i].playable) build_model(&SHIPS[i]);
 }
 
 static const ship_model_t *model_for(const shipclass_t *c)
@@ -263,7 +502,7 @@ void draw_ship(const ship_t *s, int lod)
             glTranslatef(0.0f, DECK_Y + td->y, td->z);
             glRotatef(RAD2DEG(td->facing + s->tur[i].rel), 0.0f, 1.0f, 0.0f);
             glCallList(m->housing[i]);
-            glTranslatef(0.0f, 0.4f, td->d * 0.4f);
+            glTranslatef(0.0f, 0.4f * fmaxf(K, 0.5f), td->d * 0.4f);
             glRotatef(-RAD2DEG(s->cur_elev), 1.0f, 0.0f, 0.0f);
             glCallList(m->barrels[i]);
             glPopMatrix();
