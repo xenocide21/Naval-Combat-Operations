@@ -30,7 +30,7 @@ other modes play as usual.
 
 ## Session
 
-- **Host:** the console that created the invite (node 0). It runs the whole
+- **Host:** the console that hosted the NetCart lobby (seat 1). It runs the whole
   battle: AI, movement, gunnery, hits and damage.
 - **Guests (nodes 1-3):** each guest runs the same simulation locally, so motion
   stays smooth. It only sends its player's commands, and takes the host's word

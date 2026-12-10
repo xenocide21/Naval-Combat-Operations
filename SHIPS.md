@@ -80,7 +80,7 @@ Carriers and submarines:
 
 ## Fleets
 
-- **Picking:** players 1 and 3 pick Allied ships, and players 2 and 4 pick Axis ships, with the D-pad up and down on the title screen. Online, each console picks for its own seat.
+- **Picking:** players 1 and 3 pick Allied ships, and players 2 and 4 pick Axis ships, with the D-pad up and down in the setup screens. In NetCart games, each console picks for its own seat.
 - **AI ships:** they fill the rest of each fleet.
   - An AI ship facing a human gets that ship's counterpart: the same type from the opposing navy, US against Japan and UK against Germany.
   - Other AI slots go battleship, cruiser, destroyer, cruiser, destroyer.

@@ -4,7 +4,19 @@ A WWII naval battle game for the Nintendo 64, built with [libdragon](https://git
 
 ## Alpha 0.10
 
-Three modes from the main menu: **Single Player**, **Split Screen** (up to 4 players on one console) and **NetCart** (up to 4 consoles, one player each, through the NetCart adapter; see [NETPLAY.md](NETPLAY.md)).
+### Game modes
+
+Pick one from the main menu:
+
+| Mode | Players | How it works |
+| --- | --- | --- |
+| **Single Player** | 1 | Choose your ship and the map, then fight an AI fleet |
+| **Split Screen** | 2 to 4 on one console | Players 2 to 4 press Start to join; each picks a ship, player 1 picks the map. Allies are players 1 and 3, Axis players 2 and 4; AI ships even out the fleets |
+| **NetCart** | 2 to 4 consoles, one player and screen each | Host or join a lobby, mark ready, then everyone picks and confirms a ship and the host picks the map. Needs a [NetCart](https://github.com/xenocide21/N64-NetCart) adapter, or an emulator that models one. See [NETPLAY.md](NETPLAY.md) |
+
+Without a NetCart plugged in, the NetCart menu says so and the other two modes play as usual.
+
+### Features
 
 - Three 100 km x 100 km seas, picked with the D-pad left/right: Open Atlantic, Archipelago and Coastal Strait; fleets start 45 km apart, out of gun range; map edges marked with posts every 4 km
 - Real gun ranges (King George V about 33.5 km, Bismarck about 36.5 km) with time running 4x: ships and shells move 4 times faster than real life, the speed readout shows real knots
@@ -15,10 +27,8 @@ Three modes from the main menu: **Single Player**, **Split Screen** (up to 4 pla
 - 10 zoom levels: levels 1 to 3 are chase views, 4 to 10 are a large round scope from the bridge that looks where your guns will land
 - Bullet cam: on the salvo predicted to sink the enemy, the camera rides the shell in, then holds about 300 m short of the target to show the impact
 - Collision warning: your course is projected 8 seconds ahead; a red arrow points toward a predicted collision with an island or ship (in the black area around the scope, or at the screen edge), with a countdown, blinking faster under 3 seconds
-- Rumble Pak: light pulses when a collision is under 3 seconds away; heavy rumble when you're hit, run aground or ram the other ship
-- Title and pause screens show the controls on a controller diagram
-- Single player against an AI fleet, split screen for up to 4 players (Allies: players 1 and 3, Axis: players 2 and 4), or up to 4 consoles linked by NetCart
-- Online (Orion web emulator): up to 4 consoles, one player and screen each, joined with an invite link; the host runs the battle. See [NETPLAY.md](NETPLAY.md)
+- Rumble Pak: light pulses when a collision is under 3 seconds away; heavy rumble when you're hit, run aground or ram another ship
+- The main menu, the single-player setup and the pause screen show the controls on a controller diagram
 
 ## Controls
 
@@ -32,8 +42,9 @@ Hold the control stick with your left hand and the C buttons with your right.
 | Z | Fire one salvo from the next loaded turret |
 | R | Fire secondary battery |
 | A / B | Zoom in / out |
-| Start | Start the battle, pause; in split screen, players 2-4 press Start to join |
-| A / B (menus) | Select / back; B on the pause screen quits to the menu |
+| Start | Start the battle; pause (not in NetCart games); in split screen, players 2-4 press Start to join |
+| D-pad (menus) | Choose; up/down picks your ship, left/right the map |
+| A / B (menus) | Select or confirm / back; B on the pause screen quits to the menu |
 
 **Gun bars:** each main turret has a bar. It empties when that turret fires and refills over the reload time. Green = loaded and on the reticle, yellow = loaded but still training, orange = reloading. A white tick marks the turret that fires next. Each press of Z fires the next loaded turret, so well-timed shots keep a steady stream of fire going: King George V has 3 turrets, Bismarck 4.
 
@@ -61,14 +72,16 @@ Results in Ares, alpha 0.5, 10 ships in combat (measured on the N64's own clock;
 
 - AA guns (will fire automatically at aircraft once carriers and planes are added, with upgrades)
 - Torpedoes (cruisers, submarines and carrier torpedo runs; destroyers and battleships won't carry them)
-- The other 18 ships of the roster, credits and upgrades
+- The 8 locked ships of the roster (carriers and submarines), credits and upgrades
 - AI tuning (it currently holds about 3.8 km and turns broadside, so it rarely enters secondary range on its own)
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each build.
 
 ## Building
 
-1. Install the libdragon toolchain and libdragon itself, and set `N64_INST` to the install path. Use the patched copy kept on this repo's [`libdragon-patched`](https://github.com/xenocide21/Naval-Combat-Operations/tree/libdragon-patched) branch (upstream preview at 39d0d609 plus a GL display-list fix, see `patches/`); unpatched libdragon crashes 3D in the Orion web emulator.
-2. Run `make` in this folder. The ROM is `naval.z64`.
+1. Install the libdragon toolchain, and libdragon itself from the fixed fork [xenocide21/libdragon](https://github.com/xenocide21/libdragon) (default branch `preview`): the upstream preview branch plus two OpenGL vertex-loader fixes (also in `patches/`). Without them the 3D can crash at random. Upstream libdragon was archived on 1 Oct 2026, so the fixes live in the fork. Set `N64_INST` to the install path.
+2. Run `make` in this folder. The ROM is `naval.z64`, tagged at the end as a NetCart game.
 
 Recommended for testing: Ares, or real hardware via a flash cart. libdragon's OpenGL output needs an accurate RDP, so older high-level emulator plugins may draw it wrong.
+
+**Testing NetCart:** no NetCart hardware exists yet. The [N64-NetCart](https://github.com/xenocide21/N64-NetCart) repository has a reference emulator that models it, and a test that drives four consoles through the menus into a battle. `make AUTOTEST=1 NETPLAYERS=4 ROMNAME=naval_net` builds the test ROM it uses.
