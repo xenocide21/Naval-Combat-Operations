@@ -1,9 +1,9 @@
 # Online play (Orion NetCart)
 
 Naval Combat Operations, the first official NetCart game, can link up to 4 consoles, one player and one screen
-each, through the Orion web emulator's NetCart adapter. The adapter is
-specified in ORION-NETCART.md, in the Orion package. The driver is
-`src/netcart.c`. On real hardware and other emulators there is no adapter, so
+each, through the Orion web emulator's NetCart. NetCart is specified in SPEC.md in
+the N64-NetCart repository (github.com/xenocide21/N64-NetCart). The driver is
+`src/netcart.c`. On real hardware and other emulators there is no NetCart, so
 the game simply plays offline.
 
 ## Session
@@ -22,17 +22,19 @@ the game simply plays offline.
   - If the host leaves, everyone returns to the lobby.
   - Pause is off online.
 
-## Adapter and ROM tag
+## Mailbox and ROM tag
 
-- **Unlock:** at startup the driver writes the key "ONET" to the adapter's ID
-  register to unlock it, then checks the ID and the version (2 or later).
-  Under NetCart spec 2 the adapter stays a pass-through until a game does this.
-- **ROM tag:** the ROM ends with the tag `ORION-NETCART:2:NAVAL COMBAT OPERATIONS`,
+- **Mailbox (NetCart spec 3):** at startup the driver sets up a mailbox in the
+  game's own RAM: a header with the magic "ONET" "MBX3", then a send ring and a
+  receive ring. The Orion player page finds it through the emulator's RAM
+  export and services it once per frame, so the emulator core needs no
+  changes. `net_present()` turns true once the page has found the mailbox.
+- **ROM tag:** the ROM ends with the tag `ORION-NETCART:3:NAVAL COMBAT OPERATIONS`,
   so a frontend can tell it supports online play.
 
 ## Handshake and lobby
 
-1. The page connects, and the adapter reports LINK, NODE, PEERS and HOST. The
+1. The page connects, and reports LINK, NODE, PEERS and HOST in the mailbox. The
    game switches to the online lobby and leaves any local battle.
 2. Each guest sends **HELLO** to the host every 0.5 s until it gets
    **WELCOME**. That reply carries the game's network version, and a mismatch

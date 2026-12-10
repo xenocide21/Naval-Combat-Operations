@@ -1,5 +1,11 @@
 # Changelog
 
+## Alpha 0.9.1 (2026-12-09)
+
+- NetCart spec 3: the game keeps a mailbox in its own RAM, and the Orion player page services it through the emulator's existing RAM export. Online play now works on the stock Orion N64 core, with no core changes (tested: 4 consoles in one battle on the unmodified core)
+- The ROM tag is now `ORION-NETCART:3:NAVAL COMBAT OPERATIONS`
+- Offline play is unchanged; without the Orion page the game never sees NetCart
+
 ## Alpha 0.9 (2026-12-08)
 
 - The first official NetCart game: unlocks the adapter with its key (NetCart spec 2, where the adapter stays a pure pass-through until a game asks for it, so it can never collide with a full-size ROM), and the ROM is tagged `ORION-NETCART:2:NAVAL COMBAT OPERATIONS` (`tools/netcart_tag.py`) so a frontend can tell it supports online play

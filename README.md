@@ -2,9 +2,9 @@
 
 A WWII naval battle game for the Nintendo 64, built with [libdragon](https://github.com/DragonMinded/libdragon) (preview branch, OpenGL). By Xenocide21, built with AI assistance (Claude).
 
-## Alpha 0.9
+## Alpha 0.9.1
 
-The first official **Orion NetCart** game: up to 4 consoles online, one player each (see [NETPLAY.md](NETPLAY.md)).
+The first official **Orion NetCart** game: up to 4 consoles online, one player each (see [NETPLAY.md](NETPLAY.md)). Online play works on the stock Orion N64 core (NetCart spec 3).
 
 - Three 100 km x 100 km seas, picked on the title screen with the D-pad: Open Atlantic, Archipelago and Coastal Strait; fleets start 45 km apart, out of gun range; map edges marked with posts every 4 km
 - Real gun ranges (King George V about 33.5 km, Bismarck about 36.5 km) with time running 4x: ships and shells move 4 times faster than real life, the speed readout shows real knots
