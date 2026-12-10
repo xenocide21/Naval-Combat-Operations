@@ -1,10 +1,32 @@
-# Online play (Orion NetCart)
+# Online play (NetCart)
 
-Naval Combat Operations, the first official NetCart game, can link up to 4 consoles, one player and one screen
-each, through the Orion web emulator's NetCart. NetCart is specified in SPEC.md in
-the N64-NetCart repository (github.com/xenocide21/N64-NetCart). The driver is
-`src/netcart.c`. On real hardware and other emulators there is no NetCart, so
-the game simply plays offline.
+Naval Combat Operations links up to 4 consoles, one player and one screen
+each, through **NetCart**: a cartridge pass-through adapter with its own Wi-Fi.
+The game talks to it through the register interface of the NetCart hardware
+specification rev 0 (window at PI address 0x1FE00000). The driver is
+`src/netcart.c`. With no NetCart plugged in, the NetCart menu says so and the
+other modes play as usual.
+
+## Menus
+
+- **Main menu:** SINGLE PLAYER, SPLIT SCREEN, NETCART.
+- **Single player:** pick your ship (D-pad up/down) and the map (D-pad
+  left/right), Start begins. Your fleet against an AI fleet.
+- **Split screen:** up to 4 players on one console. Players 2 to 4 press Start
+  to join or leave; each picks a ship with their own D-pad; player 1 picks the
+  map and presses Start (2 or more players).
+- **NetCart:** HOST A GAME or JOIN A GAME.
+  1. **Host:** the NetCart opens a lobby. Joined players appear with their
+     ready state. When everyone is ready, the host presses Start.
+  2. **Join:** the NetCart searches (1.5 s) and lists lobbies of this game;
+     pick one with A. In the lobby, A toggles READY; B leaves.
+  3. **Battle setup** (run by the game, after the lobby starts): everyone
+     picks a ship and presses A to confirm; the host also picks the map (a new
+     map makes everyone confirm again). When all have confirmed, the host
+     presses Start. B unconfirms; B again leaves (guest) or goes back to the
+     lobby (host).
+  4. **After the battle:** the host presses Start and everyone returns to
+     battle setup.
 
 ## Session
 
@@ -22,29 +44,20 @@ the game simply plays offline.
   - If the host leaves, everyone returns to the lobby.
   - Pause is off online.
 
-## Mailbox and ROM tag
+## NetCart and ROM tag
 
-- **Mailbox (NetCart spec 3):** at startup the driver sets up a mailbox in the
-  game's own RAM: a header with the magic "ONET" "MBX3", then a send ring and a
-  receive ring. The Orion player page finds it through the emulator's RAM
-  export and services it once per frame, so the emulator core needs no
-  changes. `net_present()` turns true once the page has found the mailbox.
-- **ROM tag:** the ROM ends with the tag `ORION-NETCART:3:NAVAL COMBAT OPERATIONS`,
-  so a frontend can tell it supports online play.
+- **Game ID:** the game sets GAME_ID to 0x4E434F31 ("NCO1") and GAME_VER to
+  its network version (4). NetCart lists only lobbies with the same ID and
+  refuses joins with a different version.
+- **Detection:** at boot the driver writes the unlock key and reads the ID
+  register. Without a NetCart the bus floats and the ID never matches.
+- **ROM tag:** the ROM ends with `ORION-NETCART:4:NAVAL COMBAT OPERATIONS`, so
+  an emulator front end can tell it supports NetCart.
 
-## Handshake and lobby
+## Who runs what
 
-1. The page connects, and reports LINK, NODE, PEERS and HOST in the mailbox. The
-   game switches to the online lobby and leaves any local battle.
-2. Each guest sends **HELLO** to the host every 0.5 s until it gets
-   **WELCOME**. That reply carries the game's network version, and a mismatch
-   shows "GAME VERSIONS DIFFER".
-3. The lobby shows the console number, the players present (out of 4) and the
-   ping.
-4. The host picks the map with the D-pad. When 2 or more consoles are in, the host presses **Start**, which sends
-   **START** to everyone and opens the battle.
-5. After the result screen, the host presses **Start** to send **LOBBY**, and
-   everyone goes back to the lobby.
+The NetCart device runs the lobby (seats, ready states, start). The packets
+below are the game's own, sent with `net_send` once the lobby has started.
 
 ## Packets
 
@@ -52,14 +65,13 @@ Byte 0 is the packet type. Numbers are big-endian, and `f32` is an IEEE float.
 
 | Type | Direction | Body |
 |---|---|---|
-| `H` HELLO | guest → host | version u8 |
-| `W` WELCOME | host → guest | version u8 |
-| `G` START | host → all | version u8 (3), ships per team u8, peers mask u8, map u8, then one class index u8 per ship (Allied fleet first) |
-| `P` PICK | guest → host, once a second in the lobby | class index u8 of the guest's chosen ship |
+| `G` START | host → all | version u8 (4), ships per team u8, peers mask u8, map u8, then one class index u8 per ship (Allied fleet first) |
+| `P` PICK | guest → host, 4 per second in battle setup | class index u8, confirmed u8, setup round u8 |
+| `U` SETUP | host → all, 4 per second in battle setup | setup round u8, map u8, confirmed mask u8, then a class index u8 per seat |
 | `C` COMMAND | guest → host, every frame | telegraph u8, rudder f32, aim bearing f32, aim elevation f32, fire count u8, secondary count u8 |
 | `S` STATE | host → all, 15 per second | seq u16, game state u8, winner u8, ship count u8, then per ship: x, z, heading, speed, rudder, hp, sink time, gun elevation, aim bearing, aim elevation (f32 each), turret bearings and reloads (f32 per turret slot), secondary reload f32, telegraph u8, sinking u8, next gun u8, target u8 |
 | `F` SHOTS | host → all, when guns fire | count u8, then per shell: owner u8, big u8, damage f32, position xyz f32, velocity xyz f32 |
-| `L` LOBBY | host → all | (none) |
+| `L` LOBBY | host → all, after the result screen: back to battle setup | (none) |
 
 **Fire counts.** A guest counts its Z and R presses (mod 256). The host fires
 once for each new count, up to 4 in one packet, so a press survives even when a
@@ -79,9 +91,8 @@ inside the 1400-byte MTU per packet.
 
 ## Builds
 
-- `make`: normal ROM. It plays online automatically when run in Orion with an
-  invite.
-- `make AUTOTEST=1 NETPLAYERS=4 ROMNAME=naval_net`: a hands-free test ROM. The
-  host starts the battle as soon as 4 consoles are in, and each console's
-  player is driven by the demo script. Orion's `test-4p.js` runs it on 4
-  emulated consoles over a simulated internet.
+- `make`: normal ROM. The NetCart menu works whenever a NetCart is plugged in.
+- `make AUTOTEST=1 NETPLAYERS=4 ROMNAME=naval_net`: a test ROM. The menus wait
+  for controller input; in battle each console's player is driven by the demo
+  script. `tools/test-netcart.js` in the N64-NetCart repository drives 4
+  consoles of the reference emulator through the menus into a battle.

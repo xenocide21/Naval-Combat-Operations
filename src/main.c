@@ -113,7 +113,6 @@ static bool paused = false;
 enum { NET_OFF, NET_HOST, NET_CLIENT };
 static int net_role = NET_OFF;
 static void net_queue_shot(int idx);
-static void net_draw_lobby(void);
 static void net_draw_message(void);
 
 static int num_ships = 2;
@@ -1720,12 +1719,15 @@ static void draw_center_text(void)
         const char *msg = winner == 0 ? "VICTORY: ALLIES"
                         : winner == 1 ? "VICTORY: AXIS" : "BOTH FLEETS LOST: DRAW";
         rdpq_text_printf(NULL, FONT_HUD, 160 - 80, 108, "^01%s", msg);
-        rdpq_text_printf(NULL, FONT_HUD, 160 - 68, 124, "PRESS START TO RESTART");
+        const char *next = net_role == NET_CLIENT ? "WAITING FOR THE HOST" :
+                           net_role == NET_HOST ? "PRESS START: BATTLE SETUP" : "PRESS START: MENU";
+        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(next) * 4, 124, "%s", next);
     } else if (paused) {
         rdpq_set_mode_fill(RGBA32(10, 18, 32, 255));
         rdpq_fill_rectangle(0, 20, 320, 220);
         rdpq_set_mode_standard();
         rdpq_text_printf(NULL, FONT_HUD, 160 - 24, 40, "^01PAUSED");
+        rdpq_text_printf(NULL, FONT_HUD, 160 - 84, 212, "START RESUME   B QUIT");
         draw_controls_panel(85, 54);
         rdpq_set_mode_standard();
     }
@@ -1809,58 +1811,6 @@ static void render_game(void)
     rdpq_detach_show();
 }
 
-static void render_title(void)
-{
-    surface_t *disp = display_get();
-    rdpq_attach(disp, NULL);
-    rdpq_set_mode_fill(RGBA32(12, 22, 40, 255));
-    rdpq_fill_rectangle(0, 0, 320, 240);
-    rdpq_set_mode_fill(RGBA32(30, 60, 95, 255));
-    rdpq_fill_rectangle(0, 196, 320, 240);
-    rdpq_set_mode_standard();
-    rdpq_text_printf(NULL, FONT_HUD, 68, 18, "^01NAVAL COMBAT OPERATIONS");
-    rdpq_text_printf(NULL, FONT_HUD, 96, 30, "ALPHA 0.9.1  by Xenocide21");
-    char line[48];
-    if (net_role == NET_CLIENT) {
-        rdpq_text_printf(NULL, FONT_HUD, 68, 40, "MAP: CHOSEN BY THE HOST");
-    } else {
-        snprintf(line, sizeof(line), "MAP < %s >", g_map->name);
-        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(line) * 4, 40, "^01%s", line);
-    }
-    /* player 1's (or this console's) ship, with speed and gun range */
-    {
-        const shipclass_t *c = &SHIPS[player_class[0]];
-        snprintf(line, sizeof(line), "< %s%s%s%s  %.0fKN %.1fKM >", c->name,
-                 c->hull_id[0] ? " " : "", c->hull_id, "", c->max_knots, c->range_km);
-        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(line) * 4, 50, "%s", line);
-    }
-    draw_controls_panel(85, 60);
-    rdpq_set_mode_standard();
-    if (net_role != NET_OFF) {
-        net_draw_lobby();                   /* online: lobby status instead */
-    } else {
-        /* every joined player's ship */
-        int x = 8;
-        for (int p = 0; p < MAX_PLAYERS; p++) {
-            if (!joined[p]) continue;
-            snprintf(line, sizeof(line), "%d:%s", p + 1, SHIPS[player_class[p]].short_name);
-            rdpq_text_printf(NULL, FONT_HUD, x, 200, "%s%s", (p & 1) ? "^02" : "", line);
-            x += ((int)strlen(line) + 1) * 8;
-        }
-        rdpq_text_printf(NULL, FONT_HUD, 8, 214, "UP/DN SHIP  L/R MAP  P2-P4 START: JOIN");
-        rdpq_text_printf(NULL, FONT_HUD, 96, 228, "^01P1: PRESS START");
-    }
-#ifdef AUTOTEST
-    {   /* test builds: memory in use, to keep an eye on display-list growth */
-        heap_stats_t hs; sys_get_heap_stats(&hs);
-        rdpq_text_printf(NULL, FONT_HUD, 8, 4, "HEAP %dK/%dK", hs.used / 1024, hs.total / 1024);
-    }
-#endif
-    /* Expansion Pak: detected and reported; not required yet */
-    if (is_memory_expanded()) rdpq_text_printf(NULL, FONT_HUD, 252, 228, "8MB");
-    rdpq_detach_show();
-}
-
 /* ---------------------------------------------------------------- network play
  * Orion NetCart sessions: up to 4 consoles, one player each, one screen each.
  * The host (the console that created the invite) runs the battle: AI, physics,
@@ -1869,18 +1819,26 @@ static void render_title(void)
  * second plus every shot fired. Between states a client moves the ships on
  * itself and eases them toward the host's figures, so motion stays smooth
  * with internet latency. Packet layouts: NETPLAY.md. */
-#define NET_VERSION 3
-#ifndef NET_AUTOSTART_PLAYERS
-#define NET_AUTOSTART_PLAYERS 2   /* test builds: host starts once this many are in */
-#endif
-enum { PK_HELLO = 'H', PK_WELCOME = 'W', PK_START = 'G', PK_CMD = 'C', PK_PICK = 'P',
+#define NET_VERSION 4
+#define NET_GAME_ID 0x4E434F31u     /* "NCO1": NetCart lists only lobbies of this game */
+enum { PK_START = 'G', PK_CMD = 'C', PK_PICK = 'P', PK_SETUP = 'U',
        PK_STATE = 'S', PK_SHOTS = 'F', PK_LOBBY = 'L' };
+
+/* menus (drawn and run further down) */
+enum { M_MAIN, M_SINGLE, M_SPLIT, M_NC, M_NC_SCAN, M_NC_LOBBY, M_NC_SETUP };
+static int menu = M_MAIN;
+static int pending_cmd;                     /* a NetCart command in flight */
+/* battle setup, after a NetCart lobby starts: each seat's ship and whether
+ * it has confirmed; a new map (round) makes everyone confirm again */
+static int setup_class[NET_MAX_NODES];
+static unsigned setup_conf;
+static bool setup_mine_conf;
+static uint8_t setup_round;
 
 static int my_node = -1, host_node = -1;
 static int node_ship[NET_MAX_NODES] = { -1, -1, -1, -1 };
 static unsigned net_session_peers;          /* nodes in the running battle */
-static bool net_welcomed, net_version_bad;
-static float net_hello_timer, net_state_timer, net_msg_timer;
+static float net_state_timer, net_msg_timer;
 static uint16_t net_state_seq, net_last_seq;
 static bool net_have_seq;
 static uint8_t host_last_fire[NET_MAX_NODES], host_last_sec[NET_MAX_NODES];
@@ -1983,8 +1941,8 @@ static void net_host_start(void)
     for (int n = 0; n < NET_MAX_NODES; n++) if (peers & (1u << n)) team_humans[n & 1]++;
     int per_team = team_humans[0] > team_humans[1] ? team_humans[0] : team_humans[1];
     if (per_team < 1) per_team = 1;
-    /* everyone's pick: our own from the title screen, the others' from PICK packets */
-    node_class[my_node] = player_class[0];
+    /* everyone's pick from battle setup */
+    for (int n = 0; n < NET_MAX_NODES; n++) node_class[n] = setup_class[n];
     int human[MAX_SHIPS];
     for (int i = 0; i < MAX_SHIPS; i++) human[i] = -1;
     for (int n = 0; n < NET_MAX_NODES; n++) {
@@ -2107,23 +2065,10 @@ static void net_poll(void)
     while ((len = net_recv(buf, sizeof(buf), &src)) > 0) {
         rd_t r = { buf, len, 1 };
         switch (buf[0]) {
-        case PK_HELLO:
-            if (net_role == NET_HOST) {
-                pk_t p = { .n = 0 };
-                pk_u8(&p, PK_WELCOME); pk_u8(&p, NET_VERSION);
-                net_send(src, p.b, p.n);
-            }
-            break;
-        case PK_WELCOME:
-            if (net_role == NET_CLIENT) {
-                net_welcomed = true;
-                net_version_bad = rd_u8(&r) != NET_VERSION;
-            }
-            break;
         case PK_START:
             if (net_role == NET_CLIENT && game_state != ST_PLAY) {
                 unsigned ver = rd_u8(&r), per_team = rd_u8(&r), peers = rd_u8(&r), map = rd_u8(&r);
-                if (ver != NET_VERSION || per_team < 1 || per_team > MAX_SHIPS / 2) { net_version_bad = true; break; }
+                if (ver != NET_VERSION || per_team < 1 || per_team > MAX_SHIPS / 2) break;
                 set_map((int)map);
                 for (unsigned i = 0; i < per_team * 2; i++) {
                     unsigned c = rd_u8(&r);
@@ -2132,8 +2077,27 @@ static void net_poll(void)
                 new_game_net((int)per_team, peers);
             }
             break;
-        case PK_PICK:                           /* a guest's ship choice in the lobby */
-            if (net_role == NET_HOST && src < NET_MAX_NODES) node_class[src] = rd_u8(&r);
+        case PK_PICK:                           /* a guest's ship choice in battle setup */
+            if (net_role == NET_HOST && src < NET_MAX_NODES) {
+                unsigned c = rd_u8(&r), conf = rd_u8(&r), round = rd_u8(&r);
+                if (c < NUM_CLASSES && SHIPS[c].playable && SIDE_OF_NATION(SHIPS[c].nation) == (src & 1))
+                    setup_class[src] = (int)c;
+                if (conf && round == setup_round) setup_conf |= 1u << src;
+                else setup_conf &= ~(1u << src);
+            }
+            break;
+        case PK_SETUP:                          /* the host's view of battle setup */
+            if (net_role == NET_CLIENT && game_state == ST_TITLE) {
+                unsigned round = rd_u8(&r), map = rd_u8(&r), conf = rd_u8(&r);
+                if (round != setup_round) { setup_round = (uint8_t)round; setup_mine_conf = false; }
+                set_map((int)map);
+                for (int n = 0; n < NET_MAX_NODES; n++) {
+                    unsigned c = rd_u8(&r);
+                    if (n != my_node && c < NUM_CLASSES) setup_class[n] = (int)c;
+                }
+                setup_conf = conf;
+                if (menu != M_NC_SETUP) menu = M_NC_SETUP;
+            }
             break;
         case PK_CMD:
             if (net_role == NET_HOST && game_state == ST_PLAY && src < NET_MAX_NODES) net_host_apply_cmd(src, &r);
@@ -2144,46 +2108,55 @@ static void net_poll(void)
         case PK_SHOTS:
             if (net_role == NET_CLIENT && game_state != ST_TITLE) net_client_spawn_shots(&r);
             break;
-        case PK_LOBBY:
-            if (net_role == NET_CLIENT) { game_state = ST_TITLE; net_message("BACK TO LOBBY"); }
+        case PK_LOBBY:                          /* host ended the result screen */
+            if (net_role == NET_CLIENT) { game_state = ST_TITLE; menu = M_NC_SETUP; setup_mine_conf = false; }
             break;
         }
     }
 }
 
-/* Work out our role from the adapter: the session host is the console
- * that created the invite. No session = local play. */
+/* Battle setup starts: everyone's ship back to their seat's default pick. */
+static void setup_begin(void)
+{
+    for (int n = 0; n < NET_MAX_NODES; n++) setup_class[n] = player_class[n];
+    if (my_node >= 0) setup_class[my_node] = player_class[0] = player_class[my_node & 3];
+    setup_conf = 0;
+    setup_mine_conf = false;
+    menu = M_NC_SETUP;
+}
+
+/* Our part in the NetCart session, from the device: once its lobby has
+ * started, the battle setup and battle run as NET_HOST or NET_CLIENT.
+ * Anything else is NET_OFF. */
 static void net_update_role(void)
 {
-    if (!net_linked()) {
-        if (net_role != NET_OFF && game_state == ST_PLAY) { net_message("CONNECTION LOST"); game_state = ST_TITLE; }
-        net_role = NET_OFF; my_node = host_node = -1; net_welcomed = false;
-        return;
-    }
-    my_node = net_node();
-    host_node = net_host();
-    int role = (my_node >= 0 && my_node == host_node) ? NET_HOST : NET_CLIENT;
-    if (role != net_role) {
-        net_welcomed = false;
-        /* just went online: leave any local battle for the lobby */
+    int st = net_state();
+    int role = NET_OFF;
+    if (st == NS_GAME) role = net_is_host() ? NET_HOST : NET_CLIENT;
+    if (role == NET_OFF && net_role != NET_OFF) {
+        /* the session's game ended or was lost */
         if (game_state != ST_TITLE) { game_state = ST_TITLE; paused = false; }
-        /* this console's seat decides its side: start from that seat's default
-         * ship (KGV, Bismarck, Iowa, Yamato); change it in the lobby */
-        if (my_node >= 0) player_class[0] = player_class[my_node & 3];   /* the seat's default */
-        net_message("ONLINE");
+        if (st == NS_HOSTING || st == NS_LOBBY) { menu = M_NC_LOBBY; net_message("BACK TO THE LOBBY"); }
+        else { menu = M_NC; if (pending_cmd != NC_LEAVE && net_msg_timer <= 0.0f) net_message("CONNECTION LOST"); }
+        my_node = host_node = -1;
+    }
+    if (role != NET_OFF) {
+        my_node = net_node();
+        host_node = net_host();
+        if (net_role == NET_OFF) {             /* the lobby just started: battle setup */
+            if (game_state != ST_TITLE) { game_state = ST_TITLE; paused = false; }
+            net_role = role;
+            setup_begin();
+        }
     }
     net_role = role;
 }
 
-/* In a battle: hosts hand ships of departed players to the AI; clients go
- * back to the lobby if the host leaves. */
+/* In a battle: hosts hand ships of departed players to the AI. */
 static void net_check_peers(void)
 {
+    if (net_role != NET_HOST) return;
     unsigned peers = net_peers();
-    if (net_role == NET_CLIENT) {
-        if (host_node < 0 || !(peers & (1u << host_node))) { net_message("HOST LEFT THE GAME"); game_state = ST_TITLE; }
-        return;
-    }
     for (int n = 0; n < NET_MAX_NODES; n++) {
         if ((net_session_peers & (1u << n)) && !(peers & (1u << n)) && node_ship[n] >= 0) {
             ships[node_ship[n]].ai = true;
@@ -2194,55 +2167,45 @@ static void net_check_peers(void)
     }
 }
 
-/* ---- screens ---- */
-static void net_draw_lobby(void)
-{
-    unsigned peers = net_peers();
-    int n = bit_count(peers);
-    rdpq_text_printf(NULL, FONT_HUD, 20, 204, "ONLINE  CONSOLE %d  PLAYERS %d/4  PING %dms",
-                     my_node + 1, n, net_rtt_ms());
-    if (net_version_bad)
-        rdpq_text_printf(NULL, FONT_HUD, 40, 218, "^02GAME VERSIONS DIFFER: UPDATE");
-    else if (net_role == NET_HOST)
-        rdpq_text_printf(NULL, FONT_HUD, 40, 218, n > 1 ? "^01HOST: PRESS START TO BEGIN" : "WAITING FOR PLAYERS TO JOIN");
-    else
-        rdpq_text_printf(NULL, FONT_HUD, 40, 218, net_welcomed ? "^01CONNECTED: WAITING FOR HOST" : "CONNECTING TO HOST...");
-    if (net_msg_timer > 0.0f) rdpq_text_printf(NULL, FONT_HUD, 40, 230, "^02%s", net_msg);
-}
-
 static void net_draw_message(void)
 {
     if (net_role != NET_OFF && net_msg_timer > 0.0f)
         rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(net_msg) * 4, 90, "^02%s", net_msg);
 }
 
-/* Called once a frame before anything else: role, packets, hello. */
+/* Battle setup traffic: guests send their pick, the host sends everything. */
+static void setup_traffic(float dt)
+{
+    static float t;
+    t -= dt;
+    if (t > 0.0f) return;
+    t = 0.25f;
+    pk_t p = { .n = 0 };
+    if (net_role == NET_CLIENT) {
+        pk_u8(&p, PK_PICK); pk_u8(&p, setup_class[my_node]); pk_u8(&p, setup_mine_conf); pk_u8(&p, setup_round);
+        net_send(host_node, p.b, p.n);
+    } else {
+        unsigned peers = net_peers();
+        if (setup_mine_conf) setup_conf |= 1u << my_node; else setup_conf &= ~(1u << my_node);
+        setup_conf &= peers;
+        pk_u8(&p, PK_SETUP); pk_u8(&p, setup_round); pk_u8(&p, g_map_index); pk_u8(&p, setup_conf);
+        for (int n = 0; n < NET_MAX_NODES; n++) pk_u8(&p, setup_class[n]);
+        net_send(NET_BROADCAST, p.b, p.n);
+    }
+}
+
+/* Called once a frame before anything else. */
 static void net_frame_begin(float dt)
 {
+    if (net_msg_timer > 0.0f) { net_msg_timer -= dt; if (net_msg_timer < 0.0f) net_msg_timer = 0.0f; }
+    if (!net_present()) { net_role = NET_OFF; return; }
+    int err = net_error();
+    if (err) { net_message(net_error_text(err)); net_clear_error(); }
     net_update_role();
     if (net_role == NET_OFF) return;
     net_poll();
-    if (net_msg_timer > 0.0f) net_msg_timer -= dt;
     if (game_state == ST_PLAY) net_check_peers();
-    if (net_role == NET_CLIENT && net_welcomed && game_state == ST_TITLE) {
-        static float pick_timer;                /* tell the host our ship, once a second */
-        pick_timer -= dt;
-        if (pick_timer <= 0.0f) {
-            pk_t p = { .n = 0 };
-            pk_u8(&p, PK_PICK); pk_u8(&p, player_class[0]);
-            net_send(host_node, p.b, p.n);
-            pick_timer = 1.0f;
-        }
-    }
-    if (net_role == NET_CLIENT && !net_welcomed && host_node >= 0) {
-        net_hello_timer -= dt;
-        if (net_hello_timer <= 0.0f) {      /* the handshake: say hello until welcomed */
-            pk_t p = { .n = 0 };
-            pk_u8(&p, PK_HELLO); pk_u8(&p, NET_VERSION);
-            net_send(host_node, p.b, p.n);
-            net_hello_timer = 0.5f;
-        }
-    }
+    if (game_state == ST_TITLE && menu == M_NC_SETUP) setup_traffic(dt);
 }
 
 /* Called once a frame after the simulation step. */
@@ -2258,13 +2221,384 @@ static void net_frame_end(float dt)
     if (net_state_timer <= 0.0f) { net_send_state(); net_state_timer = 1.0f / 15.0f; }
 }
 
-/* Host ends the result screen: everyone back to the lobby. */
-static void net_back_to_lobby(void)
+/* Host ends the result screen: everyone back to battle setup. */
+static void net_back_to_setup(void)
 {
     pk_t p = { .n = 0 };
     pk_u8(&p, PK_LOBBY);
     net_send(NET_BROADCAST, p.b, p.n);
     game_state = ST_TITLE;
+    setup_round++;
+    setup_conf = 0;
+    setup_mine_conf = false;
+    menu = M_NC_SETUP;
+}
+
+/* ---------------------------------------------------------------- menus
+ * Main menu: SINGLE PLAYER, SPLIT SCREEN, NETCART.
+ * NetCart: host or join a lobby (the NetCart device runs it), then battle
+ * setup (ships and map, run by this game), then the battle. */
+static int menu_sel, nc_sel, scan_sel;
+static bool scanned;
+
+static void menu_bg(const char *heading)
+{
+    rdpq_set_mode_fill(RGBA32(12, 22, 40, 255));
+    rdpq_fill_rectangle(0, 0, 320, 240);
+    rdpq_set_mode_fill(RGBA32(30, 60, 95, 255));
+    rdpq_fill_rectangle(0, 196, 320, 240);
+    rdpq_set_mode_standard();
+    rdpq_text_printf(NULL, FONT_HUD, 68, 14, "^01NAVAL COMBAT OPERATIONS");
+    rdpq_text_printf(NULL, FONT_HUD, 96, 25, "ALPHA 0.10  by Xenocide21");
+    if (heading) rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(heading) * 4, 40, "^01%s", heading);
+}
+
+static void centre(int y, const char *fmt, const char *s)
+{
+    char line[48];
+    snprintf(line, sizeof(line), fmt, s);
+    int vis = 0;                            /* skip ^NN colour codes when centring */
+    for (const char *c = line; *c; c++) { if (*c == '^' && c[1] && c[2]) { c += 2; continue; } vis++; }
+    rdpq_text_printf(NULL, FONT_HUD, 160 - vis * 4, y, "%s", line);
+}
+
+static void ship_line(int y, int cls, bool arrows)
+{
+    const shipclass_t *c = &SHIPS[cls];
+    char line[48];
+    snprintf(line, sizeof(line), arrows ? "< %s%s%s  %.0fKN %.1fKM >" : "%s%s%s  %.0fKN %.1fKM",
+             c->name, c->hull_id[0] ? " " : "", c->hull_id, c->max_knots, c->range_km);
+    centre(y, "%s", line);
+}
+
+static void map_line(int y, bool can_change)
+{
+    char line[48];
+    snprintf(line, sizeof(line), can_change ? "MAP < %s >" : "MAP: %s", g_map->name);
+    centre(y, "^01%s", line);
+}
+
+static void footer(const char *a, const char *b, const char *c)
+{
+    if (a) rdpq_text_printf(NULL, FONT_HUD, 8, 202, "%s", a);
+    if (b) rdpq_text_printf(NULL, FONT_HUD, 8, 214, "%s", b);
+    if (c) rdpq_text_printf(NULL, FONT_HUD, 8, 226, "%s", c);
+}
+
+static void draw_menu_message(int y)
+{
+    if (net_msg_timer > 0.0f) centre(y, "^02%s", net_msg);
+}
+
+static const char *seat_side(int n) { return (n & 1) ? "^02AXIS  " : "ALLIES"; }
+
+static void render_menu(void)
+{
+    surface_t *disp = display_get();
+    rdpq_attach(disp, NULL);
+    char line[48];
+    switch (menu) {
+    case M_MAIN: {
+        menu_bg(NULL);
+        static const char *ITEM[3] = { "SINGLE PLAYER", "SPLIT SCREEN", "NETCART" };
+        for (int i = 0; i < 3; i++) {
+            snprintf(line, sizeof(line), menu_sel == i ? "> %s <" : "%s", ITEM[i]);
+            centre(46 + i * 12, menu_sel == i ? "^01%s" : "%s", line);
+        }
+        if (menu_sel == 2 && !net_present()) centre(83, "^02%s", "NO NETCART CONNECTED");
+        draw_menu_message(83);
+        draw_controls_panel(85, 90);
+        rdpq_set_mode_standard();
+        footer(NULL, NULL, "UP/DN CHOOSE   A SELECT");
+        break;
+    }
+    case M_SINGLE:
+        menu_bg("SINGLE PLAYER");
+        map_line(54, true);
+        ship_line(66, player_class[0], true);
+        centre(78, "%s", "YOUR FLEET AGAINST AN AI FLEET");
+        draw_controls_panel(85, 84);
+        rdpq_set_mode_standard();
+        footer(NULL, NULL, "UP/DN SHIP  LT/RT MAP  START GO  B BACK");
+        break;
+    case M_SPLIT: {
+        menu_bg("SPLIT SCREEN");
+        map_line(54, true);
+        for (int p = 0; p < MAX_PLAYERS; p++) {
+            int y = 72 + p * 22;
+            if (!joined[p]) {
+                rdpq_text_printf(NULL, FONT_HUD, 24, y, "P%d %s  PRESS START TO JOIN", p + 1, seat_side(p));
+                continue;
+            }
+            const shipclass_t *c = &SHIPS[player_class[p]];
+            rdpq_text_printf(NULL, FONT_HUD, 24, y, "P%d %s  %s%s%s", p + 1, seat_side(p), c->name, c->hull_id[0] ? " " : "", c->hull_id);
+            rdpq_text_printf(NULL, FONT_HUD, 96, y + 10, "%.0fKN  RANGE %.1fKM", c->max_knots, c->range_km);
+        }
+        int n = 0; for (int p = 0; p < MAX_PLAYERS; p++) n += joined[p];
+        if (n < 2) centre(170, "%s", "PLAYERS 2-4: PRESS START TO JOIN");
+        draw_menu_message(182);
+        footer("EACH PLAYER: UP/DN SHIP", "P1: LT/RT MAP  START BEGIN  B BACK", "P2-P4: START TO JOIN OR LEAVE");
+        break;
+    }
+    case M_NC:
+        menu_bg("NETCART");
+        if (!net_present()) {
+            centre(70, "^02%s", "NO NETCART CONNECTED");
+            centre(86, "%s", "PLUG IN A NETCART TO PLAY");
+            centre(96, "%s", "WITH UP TO 4 CONSOLES");
+            footer(NULL, "B BACK", NULL);
+            break;
+        }
+        centre(58, "%s", "UP TO 4 CONSOLES, ONE PLAYER EACH");
+        {
+            static const char *ITEM[2] = { "HOST A GAME", "JOIN A GAME" };
+            for (int i = 0; i < 2; i++) {
+                snprintf(line, sizeof(line), nc_sel == i ? "> %s <" : "%s", ITEM[i]);
+                centre(84 + i * 14, nc_sel == i ? "^01%s" : "%s", line);
+            }
+        }
+        if (pending_cmd) centre(130, "%s", "PLEASE WAIT...");
+        draw_menu_message(144);
+        footer("UP/DN CHOOSE   A SELECT", "B BACK", NULL);
+        break;
+    case M_NC_SCAN: {
+        menu_bg("JOIN A GAME");
+        if (pending_cmd == NC_SCAN) { centre(90, "%s", "SEARCHING FOR GAMES..."); footer(NULL, "B BACK", NULL); break; }
+        if (pending_cmd == NC_JOIN) { centre(90, "%s", "JOINING..."); break; }
+        int n = net_lobby_count();
+        if (n == 0) centre(60, "%s", "NO GAMES FOUND");
+        if (n > 8) n = 8;
+        for (int i = 0; i <= n; i++) {
+            int y = 74 + i * 13;
+            if (i == n) {
+                snprintf(line, sizeof(line), scan_sel == i ? "> %s <" : "%s", "SEARCH AGAIN");
+                centre(y + 6, scan_sel == i ? "^01%s" : "%s", line);
+                break;
+            }
+            net_lobby_t lb;
+            if (!net_lobby(i, &lb)) continue;
+            snprintf(line, sizeof(line), "%s%-16s %d/%d %s", scan_sel == i ? "> " : "  ", lb.name, lb.players, lb.max_players,
+                     lb.in_game ? "IN BATTLE" : "");
+            rdpq_text_printf(NULL, FONT_HUD, 40, y, scan_sel == i ? "^01%s" : "%s", line);
+        }
+        draw_menu_message(182);
+        footer("UP/DN CHOOSE   A JOIN", "B BACK", NULL);
+        break;
+    }
+    case M_NC_LOBBY: {
+        menu_bg("NETCART LOBBY");
+        bool host = net_is_host();
+        int me = net_node();
+        unsigned peers = net_peers(), ready = net_ready_mask();
+        centre(54, "%s", host ? "YOU ARE HOSTING" : "WAITING FOR THE HOST TO START");
+        for (int n = 0; n < NET_MAX_NODES; n++) {
+            int y = 72 + n * 14;
+            net_player_t pl;
+            if (!(peers & (1u << n)) || !net_player(n, &pl)) {
+                rdpq_text_printf(NULL, FONT_HUD, 32, y, "%d  - OPEN -", n + 1);
+                continue;
+            }
+            const char *st = n == net_host() ? "HOST" : (ready & (1u << n)) ? "^01READY" : "NOT READY";
+            rdpq_text_printf(NULL, FONT_HUD, 32, y, "%d  %-16s %s%s", n + 1, pl.name, n == me ? "(YOU) " : "", st);
+        }
+        int np = bit_count(peers);
+        bool all = (ready & peers) == peers;
+        if (pending_cmd) centre(140, "%s", "PLEASE WAIT...");
+        else if (host) centre(140, np < 2 ? "%s" : all ? "^01%s" : "%s",
+                              np < 2 ? "WAITING FOR PLAYERS TO JOIN" : all ? "EVERYONE IS READY: PRESS START" : "WAITING FOR EVERYONE TO BE READY");
+        else centre(140, (ready & (1u << me)) ? "^01%s" : "%s", (ready & (1u << me)) ? "YOU ARE READY" : "PRESS A WHEN YOU ARE READY");
+        snprintf(line, sizeof(line), "PLAYERS %d/4   PING %dMS", np, net_rtt_ms());
+        centre(156, "%s", line);
+        draw_menu_message(172);
+        if (host) footer("START BEGIN WHEN EVERYONE IS READY", "B CLOSE THE LOBBY", NULL);
+        else footer("A READY / NOT READY", "B LEAVE", NULL);
+        break;
+    }
+    case M_NC_SETUP: {
+        menu_bg("BATTLE SETUP");
+        bool host = net_role == NET_HOST;
+        map_line(52, host && !setup_mine_conf);
+        unsigned peers = net_peers();
+        for (int n = 0; n < NET_MAX_NODES; n++) {
+            int y = 68 + n * 22;
+            if (!(peers & (1u << n))) { rdpq_text_printf(NULL, FONT_HUD, 16, y, "%d %s  -", n + 1, seat_side(n)); continue; }
+            bool conf = n == my_node ? setup_mine_conf : (setup_conf >> n) & 1;
+            const shipclass_t *c = &SHIPS[setup_class[n]];
+            rdpq_text_printf(NULL, FONT_HUD, 16, y, "%s%d %s  %s%s%s", n == my_node ? "^01" : "", n + 1, seat_side(n),
+                             c->name, c->hull_id[0] ? " " : "", c->hull_id);
+            rdpq_text_printf(NULL, FONT_HUD, 88, y + 10, "%s%s", n == my_node ? "(YOU) " : "", conf ? "^01CONFIRMED" : "CHOOSING...");
+        }
+        bool all = (setup_conf | (setup_mine_conf ? 1u << my_node : 0)) == peers;
+        if (host) centre(162, all ? "^01%s" : "%s", all ? "ALL CONFIRMED: PRESS START" : "WAITING FOR EVERYONE TO CONFIRM");
+        else centre(162, "%s", setup_mine_conf ? "WAITING FOR THE HOST" : "CHOOSE YOUR SHIP AND CONFIRM");
+        draw_menu_message(176);
+        if (host) footer(setup_mine_conf ? "B CHANGE" : "UP/DN SHIP  LT/RT MAP  A CONFIRM", "START BEGIN THE BATTLE",
+                         setup_mine_conf ? NULL : "B BACK TO THE LOBBY");
+        else footer(setup_mine_conf ? "B CHANGE" : "UP/DN SHIP   A CONFIRM", setup_mine_conf ? NULL : "B LEAVE THE GAME", NULL);
+        break;
+    }
+    }
+#ifdef AUTOTEST
+    {   /* test builds: memory in use, to keep an eye on display-list growth */
+        heap_stats_t hs; sys_get_heap_stats(&hs);
+        rdpq_text_printf(NULL, FONT_HUD, 8, 4, "HEAP %dK/%dK", hs.used / 1024, hs.total / 1024);
+    }
+#endif
+    if (is_memory_expanded()) rdpq_text_printf(NULL, FONT_HUD, 280, 4, "8MB");
+    rdpq_detach_show();
+}
+
+/* A NetCart command finished. */
+static void command_done(int cmd, int result)
+{
+    if (result != NET_OK) {
+        net_message(net_error_text(result));
+        if (cmd == NC_JOIN || cmd == NC_SCAN) scanned = true;
+        return;
+    }
+    switch (cmd) {
+    case NC_HOST: menu = M_NC_LOBBY; break;
+    case NC_SCAN: scanned = true; scan_sel = 0; break;
+    case NC_JOIN: menu = M_NC_LOBBY; break;
+    case NC_LEAVE: menu = M_NC; break;
+    default: break;
+    }
+}
+
+static void start_cmd(int cmd, uint32_t a0)
+{
+    if (pending_cmd) return;
+    if (net_command(cmd, a0, 0)) pending_cmd = cmd;
+}
+
+static void start_single(void)
+{
+    joined[0] = true;
+    for (int p = 1; p < MAX_PLAYERS; p++) joined[p] = false;
+    new_game(1);
+}
+
+/* One frame of the menus: input, then drawing. */
+static void menu_update(void)
+{
+    joypad_poll();
+    joypad_buttons_t pr = joypad_get_buttons_pressed(JOYPAD_PORT_1);
+    if (pending_cmd) {
+        int r = net_command_result();
+        if (r != NET_RUNNING) { int c = pending_cmd; pending_cmd = 0; command_done(c, r); }
+    }
+#if (defined(AUTOTEST) || defined(PERFTEST)) && !defined(NET_TEST)
+    static int frames;
+    if (++frames > 90 && menu == M_MAIN) {
+#ifdef PERFTEST
+        joined[0] = true; new_game(5);
+#else
+        start_single();
+#endif
+        return;
+    }
+#endif
+    switch (menu) {
+    case M_MAIN:
+        if (pr.d_up)   menu_sel = (menu_sel + 2) % 3;
+        if (pr.d_down) menu_sel = (menu_sel + 1) % 3;
+        if (pr.a || pr.start) {
+            if (menu_sel == 0) menu = M_SINGLE;
+            else if (menu_sel == 1) { menu = M_SPLIT; joined[0] = true; }
+            else { menu = M_NC; nc_sel = 0; }
+        }
+        break;
+    case M_SINGLE:
+        if (pr.d_left)  set_map(g_map_index - 1);
+        if (pr.d_right) set_map(g_map_index + 1);
+        if (pr.d_up)    player_class[0] = next_class(0, player_class[0], -1);
+        if (pr.d_down)  player_class[0] = next_class(0, player_class[0], +1);
+        if (pr.b) menu = M_MAIN;
+        else if (pr.start) start_single();
+        break;
+    case M_SPLIT: {
+        if (pr.d_left)  set_map(g_map_index - 1);
+        if (pr.d_right) set_map(g_map_index + 1);
+        for (int p = 0; p < MAX_PLAYERS; p++) {
+            joypad_buttons_t b = p ? joypad_get_buttons_pressed((joypad_port_t)p) : pr;
+            if (p > 0 && b.start) joined[p] = !joined[p];
+            if (!joined[p]) continue;
+            if (b.d_up)   player_class[p] = next_class(p & 1, player_class[p], -1);
+            if (b.d_down) player_class[p] = next_class(p & 1, player_class[p], +1);
+        }
+        int n = 0; for (int p = 0; p < MAX_PLAYERS; p++) n += joined[p];
+        if (pr.b) menu = M_MAIN;
+        else if (pr.start) {
+            if (n < 2) net_message("NEED 2 OR MORE PLAYERS");
+            else new_game(1);
+        }
+        break;
+    }
+    case M_NC:
+        if (pr.b && !pending_cmd) { menu = M_MAIN; break; }
+        if (!net_present()) break;
+        if (pr.d_up || pr.d_down) nc_sel ^= 1;
+        if ((pr.a || pr.start) && !pending_cmd) {
+            if (nc_sel == 0) start_cmd(NC_HOST, NET_MAX_NODES);
+            else { menu = M_NC_SCAN; scanned = false; scan_sel = 0; start_cmd(NC_SCAN, 1500); }
+        }
+        break;
+    case M_NC_SCAN: {
+        if (pr.b && pending_cmd != NC_JOIN) { menu = M_NC; break; }
+        if (pending_cmd) break;
+        int n = net_lobby_count(); if (n > 8) n = 8;
+        if (pr.d_up)   scan_sel = (scan_sel + n) % (n + 1);
+        if (pr.d_down) scan_sel = (scan_sel + 1) % (n + 1);
+        if (pr.a || pr.start) {
+            if (scan_sel >= n) start_cmd(NC_SCAN, 1500);
+            else start_cmd(NC_JOIN, (uint32_t)scan_sel);
+        }
+        break;
+    }
+    case M_NC_LOBBY: {
+        int st = net_state();
+        if (st != NS_HOSTING && st != NS_LOBBY && !pending_cmd) { menu = M_NC; break; }
+        if (pending_cmd) break;
+        if (pr.b) { start_cmd(NC_LEAVE, 0); break; }
+        if (net_is_host()) {
+            unsigned peers = net_peers();
+            if (pr.start) {
+                if (bit_count(peers) < 2) net_message("WAITING FOR PLAYERS");
+                else if ((net_ready_mask() & peers) != peers) net_message("NOT EVERYONE IS READY");
+                else start_cmd(NC_START, 0);
+            }
+        } else if (pr.a) {
+            start_cmd(NC_READY, (net_ready_mask() >> net_node()) & 1 ? 0 : 1);
+        }
+        break;
+    }
+    case M_NC_SETUP: {
+        if (net_role == NET_OFF || pending_cmd) break;
+        bool host = net_role == NET_HOST;
+        if (!setup_mine_conf) {
+            int side = my_node & 1;
+            if (pr.d_up)   setup_class[my_node] = next_class(side, setup_class[my_node], -1);
+            if (pr.d_down) setup_class[my_node] = next_class(side, setup_class[my_node], +1);
+            if (host && (pr.d_left || pr.d_right)) {
+                set_map(g_map_index + (pr.d_left ? -1 : 1));
+                setup_round++; setup_conf = 0;        /* a new map: everyone confirms again */
+            }
+            if (pr.a) setup_mine_conf = true;
+            else if (pr.b) start_cmd(host ? NC_END_GAME : NC_LEAVE, 0);
+        } else if (pr.b) {
+            setup_mine_conf = false;
+        }
+        player_class[0] = setup_class[my_node];
+        if (host && pr.start) {
+            unsigned peers = net_peers();
+            unsigned conf = (setup_conf | (setup_mine_conf ? 1u << my_node : 0)) & peers;
+            if (conf != peers) net_message("NOT EVERYONE HAS CONFIRMED");
+            else net_host_start();
+        }
+        break;
+    }
+    }
+    if (game_state == ST_TITLE) render_menu();
 }
 
 /* ---------------------------------------------------------------- main */
@@ -2295,6 +2629,7 @@ int main(void)
     debugf("NCO: font ok, entering loop\n");
 
     glFogi(GL_FOG_MODE, GL_LINEAR);
+    net_set_game(NET_GAME_ID, NET_VERSION);
 
     srand((unsigned)get_ticks());
     uint64_t last = get_ticks_us();
@@ -2307,55 +2642,7 @@ int main(void)
         net_frame_begin(dt);
 
         if (game_state == ST_TITLE) {
-            joypad_poll();
-            /* Players 2-4 join by pressing Start: some emulators report a
-             * controller in every port, so "connected" alone isn't enough. */
-            if (net_role == NET_OFF)
-                for (int p = 1; p < MAX_PLAYERS; p++)
-                    if (joypad_get_buttons_pressed((joypad_port_t)p).start) joined[p] = !joined[p];
-            render_title();
-            joypad_buttons_t pr = joypad_get_buttons_pressed(JOYPAD_PORT_1);
-            if (net_role != NET_CLIENT) {           /* D-pad left/right: choose the map */
-                if (pr.d_left)  set_map(g_map_index - 1);
-                if (pr.d_right) set_map(g_map_index + 1);
-            }
-            /* D-pad up/down: each player picks a ship from their side
-             * (online, player 1 picks for this console's seat) */
-            for (int p = 0; p < MAX_PLAYERS; p++) {
-                if (net_role != NET_OFF && p > 0) break;
-                if (!joined[p] && p > 0) continue;
-                joypad_buttons_t b = p ? joypad_get_buttons_pressed((joypad_port_t)p) : pr;
-                int side = net_role != NET_OFF ? (my_node & 1) : (p & 1);
-                if (b.d_up)   player_class[p] = next_class(side, player_class[p], -1);
-                if (b.d_down) player_class[p] = next_class(side, player_class[p], +1);
-            }
-#if defined(AUTOTEST) || defined(PERFTEST)
-            static int title_frames = 0;
-#ifndef NET_TEST
-            if (++title_frames > 90) pr.start = 1;
-#else
-            ++title_frames;                    /* network test: wait for the host */
-#endif
-#endif
-#ifdef AUTOTEST
-            for (int p = 1; p < MAX_PLAYERS; p++) joined[p] = false;
-#endif
-            if (net_role == NET_HOST) {
-#ifdef AUTOTEST
-                if (title_frames > 150 && bit_count(net_peers()) >= NET_AUTOSTART_PLAYERS) pr.start = 1;
-                else pr.start = 0;
-#endif
-                if (pr.start && bit_count(net_peers()) > 1 && !net_version_bad) net_host_start();
-                continue;
-            }
-            if (net_role == NET_CLIENT) continue;     /* the host starts the battle */
-            if (pr.start) {
-#ifdef PERFTEST
-                new_game(5);
-#else
-                new_game(1);
-#endif
-            }
+            menu_update();
             continue;
         }
 
@@ -2366,11 +2653,12 @@ int main(void)
 
         if (game_state == ST_OVER) {
             if (p1.start) {
-                if (net_role == NET_HOST) net_back_to_lobby();
+                if (net_role == NET_HOST) net_back_to_setup();
                 else if (net_role == NET_OFF) game_state = ST_TITLE;
             }
         } else {
             if (p1.start && net_role == NET_OFF) paused = !paused;   /* no pausing online */
+            if (paused && p1.b) { paused = false; game_state = ST_TITLE; }   /* quit to the menu */
             if (!paused) {
                 prof_begin();
                 choose_targets();

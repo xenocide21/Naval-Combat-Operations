@@ -1,5 +1,14 @@
 # Changelog
 
+## Alpha 0.10 (2026-12-10)
+
+- New main menu with three modes: SINGLE PLAYER (pick a ship and a map), SPLIT SCREEN (up to 4 players on one console, players 2-4 press Start to join) and NETCART
+- NetCart: HOST A GAME or JOIN A GAME (search, list, join), a lobby with ready states, then battle setup where everyone picks and confirms a ship and the host picks the map; the host starts when all have confirmed; after a battle everyone returns to battle setup
+- The NetCart driver now uses the NetCart hardware specification rev 0: a register window at PI address 0x1FE00000, unlocked by key, with DMA for packets. The game identifies itself as "NCO1", network version 4
+- The RDRAM mailbox (spec 3) is gone from the game; online play needs a NetCart, or an emulator that models the rev 0 registers
+- Pause: B quits to the menu
+- ROM tag is now `ORION-NETCART:4:NAVAL COMBAT OPERATIONS`
+
 ## Alpha 0.9.1 (2026-12-09)
 
 - NetCart spec 3: the game keeps a mailbox in its own RAM, and the Orion player page services it through the emulator's existing RAM export. Online play now works on the stock Orion N64 core, with no core changes (tested: 4 consoles in one battle on the unmodified core)

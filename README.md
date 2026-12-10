@@ -2,13 +2,13 @@
 
 A WWII naval battle game for the Nintendo 64, built with [libdragon](https://github.com/DragonMinded/libdragon) (preview branch, OpenGL). By Xenocide21, built with AI assistance (Claude).
 
-## Alpha 0.9.1
+## Alpha 0.10
 
-The first official **Orion NetCart** game: up to 4 consoles online, one player each (see [NETPLAY.md](NETPLAY.md)). Online play works on the stock Orion N64 core (NetCart spec 3).
+Three modes from the main menu: **Single Player**, **Split Screen** (up to 4 players on one console) and **NetCart** (up to 4 consoles, one player each, through the NetCart adapter; see [NETPLAY.md](NETPLAY.md)).
 
-- Three 100 km x 100 km seas, picked on the title screen with the D-pad: Open Atlantic, Archipelago and Coastal Strait; fleets start 45 km apart, out of gun range; map edges marked with posts every 4 km
+- Three 100 km x 100 km seas, picked with the D-pad left/right: Open Atlantic, Archipelago and Coastal Strait; fleets start 45 km apart, out of gun range; map edges marked with posts every 4 km
 - Real gun ranges (King George V about 33.5 km, Bismarck about 36.5 km) with time running 4x: ships and shells move 4 times faster than real life, the speed readout shows real knots
-- 12 playable WWII ships, Allies (US, UK) vs Axis (Germany, Japan): Iowa, Baltimore, Fletcher, King George V, Belfast, Tartar, Bismarck, Prinz Eugen, Z1 Leberecht Maass, Yamato, Mogami and Yukikaze, with real speeds, gun ranges, reloads and armour (see [SHIPS.md](SHIPS.md)); pick yours with the D-pad up/down on the title screen
+- 12 playable WWII ships, Allies (US, UK) vs Axis (Germany, Japan): Iowa, Baltimore, Fletcher, King George V, Belfast, Tartar, Bismarck, Prinz Eugen, Z1 Leberecht Maass, Yamato, Mogami and Yukikaze, with real speeds, gun ranges, reloads and armour (see [SHIPS.md](SHIPS.md)); pick yours with the D-pad up/down
 - Engine telegraph from Full Astern to Full Ahead, rudder, island grounding
 - Main battery: turrets train toward your gun bearing within their firing arcs, barrels elevate, shells fly real arcs with dispersion and flight time
 - Secondary battery: the medium guns along each side (not the main turrets, not AA). Fires from the side facing the enemy, aims itself with lead, reaches about 2.2 km, low damage per volley, 4-second reload
@@ -17,7 +17,7 @@ The first official **Orion NetCart** game: up to 4 consoles online, one player e
 - Collision warning: your course is projected 8 seconds ahead; a red arrow points toward a predicted collision with an island or ship (in the black area around the scope, or at the screen edge), with a countdown, blinking faster under 3 seconds
 - Rumble Pak: light pulses when a collision is under 3 seconds away; heavy rumble when you're hit, run aground or ram the other ship
 - Title and pause screens show the controls on a controller diagram
-- 1 player vs an AI Bismarck, or 2 players in split screen: player 2 presses Start on the title screen to join and command Bismarck
+- Single player against an AI fleet, split screen for up to 4 players (Allies: players 1 and 3, Axis: players 2 and 4), or up to 4 consoles linked by NetCart
 - Online (Orion web emulator): up to 4 consoles, one player and screen each, joined with an invite link; the host runs the battle. See [NETPLAY.md](NETPLAY.md)
 
 ## Controls
@@ -32,7 +32,8 @@ Hold the control stick with your left hand and the C buttons with your right.
 | Z | Fire one salvo from the next loaded turret |
 | R | Fire secondary battery |
 | A / B | Zoom in / out |
-| Start | Start game, pause; player 2 presses Start on the title screen to join |
+| Start | Start the battle, pause; in split screen, players 2-4 press Start to join |
+| A / B (menus) | Select / back; B on the pause screen quits to the menu |
 
 **Gun bars:** each main turret has a bar. It empties when that turret fires and refills over the reload time. Green = loaded and on the reticle, yellow = loaded but still training, orange = reloading. A white tick marks the turret that fires next. Each press of Z fires the next loaded turret, so well-timed shots keep a steady stream of fire going: King George V has 3 turrets, Bismarck 4.
 
@@ -54,7 +55,7 @@ Results in Ares, alpha 0.5, 10 ships in combat (measured on the N64's own clock;
 | 2 | 33 fps | 33 fps |
 | 4 | 25 fps | 22 fps |
 
-**Expansion Pak:** detected and shown on the title screen ("8MB"). Not required yet; planned for later builds.
+**Expansion Pak:** detected and shown on the menus ("8MB"). Not required yet; planned for later builds.
 
 ## Not in yet
 
