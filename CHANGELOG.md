@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sound, using libdragon's mixer: gunfire in three calibres plus distant gunfire, shell whistle for enemy heavy shells landing near you, big and small splashes, hits, dust on islands, sinking, two engine loops cross-faded with the telegraph, sea, menu move/select/back/alert sounds and an original menu theme. Sounds are panned by bearing in single view, quieter with distance, and arrive at the speed of sound. Everything is synthesised by `tools/gen_audio.py` and converted at build time to VADPCM in the ROM filesystem; effects are preloaded (about 1.5 MB RAM), the theme streams. Sound uses its own random numbers, so battles play out exactly as before (SIMCHECK unchanged)
 - Historically accurate armament: every ship carries the secondary guns, light AA and torpedo tubes it had at its most famous battle (Bismarck at the Denmark Strait, Yamato off Samar, King George V on 27 May 1941 and so on). SHIPS.md lists each fit with its sources
 - Secondary battery rebuilt: each mount is modelled where it was on the real ship (Iowa's ten twin 5-in, Bismarck's 15 cm and 10.5 cm turrets, Yamato's two remaining 15.5 cm triples) and fires on its own reload. Range, damage, penetration and rate come from each gun's real figures, like the main battery: Iowa's 5-in reach 15.9 km, King George V's 5.25-in 22 km
 - HMS Tartar now has three twin 4.7-in turrets (A, B, Y) and a twin 4-in HA mount in X position, as refitted in late 1940

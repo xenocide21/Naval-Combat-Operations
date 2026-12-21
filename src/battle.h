@@ -24,6 +24,7 @@ typedef struct {
     bool will_hit;     /* predicted at launch to hit the enemy (player shells) */
     float ox, oz;      /* where it was fired from, for penetration by range */
     float pen0, maxr;  /* belt penetration at point blank (mm), gun's maximum range */
+    bool heard;        /* its incoming whistle has played (sound only) */
 } shell_t;
 
 enum { P_SPLASH_BIG, P_SPLASH_SMALL, P_EXPLOSION, P_FLASH, P_DUST };

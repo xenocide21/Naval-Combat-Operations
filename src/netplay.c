@@ -9,6 +9,7 @@
 #include "sim.h"
 #include "menu.h"
 #include "hud.h"
+#include "audio.h"
 
 int net_role = NET_OFF;
 uint8_t net_fire_count, net_sec_count;
@@ -50,7 +51,7 @@ static unsigned rd_u8(rd_t *r) { return r->i < r->n ? r->b[r->i++] : 0; }
 static unsigned rd_u16(rd_t *r) { unsigned h = rd_u8(r); return (h << 8) | rd_u8(r); }
 static float rd_f32(rd_t *r) { uint32_t u = (uint32_t)rd_u16(r) << 16; u |= rd_u16(r); float f; memcpy(&f, &u, 4); return f; }
 
-void net_message(const char *m) { snprintf(net_msg, sizeof(net_msg), "%s", m); net_msg_timer = 4.0f; }
+void net_message(const char *m) { snprintf(net_msg, sizeof(net_msg), "%s", m); net_msg_timer = 4.0f; sfx_ui(UI_ALERT); }
 
 /* ---- shots fired on the host, forwarded to clients ---- */
 typedef struct { uint8_t owner, big; float dmg, x, y, z, vx, vy, vz; } shot_ev_t;
@@ -94,6 +95,10 @@ static void net_client_spawn_shots(rd_t *r)
             shells[i] = (shell_t){ .active = true, .x = e.x, .y = e.y, .z = e.z, .vx = e.vx, .vy = e.vy, .vz = e.vz,
                                    .owner = e.owner, .dmg = e.dmg, .big = e.big };
             if (e.big) spawn_particle(P_FLASH, e.x, e.y + 0.5f, e.z);
+            {   /* the host only sends the shell: the gun's size comes from the ship */
+                const shipclass_t *c = ships[e.owner].c;
+                sfx_gun(e.owner, e.x, e.z, e.big ? c->caliber_mm : c->sec_gun[0].caliber_mm, e.big);
+            }
             if (e.owner == mine && e.big) { if (first < 0) first = i; last = i; }
             break;
         }

@@ -8,6 +8,7 @@
 #include "netplay.h"
 #include "hud.h"
 #include "perf.h"
+#include "audio.h"
 
 int menu = M_MAIN;
 int pending_cmd;
@@ -375,6 +376,15 @@ void menu_update(void)
         }
         break;
     }
+    }
+    /* menu sounds, for whatever the press did on this screen */
+    {
+        bool join = false;
+        if (menu == M_SPLIT)
+            for (int p = 1; p < MAX_PLAYERS; p++) join |= joypad_get_buttons_pressed((joypad_port_t)p).start;
+        if (pr.b) sfx_ui(UI_BACK);
+        else if (pr.a || pr.start || join) sfx_ui(UI_SELECT);
+        else if (pr.d_up || pr.d_down || pr.d_left || pr.d_right) sfx_ui(UI_MOVE);
     }
     if (game_state == ST_TITLE) render_menu();
 }

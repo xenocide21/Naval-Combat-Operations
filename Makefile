@@ -68,6 +68,22 @@ all: $(ROMNAME).z64
 	python3 tools/netcart_tag.py $(ROMNAME).z64 "NAVAL COMBAT OPERATIONS"
 .PHONY: all
 
+# Sound: assets/audio/*.wav are made by tools/gen_audio.py (committed, so the
+# build needs no Python packages) and converted to the N64's compressed wav64
+# format in filesystem/, which is packed into the ROM.
+AUDIO_COMPRESS ?= 1
+AUDIO_LOOPS := engine_slow engine_fast sea theme
+AUDIO_WAVS := $(wildcard assets/audio/*.wav)
+AUDIO_CONV := $(patsubst assets/audio/%.wav,filesystem/audio/%.wav64,$(AUDIO_WAVS))
+
+filesystem/audio/%.wav64: assets/audio/%.wav
+	@mkdir -p $(dir $@)
+	@echo "    [AUDIO] $@"
+	@$(N64_AUDIOCONV) --wav-compress $(AUDIO_COMPRESS) $(if $(filter $*,$(AUDIO_LOOPS)),--wav-loop true) -o $(dir $@) $<
+
+$(BUILD_DIR)/$(ROMNAME).dfs: $(AUDIO_CONV)
+$(ROMNAME).z64: $(BUILD_DIR)/$(ROMNAME).dfs
+
 C_FILES := $(shell find src -name '*.c')
 OBJS := $(addprefix $(BUILD_DIR)/,$(C_FILES:.c=.o))
 
@@ -76,7 +92,7 @@ $(BUILD_DIR)/$(ROMNAME).elf: $(OBJS)
 $(ROMNAME).z64: N64_ROM_TITLE = "NAVAL COMBAT OPS"
 
 clean:
-	$(RM) -r $(BUILD_DIR) *.z64
+	$(RM) -r $(BUILD_DIR) *.z64 filesystem
 .PHONY: clean
 
 ifneq ($(wildcard $(BUILD_DIR)),)

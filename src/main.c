@@ -34,6 +34,7 @@
 #include "menu.h"
 #include "netplay.h"
 #include "perf.h"
+#include "audio.h"
 
 /* frame timing and profiler (perf.h) */
 bool show_perf = false;
@@ -116,7 +117,9 @@ int main(void)
     rdpq_font_style(font, 1, &(rdpq_fontstyle_t){ .color = RGBA32(255, 215, 80, 255) });
     rdpq_font_style(font, 2, &(rdpq_fontstyle_t){ .color = RGBA32(255, 90, 70, 255) });
     rdpq_text_register_font(FONT_HUD, font);
-    debugf("NCO: font ok, entering loop\n");
+    debugf("NCO: font ok\n");
+    audio_start();
+    debugf("NCO: entering loop\n");
 
     glFogi(GL_FOG_MODE, GL_LINEAR);
     net_set_game(NET_GAME_ID, NET_VERSION);
@@ -137,6 +140,7 @@ int main(void)
         raw_dt = dt = 1.0f / 60.0f;
 #endif
         net_frame_begin(dt);
+        audio_frame(dt);
 
         if (game_state == ST_TITLE) {
             menu_update();

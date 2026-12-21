@@ -6,6 +6,7 @@
 #include <string.h>
 #include "sim.h"
 #include "netplay.h"
+#include "audio.h"
 
 /* ---------------------------------------------------------------- targets */
 
@@ -250,6 +251,7 @@ void fire_main(int si)
                               tyaw + d_yaw, s->cur_elev + d_elev, c->shell_speed * (1.0f + d_speed),
                               c->main_damage, true, c->pen0, c->maxr);
         spawn_particle(P_FLASH, bx, ty + 0.5f, bz);
+        sfx_gun(si, bx, bz, c->caliber_mm, true);
         s->tur[i].reload[b] = c->main_reload;
         if (idx >= 0 && s->player >= 0) consider_bullet_cam(si, idx, idx);
         if (s->ai) s->ai_err = srand1() * 0.035f;
@@ -315,6 +317,7 @@ void fire_secondary(int si)
                         g->pen0, g->maxr);
         }
         s->sec_reload[m] = g->reload;
+        sfx_gun(si, mx, mz, g->caliber_mm, false);
 #ifdef SIMCHECK
         sim_sec_shots += mt->barrels;
 #endif
@@ -535,6 +538,7 @@ void update_shells(float dt)
                         if (target->hp <= 0.0f) { target->hp = 0.0f; target->sinking = true; target->sink_t = 0.0f; }
                     }
                     spawn_particle(P_EXPLOSION, sh->x, sh->y, sh->z);
+                    sfx_impact(IMPACT_HIT, sh->x, sh->z, sh->big);
                     sh->active = false;
                     shell_ended(i, true, sh->x, sh->y, sh->z, sh);
                     break;
@@ -543,10 +547,12 @@ void update_shells(float dt)
             if (!sh->active) break;
             if (island_hit(sh->x, sh->y, sh->z, NULL)) {
                 spawn_particle(P_DUST, sh->x, sh->y, sh->z);
+                sfx_impact(IMPACT_DUST, sh->x, sh->z, sh->big);
                 sh->active = false;
                 shell_ended(i, false, sh->x, sh->y, sh->z, sh);
             } else if (sh->y < 0.0f) {
                 spawn_particle(sh->big ? P_SPLASH_BIG : P_SPLASH_SMALL, sh->x, 0.0f, sh->z);
+                sfx_impact(IMPACT_SPLASH, sh->x, sh->z, sh->big);
                 sh->active = false;
                 shell_ended(i, false, sh->x, 0.0f, sh->z, sh);
             } else if (fabsf(sh->x) > MAP_HALF + 500.0f || fabsf(sh->z) > MAP_HALF + 500.0f) {
