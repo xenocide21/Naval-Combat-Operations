@@ -11,6 +11,7 @@
 #include "hud.h"
 #include "audio.h"
 #include "damage.h"
+#include "shipsel.h"
 
 int net_role = NET_OFF;
 uint8_t net_fire_count, net_sec_count;
@@ -114,6 +115,7 @@ static int node_class[NET_MAX_NODES] = { -1, -1, -1, -1 };   /* host: each conso
  * the START packet on a client). */
 static void new_game_net(int per_team, unsigned peers)
 {
+    shipsel_close();
     start_battle(per_team);                 /* all ships AI to begin with */
     per_team = num_ships / 2;
     for (int n = 0; n < NET_MAX_NODES; n++) {

@@ -113,6 +113,19 @@ void plan_fleets(int per_team, const int *human)
     }
 }
 
+/* Ship select: one ship alone, stopped, guns trained fore and aft, for the
+ * close-up view (render.c's showroom camera). */
+void showroom_setup(int cls)
+{
+    const shipclass_t *c = &SHIPS[cls];
+    num_ships = 1;
+    reset_ship(&ships[0], c, SIDE_OF_NATION(c->nation), 0.0f, 0.0f, 0.0f, false);
+    ships[0].telegraph = TELEGRAPH_STOP;
+    ships[0].speed_kn = 0.0f;
+    ships[0].player = -1;
+    ships[0].aim_elev = ships[0].cur_elev = DEG2RAD(3.0f);
+}
+
 /* Set up a battle from fleet_class. */
 void start_battle(int per_team)
 {

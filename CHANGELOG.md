@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Ship Select: A on the single-player, split-screen and NetCart setup screens opens a window with one tab per ship type (battleship, cruiser, destroyer, carrier, submarine). L and R change the tab, the D-pad left/right the ship. The ship is shown close up in open water, the camera circling it (the stick turns it), with its particulars: nation, tonnage, speed, main and secondary guns, gun range, belt, reload, torpedo tubes and the battle it is fitted for. Carriers and submarines can be looked at but not chosen yet. In split screen each player opens their own in turn; in NetCart games choosing a ship also confirms it. The D-pad up/down on the setup screens still steps through the ships
+- Menu text is centred for the HUD font's real width (6 pixels, not 8)
 - Battle feedback and damage:
   - Hits land somewhere: bow, forward turrets, midships, after turrets or stern. A shell through the belt can knock out the turret it strikes (40 s to repair; wrecked if hit again meanwhile), hit the engine rooms (15% less speed each time, down to 40%), jam the steering gear (rudder stuck for about 20 s) or, low on the hull, start flooding. Hits above the deck and shells that burst on the armour start fires. Fires and flooding do damage until the crew get them under control
   - Hit marker: HIT, HIT - NO PENETRATION, or SEC HIT

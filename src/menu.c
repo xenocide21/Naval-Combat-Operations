@@ -9,6 +9,7 @@
 #include "hud.h"
 #include "perf.h"
 #include "audio.h"
+#include "shipsel.h"
 
 int menu = M_MAIN;
 int pending_cmd;
@@ -27,9 +28,9 @@ static void menu_bg(const char *heading)
     rdpq_set_mode_fill(RGBA32(30, 60, 95, 255));
     rdpq_fill_rectangle(0, 196, 320, 240);
     rdpq_set_mode_standard();
-    rdpq_text_printf(NULL, FONT_HUD, 68, 14, "^01NAVAL COMBAT OPERATIONS");
-    rdpq_text_printf(NULL, FONT_HUD, 96, 25, "ALPHA 0.10  by Xenocide21");
-    if (heading) rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(heading) * 4, 40, "^01%s", heading);
+    rdpq_text_printf(NULL, FONT_HUD, 160 - 23 * 3, 14, "^01NAVAL COMBAT OPERATIONS");
+    rdpq_text_printf(NULL, FONT_HUD, 160 - 25 * 3, 25, "ALPHA 0.10  by Xenocide21");
+    if (heading) rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(heading) * 3, 40, "^01%s", heading);
 }
 
 static void centre(int y, const char *fmt, const char *s)
@@ -38,7 +39,7 @@ static void centre(int y, const char *fmt, const char *s)
     snprintf(line, sizeof(line), fmt, s);
     int vis = 0;                            /* skip ^NN colour codes when centring */
     for (const char *c = line; *c; c++) { if (*c == '^' && c[1] && c[2]) { c += 2; continue; } vis++; }
-    rdpq_text_printf(NULL, FONT_HUD, 160 - vis * 4, y, "%s", line);
+    rdpq_text_printf(NULL, FONT_HUD, 160 - vis * 3, y, "%s", line);   /* the font is 6 px wide */
 }
 
 static void ship_line(int y, int cls, bool arrows)
@@ -98,7 +99,7 @@ static void render_menu(void)
         centre(78, "%s", "YOUR FLEET AGAINST AN AI FLEET");
         draw_controls_panel(85, 84);
         rdpq_set_mode_standard();
-        footer(NULL, NULL, "UP/DN SHIP  LT/RT MAP  START GO  B BACK");
+        footer(NULL, NULL, "A SHIP SELECT  LT/RT MAP  START GO  B BACK");
         break;
     case M_SPLIT: {
         menu_bg("SPLIT SCREEN");
@@ -116,7 +117,7 @@ static void render_menu(void)
         int n = 0; for (int p = 0; p < MAX_PLAYERS; p++) n += joined[p];
         if (n < 2) centre(170, "%s", "PLAYERS 2-4: PRESS START TO JOIN");
         draw_menu_message(182);
-        footer("EACH PLAYER: UP/DN SHIP", "P1: LT/RT MAP  START BEGIN  B BACK", "P2-P4: START TO JOIN OR LEAVE");
+        footer("EACH PLAYER: A SHIP SELECT, UP/DN NEXT SHIP", "P1: LT/RT MAP  START BEGIN  B BACK", "P2-P4: START TO JOIN OR LEAVE");
         break;
     }
     case M_NC:
@@ -211,9 +212,9 @@ static void render_menu(void)
         if (host) centre(162, all ? "^01%s" : "%s", all ? "ALL CONFIRMED: PRESS START" : "WAITING FOR EVERYONE TO CONFIRM");
         else centre(162, "%s", setup_mine_conf ? "WAITING FOR THE HOST" : "CHOOSE YOUR SHIP AND CONFIRM");
         draw_menu_message(176);
-        if (host) footer(setup_mine_conf ? "B CHANGE" : "UP/DN SHIP  LT/RT MAP  A CONFIRM", "START BEGIN THE BATTLE",
+        if (host) footer(setup_mine_conf ? "B CHANGE" : "A CHOOSE AND CONFIRM  LT/RT MAP", "START BEGIN THE BATTLE",
                          setup_mine_conf ? NULL : "B BACK TO THE LOBBY");
-        else footer(setup_mine_conf ? "B CHANGE" : "UP/DN SHIP   A CONFIRM", setup_mine_conf ? NULL : "B LEAVE THE GAME", NULL);
+        else footer(setup_mine_conf ? "B CHANGE" : "A CHOOSE AND CONFIRM", setup_mine_conf ? NULL : "B LEAVE THE GAME", NULL);
         break;
     }
     }
@@ -277,6 +278,16 @@ void menu_update(void)
         return;
     }
 #endif
+    /* ship select open over this menu: it takes its player's input and the screen */
+    if (shipsel_is_open()) {
+        if (menu == M_NC_SETUP && net_role == NET_OFF) shipsel_close();
+        else {
+            bool chose = shipsel_update();
+            if (chose && menu == M_NC_SETUP) setup_mine_conf = true;   /* choosing confirms */
+            if (menu == M_NC_SETUP) player_class[0] = setup_class[my_node];
+            return;
+        }
+    }
     switch (menu) {
     case M_MAIN:
         if (pr.d_up)   menu_sel = (menu_sel + 2) % 3;
@@ -293,6 +304,7 @@ void menu_update(void)
         if (pr.d_up)    player_class[0] = next_class(0, player_class[0], -1);
         if (pr.d_down)  player_class[0] = next_class(0, player_class[0], +1);
         if (pr.b) menu = M_MAIN;
+        else if (pr.a) shipsel_open(0, 0, &player_class[0]);
         else if (pr.start) start_single();
         break;
     case M_SPLIT: {
@@ -304,6 +316,7 @@ void menu_update(void)
             if (!joined[p]) continue;
             if (b.d_up)   player_class[p] = next_class(p & 1, player_class[p], -1);
             if (b.d_down) player_class[p] = next_class(p & 1, player_class[p], +1);
+            if (b.a && !shipsel_is_open()) shipsel_open(p, p & 1, &player_class[p]);
         }
         int n = 0; for (int p = 0; p < MAX_PLAYERS; p++) n += joined[p];
         if (pr.b) menu = M_MAIN;
@@ -362,7 +375,7 @@ void menu_update(void)
                 set_map(g_map_index + (pr.d_left ? -1 : 1));
                 setup_round++; setup_conf = 0;        /* a new map: everyone confirms again */
             }
-            if (pr.a) setup_mine_conf = true;
+            if (pr.a) shipsel_open(0, side, &setup_class[my_node]);    /* choosing there confirms */
             else if (pr.b) start_cmd(host ? NC_END_GAME : NC_LEAVE, 0);
         } else if (pr.b) {
             setup_mine_conf = false;
@@ -386,6 +399,7 @@ void menu_update(void)
         else if (pr.a || pr.start || join) sfx_ui(UI_SELECT);
         else if (pr.d_up || pr.d_down || pr.d_left || pr.d_right) sfx_ui(UI_MOVE);
     }
+    if (shipsel_is_open()) return;          /* it draws from its next frame */
     if (game_state == ST_TITLE) render_menu();
 }
 

@@ -63,5 +63,6 @@ int next_class(int side, int cls, int dir);
 void plan_fleets(int per_team, const int *human);
 void start_battle(int per_team);
 void new_game(int per_team);
+void showroom_setup(int cls);
 
 #endif

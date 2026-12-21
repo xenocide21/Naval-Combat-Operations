@@ -410,9 +410,23 @@ static void draw_markers(int viewer, const float eye[3])
     glEnable(GL_FOG);
 }
 
+bool g_showroom;
+float g_show_angle;
+static const map_t SHOWROOM_SEA = { .name = "", .half = 5000.0f, .spawn_z = 0.0f, .n = 0 };
+
 static view_t compute_view(const ship_t *s)
 {
     view_t v = { .fov = 60.0f, .znear = 1.5f, .zfar = 1500.0f };
+    if (g_showroom) {
+        /* close up, as the SHOWCLOSE test build's orbit, pulled back a little
+         * so the whole ship fits the wide ship select window */
+        float a = g_show_angle, L = s->c->length, r = L * 0.85f;
+        v.eye[0] = s->x + sinf(a) * r; v.eye[1] = L * 0.24f; v.eye[2] = s->z + cosf(a) * r;
+        v.at[0] = s->x; v.at[1] = L * 0.03f; v.at[2] = s->z;
+        v.fov = 36.0f; v.znear = 0.8f;
+        v.fog_end = 900.0f; v.fog_start = 600.0f; v.zfar = 920.0f;
+        return v;
+    }
 #ifdef SHOWCASE
     {   /* orbit each ship in turn, 6 seconds each */
         static float st; st += 1.0f / 30.0f;
@@ -472,13 +486,30 @@ static view_t compute_view(const ship_t *s)
 
 const GLfloat SKY[4] = { 0.67f, 0.75f, 0.83f, 1.0f };
 
+void render_begin_3d(void)
+{
+    glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, 320, 240);
+    glClearColor(SKY[0], SKY[1], SKY[2], SKY[3]);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_SCISSOR_TEST);
+    glEnable(GL_DEPTH_TEST);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_FOG);
+    glShadeModel(GL_FLAT);
+}
+
 void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t *out)
 {
     ship_t *s = &ships[viewer];
+    const map_t *battle_map = g_map;
+    if (g_showroom) g_map = &SHOWROOM_SEA;          /* open water, no islands */
     view_t v = compute_view(s);
     /* Wide split-screen strips: narrow the vertical field of view so the
      * horizontal one stays near 100 degrees instead of ~115. */
-    if (!v.scope && (float)vw / (float)vh > 1.6f) v.fov *= 0.75f;
+    if (!v.scope && !g_showroom && (float)vw / (float)vh > 1.6f) v.fov *= 0.75f;
     /* quarter-screen views (3-4 players): about 20% shorter draw distance */
     if (vw <= 160 && !v.bullet) {
         v.fog_start *= 0.8f; v.fog_end *= 0.8f;
@@ -535,6 +566,7 @@ void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t *out)
     }
     prof_mark(PF_BND);
     for (int i = 0; i < num_ships; i++) {
+        if (!ships[i].c->playable) continue;            /* no model yet */
         if (!cull_visible(&cull, ships[i].x, ships[i].z, ships[i].c->length * 0.5f + 4.0f)) continue;
         if (i == viewer && v.scope) continue;   /* don't look through our own mast */
         float dx = ships[i].x - v.eye[0], dz = ships[i].z - v.eye[2];
@@ -545,8 +577,11 @@ void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t *out)
     }
     prof_mark(PF_SHIP);
     draw_effects(v.eye, &cull);
-    draw_markers(viewer, v.eye);
-    if (!v.bullet) draw_reticles(viewer, v.eye, v.scope);
+    if (!g_showroom) {
+        draw_markers(viewer, v.eye);
+        if (!v.bullet) draw_reticles(viewer, v.eye, v.scope);
+    }
     prof_mark(PF_FX);
+    g_map = battle_map;
 }
 

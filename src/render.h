@@ -21,6 +21,13 @@ typedef struct {
 
 void world_build_lists(void);
 
+/* GL state and a cleared frame, before the views of a frame are drawn. */
+void render_begin_3d(void);
+/* Ship select: ships[0] close up in open water, the camera circling her at
+ * g_show_angle; no islands, markers or reticles. */
+extern bool g_showroom;
+extern float g_show_angle;
+
 void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t *out);
 
 #endif

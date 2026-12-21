@@ -327,9 +327,9 @@ static void draw_battle_report(void)
     rdpq_fill_rectangle(0, 0, 320, 240);
     rdpq_set_mode_standard();
     const char *msg = winner == 0 ? "VICTORY: ALLIES" : winner == 1 ? "VICTORY: AXIS" : "BOTH FLEETS LOST: DRAW";
-    rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(msg) * 4, 38, "^01%s", msg);
+    rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(msg) * 3, 38, "^01%s", msg);
     int mins = (int)(battle_time * 4.0f / 60.0f + 0.5f);       /* time runs 4x */
-    rdpq_text_printf(NULL, FONT_HUD, 160 - 64, 50, "BATTLE %d MINUTES", mins);
+    rdpq_text_printf(NULL, FONT_HUD, 160 - 51, 50, "BATTLE %d MINUTES", mins);
     rdpq_text_printf(NULL, FONT_HUD, 14, 66, "SHIP       HULL  MAIN    SEC    DMG  K");
     int y = 76;
     for (int team = 0; team < 2; team++) {
@@ -353,7 +353,7 @@ static void draw_battle_report(void)
     }
     const char *next = net_role == NET_CLIENT ? "WAITING FOR THE HOST" :
                        net_role == NET_HOST ? "PRESS START: BATTLE SETUP" : "PRESS START: MENU";
-    rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(next) * 4, 226, "%s", next);
+    rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(next) * 3, 226, "%s", next);
 }
 
 static void draw_center_text(void)
@@ -379,17 +379,7 @@ void render_game(void)
     rdpq_attach(disp, zbuf);
 
     gl_context_begin();
-    glDisable(GL_SCISSOR_TEST);
-    glViewport(0, 0, 320, 240);
-    glClearColor(SKY[0], SKY[1], SKY[2], SKY[3]);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    glEnable(GL_SCISSOR_TEST);
-    glEnable(GL_DEPTH_TEST);
-    glDisable(GL_LIGHTING);
-    glDisable(GL_TEXTURE_2D);
-    glDisable(GL_CULL_FACE);
-    glEnable(GL_FOG);
-    glShadeModel(GL_FLAT);
+    render_begin_3d();
 
     /* Viewports: 1 player full screen, 2 stacked, 3-4 in quarters.
      * GL viewports count y from the bottom; the 2D overlay from the top. */

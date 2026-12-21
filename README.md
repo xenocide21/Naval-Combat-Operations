@@ -10,9 +10,9 @@ Pick one from the main menu:
 
 | Mode | Players | How it works |
 | --- | --- | --- |
-| **Single Player** | 1 | Choose your ship and the map, then fight an AI fleet |
-| **Split Screen** | 2 to 4 on one console | Players 2 to 4 press Start to join; each picks a ship, player 1 picks the map. Allies are players 1 and 3, Axis players 2 and 4; AI ships even out the fleets |
-| **NetCart** | 2 to 4 consoles, one player and screen each | Host or join a lobby, mark ready, then everyone picks and confirms a ship and the host picks the map. Needs a [NetCart](https://github.com/xenocide21/N64-NetCart) adapter, or an emulator that models one. See [NETPLAY.md](NETPLAY.md) |
+| **Single Player** | 1 | Choose your ship in Ship Select and the map, then fight an AI fleet |
+| **Split Screen** | 2 to 4 on one console | Players 2 to 4 press Start to join; each picks a ship in Ship Select (one player at a time), player 1 picks the map. Allies are players 1 and 3, Axis players 2 and 4; AI ships even out the fleets |
+| **NetCart** | 2 to 4 consoles, one player and screen each | Host or join a lobby, mark ready, then everyone picks a ship in Ship Select (choosing it confirms) and the host picks the map. Needs a [NetCart](https://github.com/xenocide21/N64-NetCart) adapter, or an emulator that models one. See [NETPLAY.md](NETPLAY.md) |
 
 Without a NetCart plugged in, the NetCart menu says so and the other two modes play as usual.
 
@@ -20,7 +20,7 @@ Without a NetCart plugged in, the NetCart menu says so and the other two modes p
 
 - Three 100 km x 100 km seas, picked with the D-pad left/right: Open Atlantic, Archipelago and Coastal Strait; fleets start 45 km apart, out of gun range; map edges marked with posts every 4 km
 - Real gun ranges (King George V about 33.5 km, Bismarck about 36.5 km) with time running 4x: ships and shells move 4 times faster than real life, the speed readout shows real knots
-- 12 playable WWII ships, Allies (US, UK) vs Axis (Germany, Japan): Iowa, Baltimore, Fletcher, King George V, Belfast, Tartar, Bismarck, Prinz Eugen, Z1 Leberecht Maass, Yamato, Mogami and Yukikaze, with real speeds, gun ranges, reloads and armour (see [SHIPS.md](SHIPS.md)); pick yours with the D-pad up/down
+- 12 playable WWII ships, Allies (US, UK) vs Axis (Germany, Japan): Iowa, Baltimore, Fletcher, King George V, Belfast, Tartar, Bismarck, Prinz Eugen, Z1 Leberecht Maass, Yamato, Mogami and Yukikaze, with real speeds, gun ranges, reloads and armour (see [SHIPS.md](SHIPS.md)); pick yours in Ship Select
 - Engine telegraph from Full Astern to Full Ahead, rudder, island grounding
 - Main battery: turrets train toward your gun bearing within their firing arcs, barrels elevate, shells fly real arcs with dispersion and flight time
 - Secondary battery: the ship's real secondary guns (not the main turrets, not AA), mounted where they were on the real ship. R fires every loaded mount that bears on the nearest enemy; each gun aims itself with lead and has its real range and rate of fire. Ships that had no secondaries (destroyers) have none
@@ -28,6 +28,7 @@ Without a NetCart plugged in, the NetCart menu says so and the other two modes p
 - Bullet cam: on the shot predicted to sink the enemy, the camera rides the shell in, then holds about 300 m short of the target to show the impact
 - Collision warning: your course is projected 8 seconds ahead; a red arrow points toward a predicted collision with an island or ship (in the black area around the scope, or at the screen edge), with a countdown, blinking faster under 3 seconds
 - Rumble Pak: light pulses when a collision is under 3 seconds away; heavy rumble when you're hit, run aground or ram another ship
+- Ship Select: press A on the setup screen. One tab per ship type (battleship, cruiser, destroyer, carrier, submarine), switched with L and R; the D-pad left/right goes through your side's ships of that type. The chosen ship is shown close up in the water, the camera circling it (the stick turns it), with its nation, tonnage, speed, main and secondary guns, gun range, belt armour, reload, torpedo tubes and the battle its armament is taken from. A chooses, B goes back. Carriers and submarines are shown but marked NOT YET IN SERVICE
 - The main menu, the single-player setup and the pause screen show the controls on a controller diagram
 - Damage where the shell lands: hits are placed on the bow, forward turrets, midships, after turrets or stern, and a shell that gets through the belt can knock out a turret (wrecked if hit again before the crew repair it), damage the engines (lost speed), jam the steering gear or let the sea in; hits above the deck and shells that burst on the armour start fires. The crew put out fires, stop flooding and repair turrets and steering over time. Ships are hit only where their model is: the hull up to the deck, deckhouse, bridge, funnels and turrets
 - Battle feedback: a hit marker for your hits (HIT, or HIT - NO PENETRATION when the belt held), damage reports for your ship and your targets (B TURRET KNOCKED OUT, BISMARCK: ON FIRE...), a damage diagram of your hull by section, knocked-out turrets in red on the gun bars, flames and smoke on burning ships, and an after-battle report: each ship's hull left, main and secondary hits out of rounds fired, damage done and ships sunk, and how long the battle lasted
@@ -47,7 +48,8 @@ Hold the control stick with your left hand and the C buttons with your right.
 | R | Fire secondary battery |
 | A / B | Zoom in / out |
 | Start | Start the battle; pause (not in NetCart games); in split screen, players 2-4 press Start to join |
-| D-pad (menus) | Choose; up/down picks your ship, left/right the map |
+| D-pad (menus) | Choose; left/right picks the map, up/down steps to the next ship |
+| A (setup screens) | Open Ship Select: L/R change the ship type, D-pad left/right the ship, stick turns the view, A chooses, B goes back |
 | A / B (menus) | Select or confirm / back; B on the pause screen quits to the menu |
 
 **Firing, gun by gun:** each press of Z fires one gun, not a whole turret. The guns take turns across the turrets (first gun of A, B and Y, then the second of each, and so on), and each gun reloads on its own, so a ship gets as many shots per reload as it has guns: King George V 10, Bismarck 8, Belfast 12. Tap Z quickly for a full broadside, or space the shots out to keep a steady stream of fire and walk them onto the target.
@@ -106,6 +108,7 @@ Recommended for testing: Ares, or real hardware via a flash cart. libdragon's Op
 | `src/render.c` | 3D drawing and cameras |
 | `src/hud.c` | 2D overlay (HUD, scope, warnings, controls diagram) and the whole battle frame |
 | `src/menu.c` | Menus |
+| `src/shipsel.c` | Ship Select: tabs by ship type, close-up of the ship in the water, its particulars |
 | `src/netplay.c` | Online play: the game's packets over NetCart (see NETPLAY.md) |
 | `src/netcart.c` | NetCart driver |
 | `src/audio.c` | Sound effects, engine and sea loops, menu theme (libdragon mixer) |

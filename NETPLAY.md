@@ -10,10 +10,11 @@ other modes play as usual.
 ## Menus
 
 - **Main menu:** SINGLE PLAYER, SPLIT SCREEN, NETCART.
-- **Single player:** pick your ship (D-pad up/down) and the map (D-pad
-  left/right), Start begins. Your fleet against an AI fleet.
+- **Single player:** A opens Ship Select to pick your ship (D-pad up/down
+  also steps through them), D-pad left/right picks the map, Start begins. Your fleet against an AI fleet.
 - **Split screen:** up to 4 players on one console. Players 2 to 4 press Start
-  to join or leave; each picks a ship with their own D-pad; player 1 picks the
+  to join or leave; each picks a ship with their own A (Ship Select, one
+  player at a time) or D-pad up/down; player 1 picks the
   map and presses Start (2 or more players).
 - **NetCart:** HOST A GAME or JOIN A GAME.
   1. **Host:** the NetCart opens a lobby. Joined players appear with their
@@ -21,7 +22,8 @@ other modes play as usual.
   2. **Join:** the NetCart searches (1.5 s) and lists lobbies of this game;
      pick one with A. In the lobby, A toggles READY; B leaves.
   3. **Battle setup** (run by the game, after the lobby starts): everyone
-     picks a ship and presses A to confirm; the host also picks the map (a new
+     presses A, picks a ship in Ship Select and chooses it with A, which
+     confirms it (Ship Select is local; only the choice is sent); the host also picks the map (a new
      map makes everyone confirm again). When all have confirmed, the host
      presses Start. B unconfirms; B again leaves (guest) or goes back to the
      lobby (host).
