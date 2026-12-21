@@ -25,6 +25,7 @@ typedef struct {
     float ox, oz;      /* where it was fired from, for penetration by range */
     float pen0, maxr;  /* belt penetration at point blank (mm), gun's maximum range */
     bool heard;        /* its incoming whistle has played (sound only) */
+    bool bomb;         /* a bomb, dropped by the owner's aircraft */
 } shell_t;
 
 typedef struct {
@@ -38,7 +39,7 @@ typedef struct {
 } torp_t;
 #define MAX_TORPS 48
 
-enum { P_SPLASH_BIG, P_SPLASH_SMALL, P_EXPLOSION, P_FLASH, P_DUST };
+enum { P_SPLASH_BIG, P_SPLASH_SMALL, P_EXPLOSION, P_FLASH, P_DUST, P_FLAK };
 typedef struct {
     bool active;
     int type;
@@ -46,7 +47,7 @@ typedef struct {
 } particle_t;
 
 #define MAX_SHELLS    192       /* main and secondary shells in flight */
-#define MAX_PARTICLES 64
+#define MAX_PARTICLES 96
 
 extern ship_t ships[MAX_SHIPS];
 extern shell_t shells[MAX_SHELLS];

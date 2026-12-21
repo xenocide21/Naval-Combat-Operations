@@ -9,6 +9,7 @@
 #include "damage.h"
 #include "torpedo.h"
 #include "sub.h"
+#include "air.h"
 
 /* ---------------------------------------------------------------- tables */
 
@@ -60,6 +61,7 @@ static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float
     damage_reset(s);
     torp_reset(s);
     sub_reset(s);
+    air_ship_reset(s);
     /* AI: no target yet, and ships take turns to think (not all on one frame) */
     int idx = (int)(s - ships);
     s->brain.last_target = -1;
@@ -78,7 +80,7 @@ static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float
  * and 3 sail Allied ships, 2 and 4 Axis ships, each picking their own. AI
  * ships fill each fleet: an AI ship facing a human gets that ship's
  * counterpart (same type, the opposing navy: US against Japan, UK against
- * Germany); others go battleship, cruiser, destroyer, cruiser, destroyer. */
+ * Germany); others go battleship, carrier, destroyer, cruiser, submarine. */
 #ifndef AUTOTEST_PCLASS
 #define AUTOTEST_PCLASS (NAT_UK * NUM_TYPES + TYPE_BB)
 #endif
@@ -103,7 +105,7 @@ int next_class(int side, int cls, int dir)
 /* human[slot] = class or -1; fills fleet_class for both teams */
 void plan_fleets(int per_team, const int *human)
 {
-    static const int FILL[5] = { TYPE_BB, TYPE_CR, TYPE_DD, TYPE_SS, TYPE_DD };
+    static const int FILL[5] = { TYPE_BB, TYPE_CV, TYPE_DD, TYPE_CR, TYPE_SS };
     for (int team = 0; team < 2; team++) {
         const int nat[2] = { team ? NAT_DE : NAT_UK, team ? NAT_JP : NAT_US };
         int first = -1;                               /* the side's first human sets its lead navy */
@@ -142,6 +144,7 @@ void start_battle(int per_team)
     memset(parts, 0, sizeof(parts));
     memset(torps, 0, sizeof(torps));
     sonar_reset();
+    air_reset();
     num_players = 0;
     num_ships = per_team * 2;
     for (int team = 0; team < 2; team++) {
@@ -154,6 +157,11 @@ void start_battle(int per_team)
             if (SHIPS[fleet_class[idx]].type == TYPE_SS) {
                 z *= 0.45f;
                 x += (k & 1) ? -350.0f : 350.0f;
+                for (int tries = 0; tries < 20 && island_hit(x, 0.0f, team ? z : -z, NULL); tries++) x += 60.0f;
+            }
+            /* a carrier starts 4 km behind her fleet's line */
+            if (SHIPS[fleet_class[idx]].type == TYPE_CV) {
+                z += 400.0f;
                 for (int tries = 0; tries < 20 && island_hit(x, 0.0f, team ? z : -z, NULL); tries++) x += 60.0f;
             }
             reset_ship(&ships[idx], &SHIPS[fleet_class[idx]], team,
@@ -210,6 +218,10 @@ void new_game(int per_team)
         }
         e->player = -1;
     }
+#endif
+#ifdef AUTOTEST_AIR
+    /* test build: the fleets' flagships (carriers) 12 km apart */
+    ships[0].z = -500.0f; ships[per_team].z = 700.0f; ships[0].x = ships[per_team].x = 0.0f;
 #endif
 #ifdef AUTOTEST_KILLCAM
     ships[per_team].hp = 20.0f;   /* test build: Bismarck starts nearly sunk */

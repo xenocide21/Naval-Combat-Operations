@@ -11,7 +11,7 @@
  *   -n N        battles (default 20), seeds 1..N
  *   -s SEED     first seed (default 1)
  *   -m MAP      map 0-2, or -1 to cycle (default -1)
- *   -a LIST     Allied fleet, class letters: B battleship, C cruiser, D destroyer, S submarine,
+ *   -a LIST     Allied fleet, class letters: B battleship, C cruiser, D destroyer, V carrier, S submarine,
  *               e.g. -a BCD; nation by position alternates US/UK (default B)
  *   -x LIST     Axis fleet, same letters, alternating Germany/Japan (default B)
  *   -A CLASSES  Allied fleet by class index (nation*5+type), comma separated
@@ -32,6 +32,7 @@
 #include "../../src/netplay.h"
 #include "../../src/audio.h"
 #include "../../src/damage.h"
+#include "../../src/air.h"
 
 void ai_update_old(int si, float dt);
 extern int aisim_events[EV_SUNK + 1];
@@ -78,7 +79,7 @@ static int parse_letters(const char *s, int side, int *out)
     static const int NAT[2][2] = { { NAT_US, NAT_UK }, { NAT_DE, NAT_JP } };
     int n = 0;
     for (; *s && n < MAX_SHIPS / 2; s++) {
-        int type = *s == 'B' ? TYPE_BB : *s == 'C' ? TYPE_CR : *s == 'D' ? TYPE_DD : *s == 'S' ? TYPE_SS : -1;
+        int type = *s == 'B' ? TYPE_BB : *s == 'C' ? TYPE_CR : *s == 'D' ? TYPE_DD : *s == 'S' ? TYPE_SS : *s == 'V' ? TYPE_CV : -1;
         if (type < 0) { fprintf(stderr, "unknown class letter %c\n", *s); exit(2); }
         out[n] = NAT[side][n & 1] * NUM_TYPES + type;
         n++;
@@ -141,6 +142,8 @@ int main(int argc, char **argv)
     long tot_shots = 0, tot_hits = 0, tot_sec = 0, tot_sech = 0;
     long tot_torps[2] = { 0, 0 }, tot_torph[2] = { 0, 0 };
     long tot_dcs = 0, tot_dch = 0, subs = 0, subs_sunk = 0, sub_kills = 0;
+    long cv[2] = {0}, cv_sunk[2] = {0}, cv_kills[2] = {0}, cv_bombs[2] = {0}, cv_bombh[2] = {0}, cv_torps[2] = {0}, cv_torph[2] = {0}, cv_lost[2] = {0}, aa_down[2] = {0};
+    double cv_dealt[2] = {0};
     double sub_time[3] = { 0, 0, 0 };    /* time submarines spent surfaced, at periscope depth, deep */
     float bin_time[8] = { 0 };       /* time spent with the nearest enemy in each 5 km band */
 
@@ -233,8 +236,15 @@ int main(int argc, char **argv)
                     if (ships[i].c->type == TYPE_SS)
                         printf(" [%.0fm bat %.0f%%%s]", ships[i].depth, ships[i].battery * 100.0f, ships[i].holed ? " holed" : "");
                     if (ships[i].c->dc) printf(" [dc %d hunt %d]", ships[i].dc_left, ships[i].brain.hunt - 1);
+                    if (ships[i].c->type == TYPE_CV)
+                        printf(" [air %d/%d/%d rearm %d/%d/%d]", ships[i].sq_ready[0], ships[i].sq_ready[1], ships[i].sq_ready[2],
+                               ships[i].sq_rearm[0], ships[i].sq_rearm[1], ships[i].sq_rearm[2]);
                 }
                 printf("\n");
+                for (int f = 0; f < MAX_FLIGHTS; f++)
+                    if (flights[f].active)
+                        printf("      flight %d %s m%d s%d planes %d tgt %d foe %d at %.0f,%.0f y %.0f\n", f, ships[flights[f].owner].c->air[flights[f].sq].ac->short_name,
+                               flights[f].mission, flights[f].state, flights[f].planes, flights[f].target, flights[f].foe, flights[f].x, flights[f].z, flights[f].y);
             }
         }
         int w = game_state == ST_OVER ? winner : -1;
@@ -254,6 +264,14 @@ int main(int argc, char **argv)
         for (int i = 0; i < num_ships; i++) {
             tot_dcs += ships[i].st.dcs; tot_dch += ships[i].st.dc_hits;
             if (ships[i].c->type == TYPE_SS) { subs++; subs_sunk += ships[i].sinking; sub_kills += ships[i].st.kills; }
+            if (ships[i].c->type == TYPE_CV) {
+                int tm = ships[i].team;
+                cv[tm]++; cv_sunk[tm] += ships[i].sinking; cv_kills[tm] += ships[i].st.kills;
+                cv_bombs[tm] += ships[i].st.bombs; cv_bombh[tm] += ships[i].st.bomb_hits;
+                cv_torps[tm] += ships[i].st.torps; cv_torph[tm] += ships[i].st.torp_hits;
+                cv_lost[tm] += ships[i].st.planes_lost; cv_dealt[tm] += ships[i].st.dealt;
+            }
+            aa_down[ships[i].team] += ships[i].st.planes_down;
         }
         sum_t += t; sum_minr += minr; sum_ground += groundings; sum_edge += edges; sum_ram += rams;
         sum_secs += sec;
@@ -274,6 +292,10 @@ int main(int argc, char **argv)
     printf("torpedoes: Allies %ld launched, %ld hits (%.1f%%) | Axis %ld launched, %ld hits (%.1f%%)\n",
            tot_torps[0], tot_torph[0], tot_torps[0] ? 100.0 * tot_torph[0] / tot_torps[0] : 0.0,
            tot_torps[1], tot_torph[1], tot_torps[1] ? 100.0 * tot_torph[1] / tot_torps[1] : 0.0);
+    for (int tm = 0; tm < 2; tm++)
+        if (cv[tm])
+            printf("carriers (%s): %ld sailed, %ld sunk | bombs %ld, %ld hits | air torpedoes %ld, %ld hits | %ld ships sunk, damage %.0f | planes lost %ld; enemy planes downed by this side's guns %ld\n",
+                   tm ? "Axis" : "Allies", cv[tm], cv_sunk[tm], cv_bombs[tm], cv_bombh[tm], cv_torps[tm], cv_torph[tm], cv_kills[tm], cv_dealt[tm], cv_lost[tm], aa_down[tm]);
     if (subs || tot_dcs) {
         double st = sub_time[0] + sub_time[1] + sub_time[2];
         printf("submarines: %ld sailed, %ld sunk, %ld ships sunk by them | surfaced %.0f%%, periscope %.0f%%, deep %.0f%% | depth charges %ld dropped, %ld damaging\n",

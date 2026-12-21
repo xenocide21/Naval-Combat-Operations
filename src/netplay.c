@@ -14,9 +14,10 @@
 #include "sub.h"
 #include "shipsel.h"
 #include "torpedo.h"
+#include "air.h"
 
 int net_role = NET_OFF;
-uint8_t net_fire_count, net_sec_count, net_torp_count, net_dc_count;
+uint8_t net_fire_count, net_sec_count, net_torp_count, net_dc_count, net_air_count;
 
 /* ---------------------------------------------------------------- network play
  * Orion NetCart sessions: up to 4 consoles, one player each, one screen each.
@@ -27,7 +28,7 @@ uint8_t net_fire_count, net_sec_count, net_torp_count, net_dc_count;
  * itself and eases them toward the host's figures, so motion stays smooth
  * with internet latency. Packet layouts: NETPLAY.md. */
 enum { PK_START = 'G', PK_CMD = 'C', PK_PICK = 'P', PK_SETUP = 'U',
-       PK_STATE = 'S', PK_SHOTS = 'F', PK_TORPS = 'T', PK_DCS = 'D', PK_LOBBY = 'L' };
+       PK_STATE = 'S', PK_SHOTS = 'F', PK_TORPS = 'T', PK_DCS = 'D', PK_LOBBY = 'L', PK_AIR = 'A' };
 
 int setup_class[NET_MAX_NODES];
 unsigned setup_conf;
@@ -42,7 +43,8 @@ static float net_state_timer;
 float net_msg_timer;
 static uint16_t net_state_seq, net_last_seq;
 static bool net_have_seq;
-static uint8_t host_last_fire[NET_MAX_NODES], host_last_sec[NET_MAX_NODES], host_last_torp[NET_MAX_NODES], host_last_dc[NET_MAX_NODES];
+static uint8_t host_last_fire[NET_MAX_NODES], host_last_sec[NET_MAX_NODES], host_last_torp[NET_MAX_NODES], host_last_dc[NET_MAX_NODES], host_last_air[NET_MAX_NODES];
+static float net_air_timer;
 char net_msg[40];
 
 typedef struct { uint8_t b[NET_MTU]; int n; } pk_t;
@@ -66,7 +68,7 @@ void net_queue_shot(int idx)
 {
     if (shot_qn >= 40) return;
     const shell_t *sh = &shells[idx];
-    shot_q[shot_qn++] = (shot_ev_t){ (uint8_t)sh->owner, sh->big, sh->dmg, sh->x, sh->y, sh->z, sh->vx, sh->vy, sh->vz };
+    shot_q[shot_qn++] = (shot_ev_t){ (uint8_t)sh->owner, (uint8_t)(sh->big | (sh->bomb << 1)), sh->dmg, sh->x, sh->y, sh->z, sh->vx, sh->vy, sh->vz };
 }
 
 static void net_flush_shots(void)
@@ -97,7 +99,9 @@ static void net_client_spawn_shots(rd_t *r)
         for (int i = 0; i < MAX_SHELLS; i++) {
             if (shells[i].active) continue;
             shells[i] = (shell_t){ .active = true, .x = e.x, .y = e.y, .z = e.z, .vx = e.vx, .vy = e.vy, .vz = e.vz,
-                                   .owner = e.owner, .dmg = e.dmg, .big = e.big };
+                                   .owner = e.owner, .dmg = e.dmg, .big = e.big & 1, .bomb = (e.big >> 1) & 1,
+                                   .ox = e.x, .oz = e.z, .heard = (e.big >> 1) & 1 };
+            if (e.big >> 1) break;                  /* a bomb: no gun flash or report */
             if (e.big) spawn_particle(P_FLASH, e.x, e.y + 0.5f, e.z);
             {   /* the host only sends the shell: the gun's size comes from the ship */
                 const shipclass_t *c = ships[e.owner].c;
@@ -192,13 +196,13 @@ static void new_game_net(int per_team, unsigned peers)
         node_ship[n] = idx;
         ships[idx].ai = false;                     /* a person commands it */
         ships[idx].player = -1;
-        host_last_fire[n] = host_last_sec[n] = host_last_torp[n] = host_last_dc[n] = 0;
+        host_last_fire[n] = host_last_sec[n] = host_last_torp[n] = host_last_dc[n] = host_last_air[n] = 0;
     }
     num_players = 1;
     player_ship[0] = node_ship[my_node] >= 0 ? node_ship[my_node] : 0;
     ships[player_ship[0]].player = 0;
     net_session_peers = peers;
-    net_fire_count = net_sec_count = net_torp_count = net_dc_count = 0;
+    net_fire_count = net_sec_count = net_torp_count = net_dc_count = net_air_count = 0;
     net_state_timer = 0.0f;
     net_have_seq = false;
     shot_qn = 0;
@@ -247,6 +251,8 @@ static void net_send_cmd(void)
     pk_u8(&p, net_torp_count);
     pk_u8(&p, s->tt_set);
     pk_u8(&p, s->depth_cmd); pk_u8(&p, net_dc_count); pk_u8(&p, s->dc_set);
+    /* a carrier's air order: what, where, and a count so each is given once */
+    pk_u8(&p, net_air_count); pk_u8(&p, s->order); pk_f32(&p, s->cur_x); pk_f32(&p, s->cur_z);
     net_send(host_node, p.b, p.n);
 }
 
@@ -259,7 +265,13 @@ static void net_host_apply_cmd(int node, rd_t *r)
     float rud = rd_f32(r), arel = rd_f32(r), aelev = rd_f32(r);
     uint8_t fire = rd_u8(r), sec = rd_u8(r), torp = rd_u8(r), set = rd_u8(r);
     uint8_t depth = rd_u8(r), dc = rd_u8(r), dcset = rd_u8(r);
+    uint8_t air = rd_u8(r), order = rd_u8(r);
+    float ox = rd_f32(r), oz = rd_f32(r);
     if (s->sinking || s->ai) return;
+    if (host_last_air[node] != air) {
+        host_last_air[node] = air;
+        if (order < NUM_ORDERS) air_order(si, order, clampf(ox, -MAP_HALF, MAP_HALF), clampf(oz, -MAP_HALF, MAP_HALF));
+    }
     if (tele < NUM_TELEGRAPH) s->telegraph = tele;
     s->rudder = clampf(rud, -1.0f, 1.0f);
     s->aim_rel = wrap_angle(arel);
@@ -275,6 +287,71 @@ static void net_host_apply_cmd(int node, rd_t *r)
     if (s->c->dc && dcset < s->c->dc->nset) s->dc_set = dcset;
     for (int k = 0; k < 4 && host_last_dc[node] != dc; k++) { host_last_dc[node]++; dc_pattern(si); }
     host_last_dc[node] = dc;
+}
+
+/* ---- host -> clients: aircraft, 5 times a second ---- */
+static void net_send_air(void)
+{
+    pk_t p = { .n = 0 };
+    pk_u8(&p, PK_AIR);
+    int n = 0;
+    for (int i = 0; i < MAX_FLIGHTS; i++) n += flights[i].active;
+    pk_u8(&p, n);
+    for (int i = 0; i < MAX_FLIGHTS; i++) {
+        const flight_t *f = &flights[i];
+        if (!f->active) continue;
+        pk_u8(&p, i); pk_u8(&p, f->owner); pk_u8(&p, f->sq); pk_u8(&p, f->planes);
+        pk_u8(&p, f->mission | (f->state << 4)); pk_u8(&p, (uint8_t)f->target);
+        pk_f32(&p, f->x); pk_f32(&p, f->z);
+        pk_u16(&p, (unsigned)clampf(f->y * 100.0f, 0.0f, 65535.0f));
+        pk_u16(&p, (unsigned)((wrap_angle(f->h) + PI_F) * 10000.0f));
+        pk_u16(&p, (unsigned)clampf(f->v * 100.0f, 0.0f, 65535.0f));
+    }
+    /* the carriers' squadrons: ready, rearming; launching; flight deck */
+    for (int i = 0; i < num_ships; i++) {
+        const ship_t *s = &ships[i];
+        if (s->c->type != TYPE_CV) continue;
+        pk_u8(&p, i);
+        for (int q = 0; q < MAX_SQUADRONS; q++) { pk_u8(&p, s->sq_ready[q]); pk_u8(&p, s->sq_rearm[q]); }
+        pk_u8(&p, (uint8_t)s->launch_fl); pk_u8(&p, s->launch_left);
+        pk_u8(&p, (unsigned)clampf(s->deck_t, 0.0f, 255.0f));
+    }
+    pk_u8(&p, 0xFF);
+    net_send(NET_BROADCAST, p.b, p.n);
+}
+
+static void net_client_apply_air(rd_t *r)
+{
+    bool seen[MAX_FLIGHTS] = { 0 };
+    int n = rd_u8(r);
+    for (int k = 0; k < n; k++) {
+        unsigned i = rd_u8(r), owner = rd_u8(r), sq = rd_u8(r), planes = rd_u8(r), ms = rd_u8(r), tgt = rd_u8(r);
+        float x = rd_f32(r), z = rd_f32(r);
+        float y = rd_u16(r) / 100.0f, h = rd_u16(r) / 10000.0f - PI_F, v = rd_u16(r) / 100.0f;
+        if (i >= MAX_FLIGHTS || owner >= (unsigned)num_ships || sq >= MAX_SQUADRONS || !ships[owner].c->air[sq].ac) continue;
+        flight_t *f = &flights[i];
+        if (!f->active || f->owner != owner) { memset(f, 0, sizeof(*f)); f->x = x; f->z = z; f->foe = f->escort = f->guard = -1; }
+        f->active = true; f->owner = (uint8_t)owner; f->team = (uint8_t)ships[owner].team; f->sq = (uint8_t)sq;
+        if (planes < f->planes && f->state != FS_LAND) spawn_particle(P_EXPLOSION, f->x, f->y, f->z);   /* shot down */
+        f->planes = (uint8_t)planes; f->mission = ms & 15; f->state = ms >> 4; f->target = (int8_t)tgt;
+        /* ease toward the host's position, as ships do */
+        f->x += (x - f->x) * 0.5f; f->z += (z - f->z) * 0.5f;
+        f->y = y; f->h = h; f->v = v;
+        seen[i] = true;
+    }
+    for (int i = 0; i < MAX_FLIGHTS; i++)
+        if (flights[i].active && !seen[i]) {
+            if (flights[i].state != FS_LAND && flights[i].state != FS_HOME) spawn_particle(P_EXPLOSION, flights[i].x, flights[i].y, flights[i].z);
+            flights[i].active = false;
+        }
+    for (;;) {
+        unsigned i = rd_u8(r);
+        if (i == 0xFF || i >= (unsigned)num_ships || r->i >= r->n) break;
+        ship_t *s = &ships[i];
+        for (int q = 0; q < MAX_SQUADRONS; q++) { s->sq_ready[q] = rd_u8(r); s->sq_rearm[q] = rd_u8(r); }
+        s->launch_fl = (int8_t)rd_u8(r); s->launch_left = rd_u8(r);
+        s->deck_t = rd_u8(r);
+    }
 }
 
 /* ---- host -> clients: state ---- */
@@ -335,6 +412,7 @@ static void net_send_state(void)
             pk_f32(&p, st->dealt); pk_f32(&p, st->taken); pk_u8(&p, st->kills);
             pk_u8(&p, st->torps); pk_u8(&p, st->torp_hits);
             pk_u8(&p, st->dcs); pk_u8(&p, st->dc_hits);
+            pk_u8(&p, st->bombs); pk_u8(&p, st->bomb_hits); pk_u8(&p, st->planes_lost); pk_u8(&p, st->planes_down);
         }
     }
     net_send(NET_BROADCAST, p.b, p.n);
@@ -447,6 +525,7 @@ static void net_client_apply_state(rd_t *r)
             st->dealt = rd_f32(r); st->taken = rd_f32(r); st->kills = rd_u8(r);
             st->torps = (uint8_t)rd_u8(r); st->torp_hits = (uint8_t)rd_u8(r);
             st->dcs = (uint8_t)rd_u8(r); st->dc_hits = (uint8_t)rd_u8(r);
+            st->bombs = (uint8_t)rd_u8(r); st->bomb_hits = (uint8_t)rd_u8(r); st->planes_lost = (uint8_t)rd_u8(r); st->planes_down = (uint8_t)rd_u8(r);
         }
     }
     if (gs == ST_OVER && game_state == ST_PLAY) { game_state = ST_OVER; winner = win; }
@@ -508,6 +587,9 @@ static void net_poll(void)
             break;
         case PK_DCS:
             if (net_role == NET_CLIENT && game_state != ST_TITLE) net_client_spawn_dcs(&r);
+            break;
+        case PK_AIR:
+            if (net_role == NET_CLIENT && game_state != ST_TITLE) net_client_apply_air(&r);
             break;
         case PK_LOBBY:                          /* host ended the result screen */
             if (net_role == NET_CLIENT) { game_state = ST_TITLE; menu = M_NC_SETUP; setup_mine_conf = false; }
@@ -622,6 +704,8 @@ void net_frame_end(float dt)
     net_flush_dcs();
     net_state_timer -= dt;
     if (net_state_timer <= 0.0f) { net_send_state(); net_state_timer = 1.0f / 15.0f; }
+    net_air_timer -= dt;
+    if (net_air_timer <= 0.0f) { net_send_air(); net_air_timer = 0.2f; }
 }
 
 /* Host ends the result screen: everyone back to battle setup. */

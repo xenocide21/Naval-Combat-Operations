@@ -17,6 +17,7 @@
 #include "torpedo.h"
 #include "sub.h"
 #include "tacmap.h"
+#include "air.h"
 
 /* ---------------------------------------------------------------- 2D overlay */
 
@@ -258,6 +259,23 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
                                   blink ? "^02" : "", deg, s->torp_warn_rel > 0.0f ? "PORT" : "STBD");
         }
     }
+    /* an enemy strike seen on its way in (within 15 km): how many, their bearing and range */
+    if (!s->sinking) {
+        int best = -1; float bd = 1500.0f * 1500.0f;
+        for (int i = 0; i < MAX_FLIGHTS; i++) {
+            const flight_t *f = &flights[i];
+            if (!f->active || f->team == s->team || f->mission != MS_STRIKE || (f->state != FS_OUT && f->state != FS_ATTACK)) continue;
+            float dx = f->x - s->x, dz = f->z - s->z, d = dx * dx + dz * dz;
+            if (d < bd && air_seen(s->team, f)) { bd = d; best = i; }
+        }
+        if (best >= 0) {
+            const flight_t *f = &flights[best];
+            int brg = (int)(RAD2DEG(-atan2f(f->x - s->x, f->z - s->z)) + 720.5f) % 360;
+            if (compact) rdpq_text_printf(NULL, FONT_HUD, L, top + 62, "^02AIR %d %03d", f->planes, brg);
+            else rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 66, top + 74, "^02AIRCRAFT %d  %03d %.1fkm",
+                                  f->planes, brg, sqrtf(bd) * 0.01f);
+        }
+    }
     /* torpedoes: tubes loaded, the speed setting and its range, reloads;
      * yellow while R is held (the torpedo shift) */
     if (c->torp && !s->sinking) {
@@ -290,6 +308,18 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
             rdpq_text_printf(NULL, FONT_HUD, L, top + h - 46, "%s %3.0fm%s  %sBATT %d%%^00%s",
                              DN[s->depth_cmd], s->depth, mv, bc, bat, mv[0] ? "" : "  D-PAD UP/DN DEPTH");
         }
+    } else if (!s->sinking && c->type == TYPE_CV) {
+        /* a carrier: her squadrons ready on deck, planes in the air; orders on the map */
+        int rd[MAX_SQUADRONS] = { 0 }, up = 0;
+        for (int q = 0; q < MAX_SQUADRONS; q++) { int a, re; air_counts(s, q, &rd[q], &a, &re); up += a; }
+        static const char ROLE_L[NUM_ROLES] = { 'F', 'D', 'T' };
+        char sq[32] = "";
+        int n = 0;
+        for (int q = 0; q < MAX_SQUADRONS; q++)
+            if (c->air[q].ac) n += snprintf(sq + n, sizeof(sq) - n, "%c%d ", ROLE_L[c->air[q].ac->role], rd[q]);
+        if (compact) rdpq_text_printf(NULL, FONT_HUD, L, top + h - 40, "%sUP%d", sq, up);
+        else rdpq_text_printf(NULL, FONT_HUD, L, top + h - 46, "AIR %s UP %d%s  L MAP: ORDERS", sq, up,
+                              s->deck_t > 0.0f ? "  ^02DECK OUT^00" : s->launch_fl >= 0 ? "  LAUNCHING" : "");
     } else if (!s->sinking && c->dc) {
         float cd;
         int k = sonar_nearest(s, &cd);
@@ -386,7 +416,8 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
 
 /* After the battle: the result, how long it lasted (real time, at 4x) and
  * each ship's figures: hull left, main battery and secondary hits out of
- * rounds fired, damage done (hit points x10) and ships sunk (K). Your ship
+ * rounds fired (a carrier's MAIN is her aircraft's bomb hits, and TT their
+ * torpedo hits), damage done (hit points x10) and ships sunk (K). Your ship
  * is in yellow. */
 static void draw_battle_report(void)
 {
@@ -411,10 +442,11 @@ static void draw_battle_report(void)
             bool you = false;
             for (int p = 0; p < num_players; p++) if (player_ship[p] == i) you = true;
             char tt[8] = "  -  ";
-            if (s->c->torp) snprintf(tt, sizeof(tt), "%2d/%-2d", s->st.torp_hits, s->st.torps);
+            bool cv = s->c->type == TYPE_CV;          /* a carrier: her aircraft's bombs and torpedoes */
+            if (s->c->torp || cv) snprintf(tt, sizeof(tt), "%2d/%-2d", s->st.torp_hits, s->st.torps);
             rdpq_text_printf(NULL, FONT_HUD, 14, y, "%s%-10.10s %4s %3d/%-4d%3d/%-4d%s%4d %d",
                              you ? "^01" : "", s->c->short_name, hull,
-                             s->st.hits, s->st.shots, s->st.sec_hits, s->st.sec_shots, tt,
+                             cv ? s->st.bomb_hits : s->st.hits, cv ? s->st.bombs : s->st.shots, s->st.sec_hits, s->st.sec_shots, tt,
                              (int)(s->st.dealt * 10.0f + 0.5f), s->st.kills);
             y += 10;
         }

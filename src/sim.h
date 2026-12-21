@@ -38,6 +38,7 @@ void ship_local(const ship_t *s, float wx, float wz, float *lx, float *lz);
 /* Is a world point inside the ship's hull, deckhouse, bridge, funnels or turrets? */
 bool ship_contains(const ship_t *s, float wx, float wy, float wz);
 bool island_hit(float x, float y, float z, int *which);
+int  spawn_bomb(int owner, float x, float y, float z, float vx, float vy, float vz, float dmg);
 ship_t *target_of(ship_t *s);
 int nearest_enemy(const ship_t *s, float x, float z);
 void choose_targets(void);

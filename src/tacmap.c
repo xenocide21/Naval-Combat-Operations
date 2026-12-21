@@ -14,6 +14,8 @@
 #include "sim.h"
 #include "sub.h"
 #include "damage.h"
+#include "air.h"
+#include "netplay.h"
 
 #define SWEEP_S   1.5f          /* a radar aerial's turn, game seconds (about 10 rpm real) */
 #define LEADER_S  45.0f         /* course leaders on the map: where she'll be in 3 real minutes */
@@ -62,9 +64,25 @@ void tacmap_input(ship_t *s, joypad_buttons_t *pr, joypad_inputs_t *in, float dt
         s->map_cz = clampf(s->map_cz, -MAP_HALF + half, MAP_HALF - half);
     }
 
-    /* the stick and A / B belong to the map while it is open */
+    /* a carrier's air orders: the D-pad picks one, Z gives it at the cursor */
+    if (s->c->type == TYPE_CV) {
+        if (pr->d_left)  s->order = (uint8_t)((s->order + NUM_ORDERS - 1) % NUM_ORDERS);
+        if (pr->d_right) s->order = (uint8_t)((s->order + 1) % NUM_ORDERS);
+        if (pr->z) {
+            if (net_role == NET_CLIENT) {
+                net_air_count++;                        /* the host gives it */
+                snprintf(s->ev_text, sizeof(s->ev_text), "ORDER SENT: %s", ORDER_NAME[s->order]);
+                s->ev_t = 2.0f;
+            } else {
+                air_order((int)(s - ships), s->order, s->cur_x, s->cur_z);
+            }
+        }
+        pr->d_left = pr->d_right = 0;
+    }
+
+    /* the stick, A / B and Z belong to the map while it is open */
     in->stick_x = in->stick_y = 0;
-    pr->a = pr->b = 0;
+    pr->a = pr->b = pr->z = 0;
 }
 
 /* ---------------------------------------------------------------- radar */
@@ -269,6 +287,12 @@ static void minimap_marks(int viewer, int x, int y, int size)
             int sx = (int)ch_x(&c, t->x), sy = (int)ch_y(&c, t->z);
             rect(sx - 1, sy - 1, sx + 1, sy + 1);
         }
+        for (int i = 0; i < MAX_FLIGHTS; i++) {               /* aircraft: single dots */
+            const flight_t *f = &flights[i];
+            if (!f->active || f->team != team || !air_seen(v->team, f)) continue;
+            int sx = (int)ch_x(&c, f->x), sy = (int)ch_y(&c, f->z);
+            rect(sx, sy, sx + 1, sy + 1);
+        }
     }
     /* you: a yellow square with a tick toward your heading */
     fillc(C_YOU);
@@ -453,6 +477,33 @@ void draw_full_map(int viewer, int left, int top, int w, int h)
         arrow(ch_x(&c, t->x), ch_y(&c, t->z), -sinf(t->h), -cosf(t->h), al * big, aw * big, col);
     }
 
+    /* aircraft: a small plane for each flight seen, your side's with a
+     * dotted line to where it was sent (or the ship it is after) */
+    rdpq_set_mode_fill(RGBA32(255, 255, 255, 255));
+    for (int i = 0; i < MAX_FLIGHTS; i++) {
+        const flight_t *f = &flights[i];
+        if (!f->active || !air_seen(v->team, f)) continue;
+        bool ours = f->team == v->team;
+        float fx = ch_x(&c, f->x), fy = ch_y(&c, f->z);
+        if (ours && (f->state == FS_OUT || f->state == FS_ATTACK || f->state == FS_LAUNCH) && f->mission != MS_ESCORT) {
+            float gx = f->target >= 0 ? ships[f->target].x : f->tx, gz = f->target >= 0 ? ships[f->target].z : f->tz;
+            rdpq_set_fill_color(f->mission == MS_CAP ? RGBA32(70, 150, 120, 255) : RGBA32(150, 170, 200, 255));
+            dots(fx, fy, ch_x(&c, gx), ch_y(&c, gz), 3.0f);
+        }
+        const aircraft_t *ac = flight_ac(f);
+        color_t col = ours ? (ac->role == AC_FIGHTER ? RGBA32(120, 255, 190, 255) : RGBA32(200, 235, 255, 255))
+                           : (ac->role == AC_FIGHTER ? RGBA32(255, 170, 60, 255) : RGBA32(255, 110, 90, 255));
+        rdpq_set_fill_color(col);
+        /* a plane seen from above, nose along its heading */
+        float hx = -sinf(f->h), hy = -cosf(f->h);
+        for (int k = -2; k <= 2; k++) {
+            int px = (int)lrintf(fx + hx * k * 0.8f), py = (int)lrintf(fy + hy * k * 0.8f);
+            rect(px, py, px + 1, py + 1);                         /* fuselage */
+            int wx = (int)lrintf(fx + hx * 0.8f - hy * k), wy = (int)lrintf(fy + hy * 0.8f + hx * k);
+            rect(wx, wy, wx + 1, wy + 1);                         /* wing */
+        }
+    }
+
     /* the cursor */
     rdpq_set_mode_fill(RGBA32(255, 255, 255, 255));
     int ux = (int)ch_x(&c, v->cur_x), uy = (int)ch_y(&c, v->cur_z);
@@ -472,6 +523,14 @@ void draw_full_map(int viewer, int left, int top, int w, int h)
             rdpq_text_printf(NULL, FONT_HUD, (int)ch_x(&c, t->x) + 6, (int)ch_y(&c, t->z) + 3, "%s%s",
                              t->team == v->team ? "" : "^02", t->c->short_name);
     }
+    /* zoomed in: each flight's planes, and what they are */
+    if (v->map_zoom >= 2 && !compact)
+        for (int i = 0; i < MAX_FLIGHTS; i++) {
+            const flight_t *f = &flights[i];
+            if (!f->active || !air_seen(v->team, f)) continue;
+            rdpq_text_printf(NULL, FONT_HUD, (int)ch_x(&c, f->x) + 5, (int)ch_y(&c, f->z) - 2, "%s%d %.4s",
+                             f->team == v->team ? "" : "^02", f->planes, flight_ac(f)->short_name);
+        }
     rdpq_set_scissor(0, 0, 320, 240);
 
     /* the cursor's range and bearing from you, and the ship under it */
@@ -498,7 +557,33 @@ void draw_full_map(int viewer, int left, int top, int w, int h)
         else rdpq_text_printf(NULL, FONT_HUD, px, py, " %2.0fKN %03d", fabsf(t->speed_kn), compass(sinf(t->h), cosf(t->h)));
         py += lh;
     } else py += 2 * lh;
-    if (h > 130) {
+    if (v->c->type == TYPE_CV) {
+        /* the air group: each squadron ready on deck / in the air / rearming,
+         * and the order Z will give */
+        py += h > 130 ? 4 : 0;
+        rdpq_text_printf(NULL, FONT_HUD, px, py, "^01SQ RDY UP RE"); py += lh;
+        static const char ROLE_L[NUM_ROLES] = { 'F', 'D', 'T' };
+        for (int q = 0; q < MAX_SQUADRONS; q++) {
+            if (!v->c->air[q].ac) continue;
+            int rd, up, re;
+            air_counts(v, q, &rd, &up, &re);
+            rdpq_text_printf(NULL, FONT_HUD, px, py, "%c  %3d%3d%3d", ROLE_L[v->c->air[q].ac->role], rd, up, re); py += lh;
+        }
+        if (v->deck_t > 0.0f) { rdpq_text_printf(NULL, FONT_HUD, px, py, "^02DECK OUT %ds", (int)v->deck_t); py += lh; }
+        else if (v->launch_fl >= 0) { rdpq_text_printf(NULL, FONT_HUD, px, py, "LAUNCHING %d", v->launch_left); py += lh; }
+        else py += lh;
+        rdpq_text_printf(NULL, FONT_HUD, px, py, "^01< %s >", ORDER_NAME[v->order]); py += lh;
+        if (v->ev_t > 0.0f && h > 130) { rdpq_text_printf(NULL, FONT_HUD, px, py, "%.13s", v->ev_text); py += lh; }
+        if (h > 130) {
+            rdpq_text_printf(NULL, FONT_HUD, px, top + h - 40, "D-PAD ORDER");
+            rdpq_text_printf(NULL, FONT_HUD, px, top + h - 30, "Z GIVE IT");
+            rdpq_text_printf(NULL, FONT_HUD, px, top + h - 20, "STICK A/B");
+            rdpq_text_printf(NULL, FONT_HUD, px, top + h - 10, "L CLOSE");
+        } else {
+            rdpq_text_printf(NULL, FONT_HUD, px + 100, top + 12, "YOU %d%% %2.0fKN", (int)(100.0f * v->hp / v->c->hp + 0.5f), v->speed_kn);
+            rdpq_text_printf(NULL, FONT_HUD, px, top + h - 8, "D-PAD ORDER  Z GIVE  L CLOSE");
+        }
+    } else if (h > 130) {
         py += 4;
         rdpq_text_printf(NULL, FONT_HUD, px, py, "YOU %d%%", (int)(100.0f * v->hp / v->c->hp + 0.5f)); py += lh;
         rdpq_text_printf(NULL, FONT_HUD, px, py, " %2.0fKN %03d", v->speed_kn, compass(sinf(v->h), cosf(v->h))); py += lh;

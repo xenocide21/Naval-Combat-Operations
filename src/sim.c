@@ -10,6 +10,7 @@
 #include "damage.h"
 #include "torpedo.h"
 #include "sub.h"
+#include "air.h"
 
 /* ---------------------------------------------------------------- targets */
 
@@ -74,7 +75,7 @@ bool ship_contains(const ship_t *s, float wx, float wy, float wz)
     if (s->sinking && s->sink_t > 4.0f) return false;
     if (ship_submerged(s)) return false;                  /* shells pass over a submerged boat */
     const shipclass_t *c = s->c;
-    float top = c->deck_y + fmaxf(c->super_h, 3.4f * c->k);
+    float top = c->deck_y + fmaxf(c->super_h + c->fd_h, 3.4f * c->k);
     if (wy > top || wy < -0.8f) return false;
     float qx = wx - s->x, qz = wz - s->z, hl = c->length * 0.5f;
     if (qx * qx + qz * qz > hl * hl) return false;      /* quick reject */
@@ -87,6 +88,11 @@ bool ship_contains(const ship_t *s, float wx, float wy, float wz)
         return ax <= hb * taper + 0.2f;
     }
     float k = c->k, h1 = 1.4f * k, up = wy - c->deck_y;
+    if (c->type == TYPE_CV) {                             /* hangar and flight deck, and the island */
+        if (lz >= c->fd_z0 && lz <= c->fd_z1 && ax <= hb && up < c->fd_h) return true;
+        float ix = c->island_side * hb * 0.8f;
+        return lz >= c->super_z0 && lz <= c->super_z1 && fabsf(lx - ix) <= hb * 0.16f + 0.1f && up < c->fd_h + c->super_h * 0.8f;
+    }
     if (lz >= c->super_z0 && lz <= c->super_z1 && ax <= hb * 0.7f && up < h1) return true;            /* deckhouse */
     if (lz >= c->super_z1 - 1.8f * k && lz <= c->super_z1 - 0.3f * k && ax <= hb * 0.45f && up < c->super_h)
         return true;                                                                                       /* bridge tower */
@@ -116,7 +122,7 @@ bool island_hit(float x, float y, float z, int *which)
 
 void spawn_particle(int type, float x, float y, float z)
 {
-    static const float LIFE[] = { 1.6f, 0.9f, 1.0f, 0.25f, 0.8f };
+    static const float LIFE[] = { 1.6f, 0.9f, 1.0f, 0.25f, 0.8f, 1.2f };
     for (int i = 0; i < MAX_PARTICLES; i++) {
         if (!parts[i].active) {
             parts[i] = (particle_t){ .active = true, .type = type, .x = x, .y = y, .z = z, .t = 0.0f, .life = LIFE[type] };
@@ -146,11 +152,28 @@ static int spawn_shell(int owner, float x, float y, float z, float yaw, float el
     return -1;
 }
 
+/* A bomb dropped by one of carrier `owner`'s planes (air.c): it falls and
+ * strikes like a shell. */
+int spawn_bomb(int owner, float x, float y, float z, float vx, float vy, float vz, float dmg)
+{
+    for (int i = 0; i < MAX_SHELLS; i++) {
+        if (!shells[i].active) {
+            shells[i] = (shell_t){ .active = true, .x = x, .y = y, .z = z, .vx = vx, .vy = vy, .vz = vz,
+                                   .owner = owner, .dmg = dmg, .big = true, .bomb = true, .ox = x, .oz = z,
+                                   .pen0 = 1000.0f, .maxr = 1000.0f, .heard = true };
+            if (net_role == NET_HOST) net_queue_shot(i);
+            return i;
+        }
+    }
+    return -1;
+}
+
 /* Armour: penetration falls from its point-blank value to 60% at the gun's
  * maximum range. A shell that can't get through the target's belt still
  * wrecks superstructure and does a quarter of its damage. */
 float armour_factor(const shell_t *sh, const ship_t *target)
 {
+    if (sh->bomb) return 1.0f;        /* a bomb comes down through the deck (deck armour isn't modelled) */
     float dx = sh->x - sh->ox, dz = sh->z - sh->oz;
     return pen_at(sh->pen0, sqrtf(dx * dx + dz * dz), sh->maxr) >= target->c->belt_mm ? 1.0f : 0.25f;
 }
@@ -608,6 +631,7 @@ void update_shells(float dt)
     }
     update_torpedoes(dt);
     update_depth_charges(dt);
+    air_update(dt);
     sonar_update(dt);
     for (int i = 0; i < MAX_PARTICLES; i++) {
         if (!parts[i].active) continue;

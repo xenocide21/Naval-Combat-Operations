@@ -4,9 +4,7 @@ Naval Combat Operations has 4 nations with 5 ships each, one per type. Teams are
 
 The game reads every ship from `src/ships.c`, so adding or changing a ship needs no other code. The real figures below are as built, or as refitted during the war, from NavWeaps and Wikipedia. Turn radii and turret training rates are approximate.
 
-**Playable now:** the 12 gun ships (battleships, cruisers, destroyers) and the 4 submarines.
-
-**In the table but locked:** carriers (they need aircraft). They show as "later" in the Playable column.
+**Playable now:** all 20: the 12 gun ships (battleships, cruisers, destroyers), the 4 carriers with their air groups, and the 4 submarines.
 
 ## Real figures
 
@@ -15,35 +13,35 @@ The game reads every ship from `src/ships.c`, so adding or changing a ship needs
 | United States | Battleship | USS Iowa | BB-61 | 270.4 m | 57,540 t | 33 kn | 9 x 16-in/50 Mark 7 | 38.7 km | 30 s | 1225 kg | 307 mm | yes |
 | United States | Cruiser | USS Baltimore | CA-68 | 205.3 m | 17,030 t | 33 kn | 9 x 8-in/55 Mark 12 | 27.5 km | 17 s | 152 kg | 152 mm | yes |
 | United States | Destroyer | USS Fletcher | DD-445 | 114.8 m | 2,924 t | 36.5 kn | 5 x 5-in/38 Mark 12 | 15.9 km | 4 s | 25 kg | 10 mm* | yes |
-| United States | Carrier | USS Essex | CV-9 | 267.0 m | 36,380 t | 33 kn | 12 x 5-in/38 | 15.9 km | 4 s | 25 kg | 102 mm | later |
+| United States | Carrier | USS Essex | CV-9 | 267.0 m | 36,380 t | 33 kn | 12 x 5-in/38 | 15.9 km | 4 s | 25 kg | 102 mm | yes |
 | United States | Submarine | USS Gato | SS-212 | 95.0 m | 2,463 t | 21 kn | 1 x 3-in/50 deck gun | 13.0 km | 4 s | 6 kg | - | yes |
 | United Kingdom | Battleship | HMS King George V | 41 | 227.1 m | 42,245 t | 28 kn | 10 x 14-in/45 Mark VII | 35.3 km | 30 s | 721 kg | 374 mm | yes |
 | United Kingdom | Cruiser | HMS Belfast | C35 | 187.0 m | 11,550 t | 32 kn | 12 x 6-in/50 Mark XXIII | 23.3 km | 8 s | 51 kg | 114 mm | yes |
 | United Kingdom | Destroyer | HMS Tartar | F43 | 115.1 m | 2,520 t | 36 kn | 6 x 4.7-in/45 QF Mark XII (A, B, Y) | 15.5 km | 5 s | 23 kg | 10 mm* | yes |
-| United Kingdom | Carrier | HMS Ark Royal | 91 | 243.8 m | 27,720 t | 31 kn | 16 x 4.5-in | 19.0 km | 5 s | 25 kg | 114 mm | later |
+| United Kingdom | Carrier | HMS Ark Royal | 91 | 243.8 m | 27,720 t | 31 kn | 16 x 4.5-in | 19.0 km | 5 s | 25 kg | 114 mm | yes |
 | United Kingdom | Submarine | HMS Upholder | P37 | 58.2 m | 740 t | 11.25 kn | 1 x 12-pdr deck gun | 10.0 km | 4 s | 5.7 kg | - | yes |
 | Germany | Battleship | Bismarck | - | 251.0 m | 50,300 t | 30 kn | 8 x 38 cm SK C/34 | 36.5 km | 26 s | 800 kg | 320 mm | yes |
 | Germany | Cruiser | Prinz Eugen | - | 212.5 m | 18,750 t | 32 kn | 8 x 20.3 cm SK C/34 | 33.5 km | 13 s | 122 kg | 80 mm | yes |
 | Germany | Destroyer | Z1 Leberecht Maass | - | 119.0 m | 3,156 t | 38 kn | 5 x 12.7 cm SK C/34 | 17.4 km | 6 s | 28 kg | 10 mm* | yes |
-| Germany | Carrier | Graf Zeppelin | - | 262.5 m | 33,550 t | 33.8 kn | 16 x 15 cm SK C/28 | 23.0 km | 7.5 s | 45.3 kg | 100 mm | later |
+| Germany | Carrier | Graf Zeppelin | - | 262.5 m | 33,550 t | 33.8 kn | 16 x 15 cm SK C/28 | 23.0 km | 7.5 s | 45.3 kg | 100 mm | yes |
 | Germany | Submarine | U-47 | - | 66.5 m | 1,040 t | 17.9 kn | 1 x 8.8 cm SK C/35 deck gun | 11.5 km | 4 s | 9 kg | - | yes |
 | Japan | Battleship | Yamato | - | 263.0 m | 72,800 t | 27 kn | 9 x 46 cm/45 Type 94 | 42.0 km | 40 s | 1460 kg | 410 mm | yes |
 | Japan | Cruiser | Mogami | - | 200.6 m | 15,057 t | 35 kn | 10 x 20 cm/50 3rd Year Type No. 2 | 29.0 km | 15 s | 126 kg | 100 mm | yes |
 | Japan | Destroyer | Yukikaze | - | 118.5 m | 2,490 t | 35 kn | 6 x 12.7 cm/50 Type 3 | 18.4 km | 7 s | 23 kg | 10 mm* | yes |
-| Japan | Carrier | Akagi | - | 260.7 m | 41,300 t | 31.2 kn | 6 x 20 cm/50, 12 x 12 cm/45 | 29.0 km | 15 s | 110 kg | 152 mm | later |
+| Japan | Carrier | Akagi | - | 260.7 m | 41,300 t | 31.2 kn | 6 x 20 cm/50, 12 x 12 cm/45 | 29.0 km | 15 s | 110 kg | 152 mm | yes |
 | Japan | Submarine | I-58 | - | 108.7 m | 3,688 t | 17.75 kn | none in July 1945 (deck gun landed for kaiten) | - | - | - | - | yes |
 
 \* Destroyers had no belt, only splinter plating; 10 mm stands in for it.
 
 Carriers and submarines:
 
-- **USS Essex**: About 90 aircraft: fighters, dive bombers, torpedo bombers
+- **USS Essex**: 36 F6F Hellcat, 36 SB2C Helldiver, 18 TBF Avenger (see Carriers and aircraft)
 - **USS Gato**: 10 x 21-in torpedo tubes (6 bow, 4 stern), 24 torpedoes; 21 knots surfaced, 9 submerged
-- **HMS Ark Royal**: About 50-60 aircraft: Swordfish torpedo bombers, Skua and Fulmar fighters
+- **HMS Ark Royal**: 18 Fulmar, 36 Swordfish (May 1941)
 - **HMS Upholder**: 6 x 21-in torpedo tubes (4 internal, 2 external), 10 torpedoes; 11.25 knots surfaced, 10 submerged
-- **Graf Zeppelin**: As if completed: 42 aircraft planned, Bf 109T fighters and Ju 87C dive bombers
+- **Graf Zeppelin**: As if completed, to the revised plan: 12 Bf 109T, 30 Ju 87C
 - **U-47**: Type VIIB: 5 x 53.3 cm torpedo tubes (4 bow, 1 stern), 14 torpedoes; 17.9 knots surfaced, 8 submerged
-- **Akagi**: 66 operational aircraft plus 25 spare: Zero fighters, Val dive bombers, Kate torpedo bombers
+- **Akagi**: 24 Zero, 18 Val, 18 Kate (Midway)
 - **I-58**: Type B3: 6 x 53.3 cm bow torpedo tubes, 19 torpedoes, 4-6 kaiten; 17.75 knots surfaced, 6.5 submerged
 
 ## Game values
@@ -118,7 +116,7 @@ Secondary guns in game terms (same rules as the main battery: range at 45 degree
 | 12 cm/45 10th Year Type (JP) | 20.6 kg | 16.0 km | 11 rpm | 1.4 s | 0.21 |
 | 20 cm/50 3rd Year Type No. 1 (JP, Akagi casemates) | 110 kg | 22.6 km | 4 rpm | 3.75 s | 1.10 |
 
-AA guns are in the table for when aircraft arrive; they don't fire yet.
+The light AA guns and the dual-purpose secondaries fire at aircraft: see Carriers and aircraft.
 
 ### Torpedoes
 
@@ -276,9 +274,74 @@ How the game uses the figures:
 - **Sweep:** the scope's trace turns once every 6 seconds of real time (1.5 s in game), about 10 rpm. This is a game figure.
 - **Sources:** all from Wikipedia. NavWeaps' radar pages could not be read. Several articles were long and only partly read, so "none" means none was named in what was read. Dates conflict for King George V's Type 271 ("Early 1941" in her refit table, "by September 1941" in the Type 271 article), so she gets only the Type 284 named in the battle.
 
+## Carriers and aircraft
+
+Each carrier has her real air group on the date in her Fit column, in squadrons of fighters, dive bombers and torpedo bombers. A squadron flies in flights of up to 12 planes (a game figure); each flight is one unit in the simulation that loses its planes one at a time.
+
+| Carrier | Fit | Fighters | Dive bombers | Torpedo bombers | Source |
+|---|---|---|---|---|---|
+| USS Essex | Philippine Sea, Jun 1944 | 36 F6F Hellcat | 36 SB2C Helldiver | 18 TBF Avenger | The class's design air group (36/36/18). Her own June 1944 numbers were not found; the types are those she flew in 1944 |
+| HMS Ark Royal | Pursuit of Bismarck, May 1941 | 18 Fulmar | - | 36 Swordfish | Wikipedia, Ark Royal in 1941. Her strike on Bismarck was 15 Swordfish |
+| Graf Zeppelin | as planned | 12 Bf 109T | 30 Ju 87C | - | The revised plan, Fi 167s dropped (the first plan was 12 Bf 109, 10 Ju 87, 20 Fi 167) |
+| Akagi | Midway, Jun 1942 | 24 Zero | 18 Val | 18 Kate | Midway (in December 1941 she had 21/18/27) |
+
+Aircraft (speeds in knots; firepower in rifle-calibre gun equivalents: a 7.7 mm or .303 = 1, a .50 or 13 mm = 2.5, a 20 mm cannon = 5, a game figure for air combat):
+
+| Aircraft | Role | Cruise | Top | Weapon | Guns | Rear guns |
+|---|---|---|---|---|---|---|
+| F6F Hellcat | fighter | 205* | 340 | - | 15 | - |
+| SB2C Helldiver | dive bomber | 137 | 256 | 454 kg bomb | 10 | 2 |
+| TBF Avenger | torpedo bomber | 187 | 242 | Mark 13 torpedo | 6 | 3.5 |
+| Fairey Fulmar | fighter | 204 | 236 | - | 8 | - |
+| Fairey Swordfish | torpedo bomber | 93* | 124 | Mark XII torpedo | 1 | 1 |
+| Bf 109T | fighter | 180* | 300* | - | 12 | - |
+| Ju 87C | dive bomber | 150* | 210* | 500 kg bomb | 2 | 1 |
+| A6M2 Zero | fighter | 180 | 288 | - | 12 | - |
+| D3A1 Val | dive bomber | 160 | 235 | 250 kg bomb | 2 | 1 |
+| B5N2 Kate | torpedo bomber | 140 | 204 | Type 91 torpedo | - | 1 |
+
+Aerial torpedoes:
+
+| Torpedo | Speed | Range | Warhead |
+|---|---|---|---|
+| US Mark 13 | 33.5 kn | 5,760 m | 181 kg |
+| British Mark XII | 40 / 37 kn | 1,372 / 3,200 m | 176 kg |
+| Japanese Type 91 | 42 kn | 2,000 m | 235 kg |
+
+\* Game figure: not found in the sources read; set from the aircraft's top speed and its contemporaries.
+
+**Flying:**
+
+- **Orders:** on the full map (L), the D-pad picks TORPEDO, DIVE, ESCORT, CAP or RECALL, and Z gives it at the cursor. A strike sent at a ship goes after her; one sent at empty sea searches 6 km round that point for 2 minutes (both game figures). ESCORT sends fighters with the last strike launched; CAP patrols the point, or stays over a friendly ship if sent onto one. RECALL brings every flight home.
+- **Launch and landing:** one plane takes off every 30 s and one lands every 45 s (real time), and the deck does one at a time: no launch while a flight is landing and the other way round. Back on board, a squadron's planes are refuelled and rearmed in 20 minutes. All three are game figures: no source for them was found.
+- **Torpedo bombers** come down to 30 m and drop inside 1 km (or 60% of the torpedo's range if that is less), on a lead for the target's course and speed. Each pilot's aim is off by up to 5 degrees (a game figure).
+- **Dive bombers** find the target from 1,200 m, then dive one at a time and release about 450 m up; the bomb falls as a shell does, aimed at where the ship will be, most within 40 m of the aim and none beyond 90 m (a game figure). A bomb does its weight / 40 in damage and comes through the deck: deck armour is not modelled yet, so a bomb is never stopped by armour (a game simplification).
+- **Fighters** on patrol go after enemy flights their side can see, bombers first: 30 km away if a ship on their side has radar, 7.5 km if not (game figures). Escorts take on the fighters that come at their strike.
+- **Air combat** (game figures): a fighter flight shoots down 0.016 planes a second per fighter with 10 guns, times the ratio of the two types' top speeds (between 0.6 and 1.6), half as much again against bombers. Bombers' rear gunners shoot back.
+- **Carriers hit:** a bomb that hits a carrier wrecks 1 to 4 planes on board and puts her flight deck out of action for 60 s; a heavy shell through her deck, a quarter of the time, wrecks one and closes the deck for 20 s (game figures).
+- **Endurance:** a flight stays up 100 minutes at most, fighter patrols 40 minutes; a flight whose carrier has sunk lands on another carrier of its side, or ditches (game figures).
+- **The AI air officer** keeps a fighter patrol over the middle of the fleet, sends torpedo or dive bombers (whichever has more ready) at the best target within 70 km (carriers first, then battleships), and sends fighters with each strike. An AI carrier stays 25 km from the enemy, 8 km behind her own fleet.
+
+**Anti-aircraft fire:** every ship's light AA and dual-purpose guns fire at each enemy flight in their reach, shared among the flights. Planes brought down a second = guns x rounds a second / rounds per plane, times 0.3 for the guns that bear and keep firing (a game figure).
+
+| Gun | Rate (per barrel) | Effective reach | Rounds per plane |
+|---|---|---|---|
+| 40 mm Bofors | 90 rpm (80-100) | 3.8 km | 1,500* |
+| 2-pdr pom-pom | 115 rpm | 3.5 km | 1,500* |
+| 3.7 cm SK C/30 | 30 rpm (semi-automatic) | 2 km | 1,500* |
+| 25 mm Type 96 | 110 rpm | 3 km | 1,500 |
+| 20 mm Oerlikon | 285 rpm (250-320) | 0.9 km | 2,500* |
+| 2 cm C/30 | 120 rpm | 2.2 km | 2,500* |
+| 2 cm Flakvierling | 200 rpm | 2.2 km | 2,500* |
+| 13.2 mm Type 93 | 450 rpm | 1 km | 2,500* |
+| 0.5-in Vickers MG | 525 rpm (450-600) | 0.7 km* | 2,500* |
+| Dual-purpose guns (5-in/38, 5.25-in, 4.5-in, 4-in, 10.5 cm, 12.7 cm, 12 cm; Fletcher's main battery) | their rate above | 8 km* | 1,000; 140 with the proximity fuze |
+
+\* Game figure. The 5-in/38's 1,000 rounds per plane without the proximity (VT) fuze is from Wikipedia, as are the Type 96's 1,500 and the VT fuze's sevenfold improvement; US ships fitted in 1944 or later have VT fuzes (first used in action in January 1943; Fletcher's November 1942 fit has none). The 15 cm, 15.5 cm and 20 cm secondaries were not anti-aircraft guns. King George V's UP rocket mounts are not modelled (they proved nearly useless).
+
 ## Fleets
 
 - **Picking:** players 1 and 3 pick Allied ships, and players 2 and 4 pick Axis ships, with the D-pad up and down in the setup screens. In NetCart games, each console picks for its own seat.
 - **AI ships:** they fill the rest of each fleet.
   - An AI ship facing a human gets that ship's counterpart: the same type from the opposing navy, US against Japan and UK against Germany.
-  - Other AI slots go battleship, cruiser, destroyer, submarine, destroyer.
+  - Other AI slots go battleship, carrier, destroyer, cruiser, submarine. A carrier starts 4 km behind her fleet.

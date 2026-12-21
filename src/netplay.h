@@ -10,14 +10,14 @@
 #include <stdbool.h>
 #include "netcart.h"
 
-#define NET_VERSION 9
+#define NET_VERSION 10
 #define NET_GAME_ID 0x4E434F31u     /* "NCO1": NetCart lists only lobbies of this game */
 
 /* The host runs the battle; guests send commands and show the host's state.
  * NET_OFF = local play. */
 enum { NET_OFF, NET_HOST, NET_CLIENT };
 extern int net_role;
-extern uint8_t net_fire_count, net_sec_count, net_torp_count, net_dc_count;   /* guest: fire commands sent */
+extern uint8_t net_fire_count, net_sec_count, net_torp_count, net_dc_count, net_air_count;   /* guest: fire commands sent */
 
 /* battle setup, after a NetCart lobby starts: each seat's ship and whether
  * it has confirmed; a new map (round) makes everyone confirm again */

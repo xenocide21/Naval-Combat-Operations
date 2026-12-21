@@ -11,6 +11,7 @@
 #include "torpedo.h"
 #include "sub.h"
 #include "tacmap.h"
+#include "air.h"
 
 /* ---------------------------------------------------------------- input */
 
@@ -136,6 +137,29 @@ void scripted_pad(int si, float t, float dt)
         }
     }
 #endif
+    /* a carrier: air orders on the map. Torpedo strike on the enemy at 4 s,
+     * dive bombers at 97 s, the map open again from 200 s */
+    if (s->c->type == TYPE_CV) {
+        int ni = nearest_enemy(s, s->x, s->z);
+        const ship_t *en = ni >= 0 ? &ships[ni] : NULL;
+        static int step;
+        static const float AT[] = { 1.0f, 4.0f, 10.0f, 95.0f, 96.0f, 97.0f, 100.0f, 200.0f };
+        if (step < 8 && t >= AT[step]) {
+            if (step == 1 || step == 5) pr.z = 1;
+            else if (step == 4) pr.d_right = 1;
+            else pr.l = 1;
+            step++;
+        }
+        joypad_inputs_t in = {0};
+        if (s->map_open && en) {
+            float dx = en->x - s->cur_x, dz = en->z - s->cur_z;
+            if (dx * dx + dz * dz > 100.0f) { in.stick_x = (int8_t)clampf(-dx * 0.1f, -70, 70); in.stick_y = (int8_t)clampf(dz * 0.1f, -70, 70); }
+        }
+        static int tp;
+        if (tp < 1 && t > 1.0f) { pr.c_up = 1; tp++; }
+        apply_pad(si, pr, hd, in, dt);
+        return;
+    }
     /* submarine: periscope depth early on; deep from 40 s to 55 s of every minute */
     if (is_sub(s)) {
         float cyc = fmodf(t, 60.0f);

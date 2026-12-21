@@ -38,6 +38,7 @@
 #include "sim.h"
 #include "torpedo.h"
 #include "sub.h"
+#include "air.h"
 
 #define THINK_S       0.5f       /* navigation check interval */
 #define RETARGET_S    4.0f       /* target choice interval */
@@ -653,6 +654,88 @@ static void sub_captain(int si, float dt)
     if (b->tt_t <= 0.0f) { b->tt_t = 1.0f; torpedoes(si); }
 }
 
+/* ---------------------------------------------------------------- the carrier captain */
+
+/* A carrier keeps out of gun range, 25 km or more from the nearest enemy,
+ * stationed behind her own fleet; her air officer (air.c) runs the air
+ * group. Her guns fire on anything that comes close. */
+#define CV_STANDOFF  2500.0f
+#define CV_BEHIND    800.0f
+
+static void carrier_captain(int si, float dt)
+{
+    ship_t *s = &ships[si];
+    ai_state_t *b = &s->brain;
+    air_ai(si, dt);
+    b->think -= dt;
+    if (b->think <= 0.0f) {
+        b->think = THINK_S;
+        int ni = nearest_enemy(s, s->x, s->z);
+        float fx = 0.0f, fz = 0.0f, ex = 0.0f, ez = 0.0f;
+        int nf = 0, ne = 0;
+        for (int i = 0; i < num_ships; i++) {
+            const ship_t *o = &ships[i];
+            if (o->sinking || i == si) continue;
+            if (o->team == s->team) { fx += o->x; fz += o->z; nf++; }
+            else if (ship_targetable(s->team, o)) { ex += o->x; ez += o->z; ne++; }
+        }
+        float want_h = s->h;
+        b->want_tele = 0;
+        float ed = 1e30f;
+        if (ni >= 0) ed = dist_to(s, &ships[ni]);
+        if (ni >= 0 && ed < CV_STANDOFF) {
+            want_h = atan2f(s->x - ships[ni].x, s->z - ships[ni].z);       /* away */
+        } else if (nf) {
+            fx /= nf; fz /= nf;
+            /* station: behind the fleet, on the side away from the enemy */
+            float dx = 0.0f, dz = s->team ? -1.0f : 1.0f;
+            if (ne) {
+                ex /= ne; ez /= ne;
+                float l = sqrtf((ex - fx) * (ex - fx) + (ez - fz) * (ez - fz));
+                if (l > 1.0f) { dx = (ex - fx) / l; dz = (ez - fz) / l; }
+            }
+            float px = fx - dx * CV_BEHIND, pz = fz - dz * CV_BEHIND;
+            float sx = px - s->x, sz = pz - s->z, sd = sqrtf(sx * sx + sz * sz);
+            if (sd > 200.0f) want_h = atan2f(sx, sz);
+            else { want_h = atan2f(dx, dz); b->want_tele = 4; }               /* on station: half speed */
+        } else if (ni >= 0) {
+            /* alone: hold off at about the stand-off distance, toward the middle of the sea */
+            if (ed < CV_STANDOFF * 1.5f) want_h = atan2f(s->x - ships[ni].x, s->z - ships[ni].z);
+            else { want_h = atan2f(-s->x, -s->z); b->want_tele = 4; }
+        }
+        /* not into a corner: turn in from the edge of the sea */
+        float edge = MAP_HALF - 500.0f;
+        if (fabsf(s->x) > edge || fabsf(s->z) > edge) {
+            float in = atan2f(-s->x, -s->z);
+            if (fabsf(wrap_angle(want_h - in)) > DEG2RAD(80.0f)) want_h = in + (wrap_angle(want_h - in) > 0.0f ? DEG2RAD(80.0f) : -DEG2RAD(80.0f));
+        }
+        avoid_subs(s, &want_h);
+        {
+            float comb, eta;
+            if (!NO_EVADE && torp_threat(s, &comb, &eta) && eta < 60.0f) { b->evade_t = eta + 5.0f; b->evade_h = comb; }
+            if (b->evade_t > 0.0f) { b->evade_t -= THINK_S; want_h = b->evade_h; }
+        }
+        want_h = spread_out(s, want_h);
+        b->course = clear_course(s, want_h);
+    }
+    if (b->backing > 0.0f) {
+        b->backing -= dt;
+        s->telegraph = 0;
+        s->rudder = 0.0f;
+    } else {
+        if (fabsf(s->speed_kn) < 1.0f && s->telegraph > TELEGRAPH_STOP) b->stuck += dt; else b->stuck = 0.0f;
+        if (b->stuck > 2.0f) { b->backing = 6.0f; b->stuck = 0.0f; }
+        s->rudder = clampf(-wrap_angle(b->course - s->h) * 2.5f, -1.0f, 1.0f);
+        s->telegraph = b->want_tele ? b->want_tele : 6;
+    }
+    b->sec_t -= dt;
+    if (b->sec_t <= 0.0f && s->c->nsec > 0) {
+        b->sec_t = 0.25f;
+        int ni = nearest_enemy(s, s->x, s->z);
+        if (ni >= 0 && secondary_in_range(s, &ships[ni])) fire_secondary(si);
+    }
+}
+
 /* ---------------------------------------------------------------- the captain */
 
 void ai_update(int si, float dt)
@@ -661,6 +744,7 @@ void ai_update(int si, float dt)
     ai_state_t *b = &s->brain;
     if (s->sinking) return;
     if (is_sub(s)) { sub_captain(si, dt); return; }
+    if (s->c->type == TYPE_CV) { carrier_captain(si, dt); return; }
 
     /* target */
     b->retarget -= dt;

@@ -13,6 +13,7 @@
 #include "sim.h"
 #include "torpedo.h"
 #include "sub.h"
+#include "air.h"
 #include "perf.h"
 
 /* Third-person zoom levels 1-3: camera distance back and height. */
@@ -240,6 +241,67 @@ static void emit_island(const island_t *is, int SEG)
 
 static void bb_quad(float cx, float cy, float cz, float rx, float rz, float x0, float x1, float y0, float y1);
 
+/* Aircraft: each flight in formation, a V of planes behind its leader. A
+ * plane is a wing, a fuselage and a fin; far off, a flight is a dark speck. */
+static const float PLANE_RGB[NUM_NATIONS][3] = {
+    { 0.36f, 0.43f, 0.52f },     /* US: blue-grey */
+    { 0.42f, 0.44f, 0.36f },     /* UK: dark green and grey */
+    { 0.50f, 0.52f, 0.56f },     /* Germany: grey */
+    { 0.62f, 0.64f, 0.56f },     /* Japan: the Zero's light grey-green */
+};
+static void draw_flights(const float eye[3], const cull_t *cull, float rx, float rz)
+{
+    for (int i = 0; i < MAX_FLIGHTS; i++) {
+        const flight_t *f = &flights[i];
+        if (!f->active || !f->planes || !cull_visible(cull, f->x, f->z, 30.0f)) continue;
+        float ex = f->x - eye[0], ey = f->y - eye[1], ez = f->z - eye[2];
+        float d = sqrtf(ex * ex + ey * ey + ez * ez);
+        const float *col = PLANE_RGB[ships[f->owner].c->nation];
+        if (d > 600.0f) {
+            /* far off: the whole flight is one speck */
+            float s = d * 0.002f;
+            glColor3f(col[0] * 0.6f, col[1] * 0.6f, col[2] * 0.6f);
+            bb_quad(f->x, f->y, f->z, rx, rz, -s * 1.5f, s * 1.5f, -s * 0.5f, s * 0.5f);
+            continue;
+        }
+        const aircraft_t *ac = flight_ac(f);
+        float span = ac->role == AC_FIGHTER ? 1.15f : 1.5f, len = ac->role == AC_FIGHTER ? 0.9f : 1.1f;
+        float fx = sinf(f->h), fz = cosf(f->h), sx = fz, sz = -fx;    /* forward, and to the left */
+        /* close in, each plane is a wing, a fuselage and a fin; further
+         * out, a speck a few pixels across (a plane is under 2 pixels wide
+         * beyond 150 m... 1.5 km) */
+        bool full = d < 150.0f;
+        float sp = fmaxf(0.4f, d * 0.003f);
+        glColor3f(col[0], col[1], col[2]);
+        for (int k = 0; k < f->planes; k++) {
+            int row = (k + 1) / 2;
+            float side = (k & 1) ? -1.0f : 1.0f;
+            float back = row * 2.2f, across = row * 2.6f * side;
+            float px = f->x - fx * back + sx * across, pz = f->z - fz * back + sz * across;
+            float py = f->y + row * 0.4f;
+            if (py < 0.5f) py = 0.5f;
+            /* none right by the camera: they'd fill the view, and cutting
+             * them at the near plane is slow */
+            float qx = px - eye[0], qy = py - eye[1], qz = pz - eye[2];
+            if (qx * qx + qy * qy + qz * qz < 12.0f * 12.0f) continue;
+            if (!full) { bb_quad(px, py, pz, rx, rz, -sp, sp, -sp * 0.35f, sp * 0.35f); continue; }
+            glColor3f(col[0], col[1], col[2]);
+            /* wing */
+            float wx = sx * span * 0.5f, wz = sz * span * 0.5f, cx = fx * 0.14f, cz = fz * 0.14f;
+            wv(px + wx + cx, py, pz + wz + cz); wv(px - wx + cx, py, pz - wz + cz);
+            wv(px - wx - cx, py, pz - wz - cz); wv(px + wx - cx, py, pz + wz - cz);
+            /* fuselage, seen from the side */
+            float lx = fx * len * 0.5f, lz = fz * len * 0.5f;
+            glColor3f(col[0] * 0.75f, col[1] * 0.75f, col[2] * 0.75f);
+            wv(px + lx, py - 0.07f, pz + lz); wv(px - lx, py - 0.05f, pz - lz);
+            wv(px - lx, py + 0.07f, pz - lz); wv(px + lx, py + 0.09f, pz + lz);
+            /* fin */
+            wv(px - lx, py, pz - lz); wv(px - lx * 0.6f, py, pz - lz * 0.6f);
+            wv(px - lx * 0.75f, py + 0.25f, pz - lz * 0.75f); wv(px - lx, py + 0.25f, pz - lz);
+        }
+    }
+}
+
 /* Shells and particles are camera-facing quads, culled to the view. Shells
  * are only drawn where they'd be at least a pixel or so on screen. */
 static void draw_effects(const float eye[3], const cull_t *cull)
@@ -286,6 +348,11 @@ static void draw_effects(const float eye[3], const cull_t *cull)
             glColor3f(0.55f, 0.48f, 0.35f);
             bb_quad(p->x, p->y, p->z, rx, rz, -s, s, -0.5f, 1.5f);
             break; }
+        case P_FLAK: {      /* a shell bursting: a dark puff that spreads */
+            float s = 0.7f + f * 1.6f, g = 0.12f + f * 0.25f;
+            glColor3f(g, g, g);
+            bb_quad(p->x, p->y, p->z, rx, rz, -s, s, -s, s);
+            break; }
         }
     }
     /* torpedo tracks: the wake a steam torpedo leaves on the surface, a
@@ -301,6 +368,7 @@ static void draw_effects(const float eye[3], const cull_t *cull)
         wv(tp->x - sx * w, y, tp->z - sz * w); wv(tp->x + sx * w, y, tp->z + sz * w);
         wv(bx + sx * w * 2.5f, y, bz + sz * w * 2.5f); wv(bx - sx * w * 2.5f, y, bz - sz * w * 2.5f);
     }
+    draw_flights(eye, cull, rx, rz);
     /* fires aboard: flickering flames and a column of smoke leaning downwind */
     for (int i = 0; i < num_ships; i++) {
         const ship_t *s = &ships[i];

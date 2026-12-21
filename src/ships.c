@@ -9,37 +9,39 @@
 #include <GL/gl.h>
 #include <math.h>
 #include "game.h"
+#include "air.h"
 
 /* ---------------------------------------------------------------------------
  * The ship data table: 4 nations x 5 types, in SHIPS[nation * 5 + type].
  * Real figures (length, displacement, speed, gun range, reload, shell weight,
  * belt armour) are as built or as refitted for the war; SHIPS.md lists them
  * with sources. ships_init() turns them into game values. Turn radii and
- * turret training rates are approximate. Carriers are in the table for the
- * shipyard but are not playable until aircraft exist.
+ * turret training rates are approximate. Carriers fly their real air groups
+ * (air.c).
  * ------------------------------------------------------------------------- */
 #define GREY(v)  { v, v + 0.02f, v + 0.04f }
 #define TUR(zz, yy, ff, bb, ww, dd) { .z = zz, .y = yy, .facing = ff, .barrels = bb, .w = ww, .d = dd }
 #define FWD 0.0f
 #define AFT PI_F
 /* secondary guns, mounts, AA groups (see secgun_t, secmount_def_t, aagroup_t) */
-#define SECGUN(nm, cal, kg, km, r) { .name = nm, .caliber_mm = cal, .shell_kg = kg, .range_km = km, .rpm = r }
+#define SECGUN(nm, cal, kg, km, r, a) { .name = nm, .caliber_mm = cal, .shell_kg = kg, .range_km = km, .rpm = r, .aa = a }
 #define PAIR(zz, xx, yy, g, b)       { .z = zz, .x = xx, .y = yy, .gun = g, .barrels = b, .kind = SEC_PAIR }
 #define SIDE(zz, xx, yy, g, b)       { .z = zz, .x = xx, .y = yy, .gun = g, .barrels = b, .kind = SEC_SIDE }
 #define TRAIN(zz, xx, yy, ff, g, b)  { .z = zz, .x = xx, .y = yy, .facing = ff, .gun = g, .barrels = b, .kind = SEC_TRAIN }
 #define AAG(n, per, cal, nm)         { .guns = n, .per_mount = per, .caliber_mm = cal, .name = nm }
 /* the guns, from their real figures: shell, range at 45 degrees (or maximum
- * elevation), sustained rounds per minute per gun */
-#define G_US_5IN38   SECGUN("5-in/38 Mk 12", 127.0f, 25.0f, 15.9f, 15.0f)
-#define G_UK_525     SECGUN("5.25-in QF Mk I", 133.0f, 36.3f, 22.0f, 7.5f)
-#define G_UK_4IN     SECGUN("4-in QF Mk XVI", 102.0f, 15.9f, 18.15f, 15.0f)
-#define G_UK_45IN    SECGUN("4.5-in QF Mk I", 114.0f, 24.9f, 18.97f, 12.0f)
-#define G_DE_15CM    SECGUN("15 cm SK C/28", 149.1f, 45.3f, 23.0f, 7.5f)
-#define G_DE_105     SECGUN("10.5 cm SK C/33", 105.0f, 15.1f, 17.6f, 15.0f)
-#define G_JP_155     SECGUN("15.5 cm/60 3rd Year Type", 155.0f, 55.87f, 27.4f, 5.0f)
-#define G_JP_127HA   SECGUN("12.7 cm/40 Type 89", 127.0f, 23.0f, 14.8f, 12.0f)
-#define G_JP_12CM    SECGUN("12 cm/45 10th Year Type", 120.0f, 20.6f, 16.0f, 11.0f)
-#define G_JP_20CM    SECGUN("20 cm/50 3rd Year Type No. 1", 200.0f, 110.0f, 22.6f, 4.0f)
+ * elevation), sustained rounds per minute per gun, and whether it was a
+ * dual-purpose (anti-aircraft) gun: the 15 cm, 15.5 cm and 20 cm were not */
+#define G_US_5IN38   SECGUN("5-in/38 Mk 12", 127.0f, 25.0f, 15.9f, 15.0f, true)
+#define G_UK_525     SECGUN("5.25-in QF Mk I", 133.0f, 36.3f, 22.0f, 7.5f, true)
+#define G_UK_4IN     SECGUN("4-in QF Mk XVI", 102.0f, 15.9f, 18.15f, 15.0f, true)
+#define G_UK_45IN    SECGUN("4.5-in QF Mk I", 114.0f, 24.9f, 18.97f, 12.0f, true)
+#define G_DE_15CM    SECGUN("15 cm SK C/28", 149.1f, 45.3f, 23.0f, 7.5f, false)
+#define G_DE_105     SECGUN("10.5 cm SK C/33", 105.0f, 15.1f, 17.6f, 15.0f, true)
+#define G_JP_155     SECGUN("15.5 cm/60 3rd Year Type", 155.0f, 55.87f, 27.4f, 5.0f, false)
+#define G_JP_127HA   SECGUN("12.7 cm/40 Type 89", 127.0f, 23.0f, 14.8f, 12.0f, true)
+#define G_JP_12CM    SECGUN("12 cm/45 10th Year Type", 120.0f, 20.6f, 16.0f, 11.0f, true)
+#define G_JP_20CM    SECGUN("20 cm/50 3rd Year Type No. 1", 200.0f, 110.0f, 22.6f, 4.0f, false)
 
 /* Torpedoes, from NavWeaps (speed settings, fastest first, with their ranges;
  * warhead). See SHIPS.md. */
@@ -69,6 +71,26 @@ static const dctype_t DC_UK_MK7 = { "Mark VII", 132.0f, 3.0f, 4, { 15.0f, 30.0f,
 static const dctype_t DC_DE_WBD = { "WBD", 125.0f, 3.5f, 4, { 20.0f, 40.0f, 80.0f, 120.0f }, 8.0f };
 static const dctype_t DC_JP_T95 = { "Type 95", 100.0f, 1.9f, 2, { 30.0f, 60.0f }, 5.0f };
 #define SONAR_KM 2.3f     /* US WWII sonar's typical greatest range (2,500 yards); used for all */
+
+/* Aircraft, from Wikipedia (see SHIPS.md): role, crew, cruise and top speed
+ * (knots), bomb or torpedo, firepower forward and aft (rifle-calibre gun
+ * equivalents). Speeds marked "game" weren't found and are game figures.
+ * Aerial torpedoes: Mark 13 (33.5 kn, 6,300 yd, 400 lb Torpex), Mark XII
+ * (40 kn for 1,500 yd or 37 kn for 3,500 yd, 388 lb TNT), Type 91 (42 kn,
+ * 2,000 m, 235 kg). */
+static const torptype_t T_US_MK13 = { "Mark 13", 181.0f, 1, { 33.5f }, { 5760.0f }, false };
+static const torptype_t T_UK_MK12 = { "Mark XII", 176.0f, 2, { 40.0f, 37.0f }, { 1372.0f, 3200.0f }, false };
+static const torptype_t T_JP_T91 = { "Type 91", 235.0f, 1, { 42.0f }, { 2000.0f }, false };
+static const aircraft_t AC_F6F    = { "F6F Hellcat", "HELLCAT", AC_FIGHTER, 1, 205.0f, 340.0f, 0.0f, NULL, 15.0f, 0.0f };      /* cruise: game */
+static const aircraft_t AC_SB2C   = { "SB2C Helldiver", "HELLDIVER", AC_DIVE, 2, 137.0f, 256.0f, 454.0f, NULL, 10.0f, 2.0f };
+static const aircraft_t AC_TBF    = { "TBF Avenger", "AVENGER", AC_TORPEDO, 3, 187.0f, 242.0f, 0.0f, &T_US_MK13, 6.0f, 3.5f };
+static const aircraft_t AC_FULMAR = { "Fairey Fulmar", "FULMAR", AC_FIGHTER, 2, 204.0f, 236.0f, 0.0f, NULL, 8.0f, 0.0f };
+static const aircraft_t AC_SWORD  = { "Fairey Swordfish", "SWORDFISH", AC_TORPEDO, 3, 93.0f, 124.0f, 0.0f, &T_UK_MK12, 1.0f, 1.0f }; /* cruise: game */
+static const aircraft_t AC_BF109T = { "Bf 109T", "BF 109T", AC_FIGHTER, 1, 180.0f, 300.0f, 0.0f, NULL, 12.0f, 0.0f };         /* speeds: game */
+static const aircraft_t AC_JU87C  = { "Ju 87C", "JU 87C", AC_DIVE, 2, 150.0f, 210.0f, 500.0f, NULL, 2.0f, 1.0f };            /* speeds: game */
+static const aircraft_t AC_ZERO   = { "A6M2 Zero", "ZERO", AC_FIGHTER, 1, 180.0f, 288.0f, 0.0f, NULL, 12.0f, 0.0f };
+static const aircraft_t AC_D3A    = { "D3A1 Val", "VAL", AC_DIVE, 2, 160.0f, 235.0f, 250.0f, NULL, 2.0f, 1.0f };
+static const aircraft_t AC_B5N    = { "B5N2 Kate", "KATE", AC_TORPEDO, 3, 140.0f, 204.0f, 0.0f, &T_JP_T91, 0.0f, 1.0f };
 
 const char *const NATION_NAME[NUM_NATIONS] = { "UNITED STATES", "UNITED KINGDOM", "GERMANY", "JAPAN" };
 const char *const TYPE_NAME[NUM_TYPES] = { "BATTLESHIP", "CRUISER", "DESTROYER", "CARRIER", "SUBMARINE" };
@@ -130,7 +152,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
     },
     [NAT_US * 5 + TYPE_DD] = {
         .name = "USS FLETCHER", .short_name = "FLETCHER", .radar = "SG", .radar_km = 28.0f, .hull_id = "DD-445", .guns = "5 x 5-in/38 Mark 12",
-        .nation = NAT_US, .type = TYPE_DD, .playable = true,
+        .nation = NAT_US, .type = TYPE_DD, .playable = true, .main_aa = true,
         .length_m = 114.8f, .beam_m = 12.0f, .disp_t = 2924.0f, .max_knots = 36.5f,
         .range_km = 15.9f, .reload_s = 4.0f, .shell_kg = 25.0f, .caliber_mm = 127.0f, .belt_mm = 10.0f, .traverse_dps = 25.0f,
         .turret_letters = "12345", .nturrets = 5,
@@ -148,8 +170,11 @@ shipclass_t SHIPS[NUM_CLASSES] = {
     },
     [NAT_US * 5 + TYPE_CV] = {
         .name = "USS ESSEX", .short_name = "ESSEX", .radar = "SG", .radar_km = 28.0f, .hull_id = "CV-9", .guns = "12 x 5-in/38",
-        .notes = "About 90 aircraft: fighters, dive bombers, torpedo bombers",
-        .nation = NAT_US, .type = TYPE_CV,
+        .notes = "36 F6F Hellcat, 36 SB2C Helldiver, 18 TBF Avenger (the class's design air group)",
+        .nation = NAT_US, .type = TYPE_CV, .playable = true,
+        .turn_radius = 60.0f, .super_z0 = 1.0f, .super_z1 = 4.0f, .super_h = 2.6f, .funnels = 1, .funnel_z = { 2.0f },
+        .fd_z0 = -12.6f, .fd_z1 = 12.4f, .fd_h = 0.75f, .island_side = -1,
+        .air = { { &AC_F6F, 36 }, { &AC_SB2C, 36 }, { &AC_TBF, 18 } },
         .length_m = 267.0f, .beam_m = 28.3f, .disp_t = 36380.0f, .max_knots = 33.0f,
         .range_km = 15.9f, .reload_s = 4.0f, .shell_kg = 25.0f, .caliber_mm = 127.0f, .belt_mm = 102.0f,
         .hull = US_HULL, .deck = US_DECK, .superstructure = US_SUP, .turret = US_TUR,
@@ -236,8 +261,11 @@ shipclass_t SHIPS[NUM_CLASSES] = {
     },
     [NAT_UK * 5 + TYPE_CV] = {
         .name = "HMS ARK ROYAL", .short_name = "ARK ROYAL", .hull_id = "91", .guns = "16 x 4.5-in",
-        .notes = "About 50-60 aircraft: Swordfish torpedo bombers, Skua and Fulmar fighters",
-        .nation = NAT_UK, .type = TYPE_CV,
+        .notes = "36 Swordfish torpedo bombers, 18 Fulmar fighters (1941)",
+        .nation = NAT_UK, .type = TYPE_CV, .playable = true,
+        .turn_radius = 55.0f, .super_z0 = 0.5f, .super_z1 = 3.5f, .super_h = 2.4f, .funnels = 1, .funnel_z = { 1.6f },
+        .fd_z0 = -12.0f, .fd_z1 = 11.6f, .fd_h = 0.85f, .island_side = -1,
+        .air = { { &AC_FULMAR, 18 }, { NULL, 0 }, { &AC_SWORD, 36 } },
         .length_m = 243.8f, .beam_m = 28.9f, .disp_t = 27720.0f, .max_knots = 31.0f,
         .range_km = 19.0f, .reload_s = 5.0f, .shell_kg = 25.0f, .caliber_mm = 114.0f, .belt_mm = 114.0f,
         .hull = UK_HULL, .deck = UK_DECK, .superstructure = UK_SUP, .turret = UK_TUR,
@@ -324,8 +352,11 @@ shipclass_t SHIPS[NUM_CLASSES] = {
     },
     [NAT_DE * 5 + TYPE_CV] = {
         .name = "GRAF ZEPPELIN", .short_name = "G.ZEPPELIN", .hull_id = "", .guns = "16 x 15 cm SK C/28",
-        .notes = "As if completed: 42 aircraft planned, Bf 109T fighters and Ju 87C dive bombers",
-        .nation = NAT_DE, .type = TYPE_CV,
+        .notes = "As planned: 12 Bf 109T fighters, 30 Ju 87C dive bombers (the Fi 167s were dropped)",
+        .nation = NAT_DE, .type = TYPE_CV, .playable = true,
+        .turn_radius = 60.0f, .super_z0 = 0.5f, .super_z1 = 3.5f, .super_h = 2.6f, .funnels = 1, .funnel_z = { 1.8f },
+        .fd_z0 = -12.6f, .fd_z1 = 11.8f, .fd_h = 0.8f, .island_side = -1,
+        .air = { { &AC_BF109T, 12 }, { &AC_JU87C, 30 }, { NULL, 0 } },
         .length_m = 262.5f, .beam_m = 31.5f, .disp_t = 33550.0f, .max_knots = 33.8f,
         .range_km = 23.0f, .reload_s = 7.5f, .shell_kg = 45.3f, .caliber_mm = 150.0f, .belt_mm = 100.0f,
         .hull = DE_HULL, .deck = DE_DECK, .superstructure = DE_SUP, .turret = DE_TUR,
@@ -413,8 +444,11 @@ shipclass_t SHIPS[NUM_CLASSES] = {
     },
     [NAT_JP * 5 + TYPE_CV] = {
         .name = "AKAGI", .short_name = "AKAGI", .hull_id = "", .guns = "6 x 20 cm/50, 12 x 12 cm/45",
-        .notes = "66 operational aircraft plus 25 spare: Zero fighters, Val dive bombers, Kate torpedo bombers",
-        .nation = NAT_JP, .type = TYPE_CV,
+        .notes = "Midway: 24 A6M2 Zero, 18 D3A1 Val, 18 B5N2 Kate",
+        .nation = NAT_JP, .type = TYPE_CV, .playable = true,
+        .turn_radius = 60.0f, .super_z0 = 1.6f, .super_z1 = 3.4f, .super_h = 2.2f, .funnels = -1, .funnel_z = { 0.5f },
+        .fd_z0 = -12.4f, .fd_z1 = 12.0f, .fd_h = 0.8f, .island_side = 1,
+        .air = { { &AC_ZERO, 24 }, { &AC_D3A, 18 }, { &AC_B5N, 18 } },
         .length_m = 260.7f, .beam_m = 31.3f, .disp_t = 41300.0f, .max_knots = 31.2f,
         .range_km = 29.0f, .reload_s = 15.0f, .shell_kg = 110.0f, .caliber_mm = 200.0f, .belt_mm = 152.0f,
         .hull = JP_HULL, .deck = JP_DECK, .superstructure = JP_SUP, .turret = JP_TUR,
@@ -493,6 +527,7 @@ void ships_init(void)
         if (c->maxr <= 0.0f) c->shell_speed = sqrtf(GRAVITY * 1000.0f);   /* no guns (I-58): a nominal value for the reticle */
         if (!c->hull_id) c->hull_id = "";
         if (!c->notes) c->notes = "";
+        air_class_init(c);
     }
 }
 
@@ -652,6 +687,37 @@ static void emit_conning_tower(const shipclass_t *c, bool detail)
     box(-0.03f, DECK_Y + h, pz - 0.18f, 0.03f, DECK_Y + h + 0.45f, pz - 0.12f, pc);
 }
 
+/* A carrier: the hangar's sides up from the hull, the flight deck over the
+ * top, and the island (bridge, funnel and mast) on its side. */
+#define FD_Y (DECK_Y + c->fd_h)
+static void emit_carrier(const shipclass_t *c, bool detail)
+{
+    float hb = c->beam * 0.5f, z0 = c->fd_z0, z1 = c->fd_z1;
+    rgb_t side = { c->hull.r * 1.05f, c->hull.g * 1.05f, c->hull.b * 1.05f };
+    box(-hb * 0.86f, DECK_Y, z0 * 0.9f, hb * 0.86f, FD_Y - 0.08f, z1 * 0.82f, side);          /* hangar */
+    box(-hb * 0.98f, FD_Y - 0.08f, z0, hb * 0.98f, FD_Y, z1, c->deck);                       /* flight deck */
+    if (detail) {                                                                               /* deck markings: the centreline */
+        rgb_t ln = { 0.85f, 0.85f, 0.80f };
+        box(-0.04f, FD_Y, z0 + 0.5f, 0.04f, FD_Y + 0.01f, z1 - 0.5f, ln);
+    }
+    float ix = c->island_side * hb * 0.80f, iw = hb * 0.16f;
+    float ih = c->super_h, iz0 = c->super_z0, iz1 = c->super_z1;
+    box(ix - iw, FD_Y, iz0, ix + iw, FD_Y + ih * 0.55f, iz1, c->superstructure);              /* island */
+    box(ix - iw * 0.8f, FD_Y + ih * 0.55f, iz1 - (iz1 - iz0) * 0.45f, ix + iw * 0.8f, FD_Y + ih * 0.8f, iz1 - (iz1 - iz0) * 0.1f, c->superstructure);
+    rgb_t fc = { c->superstructure.r * 0.85f, c->superstructure.g * 0.85f, c->superstructure.b * 0.85f };
+    if (c->funnels) {                                                                           /* the funnel */
+        float fz = c->funnel_z[0];
+        if (c->funnels < 0)   /* Akagi: trunked out over the starboard side, below the flight deck */
+            box(-hb * 1.12f, DECK_Y + 0.2f, fz - 0.7f, -hb * 0.86f, FD_Y - 0.2f, fz + 0.7f, fc);
+        else
+            box(ix - iw * 0.7f, FD_Y + ih * 0.4f, fz - 0.55f, ix + iw * 0.7f, FD_Y + ih * 0.95f, fz + 0.55f, fc);
+    }
+    if (detail) {                                                                               /* the mast */
+        float mz = (iz0 + iz1) * 0.5f;
+        box(ix - 0.05f, FD_Y + ih * 0.8f, mz - 0.05f, ix + 0.05f, FD_Y + ih * 1.35f, mz + 0.05f, c->superstructure);
+    }
+}
+
 static void build_model(const shipclass_t *c)
 {
     bool sub = c->type == TYPE_SS;
@@ -660,7 +726,7 @@ static void build_model(const shipclass_t *c)
     m->full = glGenLists(1);
     glNewList(m->full, GL_COMPILE);
     draw_hull(c, c->dazzle);
-    if (sub) emit_conning_tower(c, true); else emit_superstructure(c, true);
+    if (sub) emit_conning_tower(c, true); else if (c->type == TYPE_CV) emit_carrier(c, true); else emit_superstructure(c, true);
     emit_secondaries(c, true);
     emit_torpedo_mounts(c);
     glEndList();
@@ -668,7 +734,7 @@ static void build_model(const shipclass_t *c)
     m->low = glGenLists(1);
     glNewList(m->low, GL_COMPILE);
     draw_hull(c, c->dazzle);
-    if (sub) emit_conning_tower(c, false); else emit_superstructure(c, false);
+    if (sub) emit_conning_tower(c, false); else if (c->type == TYPE_CV) emit_carrier(c, false); else emit_superstructure(c, false);
     emit_secondaries(c, false);
     /* fixed turret blocks so the silhouette still reads at range */
     for (int i = 0; i < c->nturrets; i++) {
@@ -692,7 +758,12 @@ static void build_model(const shipclass_t *c)
         glColor3f(c->deck.r, c->deck.g, c->deck.b);
         glVertex3f(-hb, DECK_Y, -0.5f * L); glVertex3f(hb, DECK_Y, -0.5f * L); glVertex3f(0.0f, DECK_Y, 0.5f * L);
         glEnd();
-        box(-hb * (sub ? 0.38f : 0.6f), DECK_Y, c->super_z0, hb * (sub ? 0.38f : 0.6f), DECK_Y + c->super_h, c->super_z1, c->superstructure);
+        if (c->type == TYPE_CV) {
+            box(-hb * 0.95f, DECK_Y, c->fd_z0, hb * 0.95f, DECK_Y + c->fd_h, c->fd_z1, c->deck);
+            box(c->island_side * hb * 0.8f - 0.3f, DECK_Y + c->fd_h, c->super_z0, c->island_side * hb * 0.8f + 0.3f,
+                DECK_Y + c->fd_h + c->super_h * 0.8f, c->super_z1, c->superstructure);
+        } else
+            box(-hb * (sub ? 0.38f : 0.6f), DECK_Y, c->super_z0, hb * (sub ? 0.38f : 0.6f), DECK_Y + c->super_h, c->super_z1, c->superstructure);
     }
     glEndList();
 

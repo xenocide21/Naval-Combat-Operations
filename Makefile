@@ -57,6 +57,11 @@ endif
 ifneq ($(SUB),)
   CFLAGS += -DAUTOTEST_SUB=$(SUB)
 endif
+# AIR=1 (with AUTOTEST=1 PCLASS=3): player 1's Essex and the enemy start 12 km apart; the demo
+# player orders a torpedo strike on the map, then a dive bomber strike, and opens the map later
+ifeq ($(AIR),1)
+  CFLAGS += -DAUTOTEST_AIR
+endif
 # KILLCAM=1 (with AUTOTEST=1): Bismarck starts nearly sunk, to test the kill-shot bullet cam
 ifeq ($(KILLCAM),1)
   CFLAGS += -DAUTOTEST_KILLCAM

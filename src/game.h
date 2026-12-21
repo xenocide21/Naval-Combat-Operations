@@ -70,6 +70,7 @@ typedef struct {
     float rpm;                    /* sustained rounds per minute per gun */
     /* game values, worked out by ships_init() */
     float speed, reload, damage, pen0, maxr;
+    bool aa;                      /* dual-purpose: fires at aircraft too */
 } secgun_t;
 /* One secondary mount entry, in ship units (z along the hull, +x to port,
  * y above the deck). SEC_PAIR: one mount each side at +x and -x, each firing
@@ -110,6 +111,23 @@ typedef struct {
     float set_m[MAX_DC_SETS];     /* depth settings, shallowest first, metres */
     float lethal_m;               /* splits a pressure hull within this distance */
 } dctype_t;
+
+/* Aircraft (src/air.c): a type's role, speeds and weapon, and a carrier's
+ * squadrons. Firepower is in rifle-calibre gun equivalents (a 7.7 mm or
+ * .303 = 1, a .50 or 13 mm = 2.5, a 20 mm cannon = 5): a game figure for
+ * air combat. */
+enum { AC_FIGHTER, AC_DIVE, AC_TORPEDO, NUM_ROLES };
+typedef struct {
+    const char *name;             /* e.g. "F6F-3 Hellcat" */
+    const char *short_name;       /* e.g. "HELLCAT" */
+    uint8_t role, crew;
+    float cruise_kn, max_kn;
+    float bomb_kg;                /* a dive bomber's bomb */
+    const torptype_t *torp;       /* a torpedo bomber's torpedo (its first setting is the one dropped) */
+    float guns, rear;             /* forward and rear firepower */
+} aircraft_t;
+#define MAX_SQUADRONS 3
+typedef struct { const aircraft_t *ac; uint8_t n; } squadron_t;
 
 /* Submarine depths (src/sub.c), on the D-pad. */
 enum { DEPTH_SURFACE, DEPTH_PERISCOPE, DEPTH_DEEP };
@@ -167,6 +185,7 @@ typedef struct {
     float batt_kn, batt_h;        /* battery: hours submerged at batt_kn */
     /* anti-submarine: sonar (or hydrophones) and depth charges */
     float sonar_km;               /* 0 = none */
+    bool  main_aa;                /* the main battery is dual-purpose (Fletcher's 5-in/38) */
     const dctype_t *dc;           /* NULL = no depth charges */
     /* radar on `fit`: the set searching for ships, and its range against a
      * battleship or cruiser (NULL / 0 = none; see SHIPS.md) */
@@ -176,7 +195,12 @@ typedef struct {
     uint8_t dc_racks, dc_per_rack;   /* stern racks, and charges each rolls in one pattern */
     uint8_t dc_throwers;          /* throwers (K-guns), half each side */
     float dc_throw_m;             /* how far abeam a thrower's charge lands, metres */
-    float super_z0, super_z1, super_h;
+    float super_z0, super_z1, super_h;   /* superstructure (a carrier's island) along the hull, and its height */
+    /* carriers: flight deck from fd_z0 to fd_z1 along the hull, fd_h above
+     * the hull's deck (the hangar); the island to port (+1) or starboard (-1) */
+    float fd_z0, fd_z1, fd_h;
+    int8_t island_side;
+    squadron_t air[MAX_SQUADRONS];     /* her air group on `fit`, by role (fighters, dive bombers, torpedo bombers) */
     int   funnels;
     float funnel_z[2];
     rgb_t hull, deck, superstructure, turret;
@@ -198,6 +222,10 @@ typedef struct {
      * (first gun of each turret, then the second of each, ...) */
     int nguns;
     uint8_t gun_tur[MAX_GUNS], gun_bar[MAX_GUNS];
+    /* anti-aircraft fire (air.c): each gun type's reach (units) and the
+     * planes it would bring down a second with every gun firing */
+    int aa_n;
+    float aa_r[MAX_AA_GROUPS + 2], aa_k[MAX_AA_GROUPS + 2];
 } shipclass_t;
 
 typedef struct {
@@ -213,6 +241,8 @@ typedef struct {
     uint16_t sec_shots, sec_hits;  /* secondary rounds fired, and hits */
     uint8_t torps, torp_hits;      /* torpedoes launched, and hits */
     uint8_t dcs, dc_hits;          /* depth charges dropped, and ones that did damage */
+    uint8_t bombs, bomb_hits;      /* a carrier's: bombs dropped, and hits */
+    uint8_t planes_lost, planes_down;   /* her aircraft lost; enemy aircraft her guns and fighters shot down */
     float dealt, taken;            /* damage done to enemies, and taken */
     uint8_t kills;                 /* enemy ships sunk (the last ship to hit her) */
 } battle_stats_t;
@@ -321,6 +351,17 @@ typedef struct {
     bool  map_open;
     uint8_t map_zoom;
     float map_cx, map_cz, cur_x, cur_z;
+    /* a carrier's air group (air.c): planes ready, and being refuelled and
+     * rearmed (and when they'll be ready), in each squadron; a launch in
+     * progress; the flight deck busy (seconds); the map's order choice */
+    uint8_t sq_ready[MAX_SQUADRONS], sq_rearm[MAX_SQUADRONS];
+    float sq_rearm_t[MAX_SQUADRONS];
+    int8_t launch_fl;
+    uint8_t launch_left;
+    float deck_t;
+    uint8_t order;
+    /* AA: damage her guns have done toward the next plane down, per enemy flight */
+    float aa_t;                         /* seconds to her next AA check */
 } ship_t;
 
 extern shipclass_t SHIPS[NUM_CLASSES];

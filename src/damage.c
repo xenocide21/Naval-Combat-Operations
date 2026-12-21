@@ -13,6 +13,7 @@
 #include "damage.h"
 #include "sim.h"
 #include "netplay.h"
+#include "air.h"
 
 float battle_time;
 
@@ -139,10 +140,12 @@ void damage_hit(int ti, const shell_t *sh, float lz)
     float k = sh->big ? 1.0f : 0.5f;                 /* secondary shells do less beyond their damage */
     int section = hull_section(t, lz);
     if (sh->owner >= 0 && sh->owner < num_ships) {
-        if (sh->big) ships[sh->owner].st.hits++; else ships[sh->owner].st.sec_hits++;
+        if (sh->bomb) ships[sh->owner].st.bomb_hits++;
+        else if (sh->big) ships[sh->owner].st.hits++; else ships[sh->owner].st.sec_hits++;
     }
     take_damage(ti, sh->dmg * af, section);
     if (t->sinking) return;
+    if (sh->bomb || (sh->big && pen && sh->y > c->deck_y)) air_deck_hit(ti, sh->bomb);
 
     /* a turret where the shell struck */
     for (int i = 0; i < c->nturrets; i++) {
