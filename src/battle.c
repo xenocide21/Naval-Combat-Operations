@@ -154,6 +154,10 @@ void new_game(int per_team)
     for (int p = 0; p < 4; p++) player_ship[p] = watch[p];
     num_players = perf_views;
 #endif
+#ifdef AUTOTEST_CLOSE
+    /* test build: the two flagships start 12 km apart, inside secondary range */
+    ships[0].z = -60.0f; ships[per_team].z = 60.0f; ships[0].x = ships[per_team].x = 0.0f;
+#endif
 #ifdef AUTOTEST_KILLCAM
     ships[per_team].hp = 20.0f;   /* test build: Bismarck starts nearly sunk */
 #endif

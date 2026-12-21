@@ -30,14 +30,15 @@ function png(file, w, h, rgba) {
   if (M._or_need_fullpath()) M._or_load(p, 0, 0); else { const d = M._malloc(rom.length); M.HEAPU8.set(rom, d); M._or_load(p, d, rom.length); }
   if (M._nc_enable) M._nc_enable(0);
   for (let i = 0; i < FRAMES; i++) { M._or_run(); M._or_audio_clear(); }
+  if (shotPath) { const w = M._or_fb_w(), h = M._or_fb_h(); png(shotPath, w, h, M.HEAPU8.subarray(M._or_fb(), M._or_fb() + w * h * 4)); }
   const ram = M.HEAPU32.subarray(M._or_ram() >> 2, (M._or_ram() + M._or_ram_size()) >> 2);
   let at = -1;
   for (let i = 0; i + 1 < ram.length; i++) if (ram[i] === 0x53494D43 && ram[i + 1] === 0x4845434B) { at = i; break; }
   if (at < 0) { console.error("no SIMCHECK table in RAM: build with SIMCHECK=1"); process.exit(1); }
   const n = ram[at + 2];
+  console.log(`SIM secondary rounds fired: ${ram[at + 3]}`);
   for (let k = 0; k < n; k++) {
     const e = at + 4 + k * 4;
     console.log(`SIM t=${k + 1} state=${ram[e]} ships=${ram[e + 1]} shells=${ram[e + 2]} hash=${ram[e + 3].toString(16).padStart(8, "0")}`);
   }
-  if (shotPath) { const w = M._or_fb_w(), h = M._or_fb_h(); png(shotPath, w, h, M.HEAPU8.subarray(M._or_fb(), M._or_fb() + w * h * 4)); }
 })().catch((e) => { console.error(e); process.exit(1); });

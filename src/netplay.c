@@ -209,7 +209,8 @@ static void net_send_state(void)
             float rl = s->tur[s->c->gun_tur[g]].reload[s->c->gun_bar[g]];
             pk_u8(&p, (unsigned)clampf(rl * 20.0f + 0.5f, 0.0f, 255.0f));
         }
-        pk_f32(&p, s->sec_reload);
+        for (int m = 0; m < s->c->nsec; m++)          /* each secondary mount, 1/20 s */
+            pk_u8(&p, (unsigned)clampf(s->sec_reload[m] * 20.0f + 0.5f, 0.0f, 255.0f));
         pk_u8(&p, s->telegraph); pk_u8(&p, s->sinking); pk_u8(&p, s->next_gun); pk_u8(&p, (uint8_t)(s->target & 0xFF));
     }
     net_send(NET_BROADCAST, p.b, p.n);
@@ -231,7 +232,8 @@ static void net_client_apply_state(rd_t *r)
         float trel[MAX_TURRETS], grl[MAX_GUNS];
         for (int t = 0; t < MAX_TURRETS; t++) trel[t] = rd_f32(r);
         for (int g = 0; g < s->c->nguns; g++) grl[g] = rd_u8(r) / 20.0f;
-        float sec = rd_f32(r);
+        float sec[MAX_SEC_MOUNTS];
+        for (int m = 0; m < s->c->nsec; m++) sec[m] = rd_u8(r) / 20.0f;
         unsigned tele = rd_u8(r), sinking = rd_u8(r), ng = rd_u8(r), tgt = rd_u8(r);
         /* ease toward the host's position; jump if far off */
         float ex = x - s->x, ez = z - s->z;
@@ -245,7 +247,7 @@ static void net_client_apply_state(rd_t *r)
         s->cur_elev = elev;
         for (int t = 0; t < MAX_TURRETS; t++) s->tur[t].rel = trel[t];
         for (int g = 0; g < s->c->nguns; g++) s->tur[s->c->gun_tur[g]].reload[s->c->gun_bar[g]] = grl[g];
-        s->sec_reload = sec;
+        for (int m = 0; m < s->c->nsec; m++) s->sec_reload[m] = sec[m];
         s->next_gun = ng < (unsigned)s->c->nguns ? (int)ng : 0;
         if (i != mine) {                      /* our own controls stay local */
             s->telegraph = tele < NUM_TELEGRAPH ? tele : s->telegraph;

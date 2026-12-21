@@ -399,8 +399,13 @@ static view_t compute_view(const ship_t *s)
     {   /* orbit each ship in turn, 6 seconds each */
         static float st; st += 1.0f / 30.0f;
         const ship_t *f = &ships[(int)(st / 6.0f) % num_ships];
+#ifdef SHOWCLOSE
+        float a = st * 0.5f, r = f->c->length * 0.6f;      /* close up, for checking small fittings */
+        v.eye[0] = f->x + sinf(a) * r; v.eye[1] = f->c->length * 0.22f; v.eye[2] = f->z + cosf(a) * r;
+#else
         float a = st * 0.5f, r = f->c->length * 1.1f;
         v.eye[0] = f->x + sinf(a) * r; v.eye[1] = f->c->length * 0.3f; v.eye[2] = f->z + cosf(a) * r;
+#endif
         v.at[0] = f->x; v.at[1] = 1.5f; v.at[2] = f->z;
         v.fog_end = 900.0f; v.fog_start = 600.0f; v.zfar = 920.0f;
         return v;

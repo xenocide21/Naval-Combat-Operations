@@ -102,7 +102,9 @@ void spawn_particle(int type, float x, float y, float z)
     }
 }
 
-static int spawn_shell(int owner, float x, float y, float z, float yaw, float elev, float v, float dmg, bool big)
+/* pen0: belt penetration at point blank (mm); maxr: the gun's maximum range */
+static int spawn_shell(int owner, float x, float y, float z, float yaw, float elev, float v, float dmg, bool big,
+                       float pen0, float maxr)
 {
     for (int i = 0; i < MAX_SHELLS; i++) {
         if (!shells[i].active) {
@@ -112,8 +114,7 @@ static int spawn_shell(int owner, float x, float y, float z, float yaw, float el
                 .vx = v * ce * sinf(yaw), .vy = v * sinf(elev), .vz = v * ce * cosf(yaw),
                 .owner = owner, .dmg = dmg, .big = big,
                 .ox = x, .oz = z,
-                .pen0 = big ? ships[owner].c->pen0 : 120.0f,
-                .maxr = big ? ships[owner].c->maxr : 233.0f,
+                .pen0 = pen0, .maxr = maxr,
             };
             if (net_role == NET_HOST) net_queue_shot(i);
             return i;
@@ -247,7 +248,7 @@ void fire_main(int si)
         float d_speed = srand1() * 0.008f;
         int idx = spawn_shell(si, bx, ty + sinf(s->cur_elev) * c->barrel_len, bz,
                               tyaw + d_yaw, s->cur_elev + d_elev, c->shell_speed * (1.0f + d_speed),
-                              c->main_damage, true);
+                              c->main_damage, true, c->pen0, c->maxr);
         spawn_particle(P_FLASH, bx, ty + 0.5f, bz);
         s->tur[i].reload[b] = c->main_reload;
         if (idx >= 0 && s->player >= 0) consider_bullet_cam(si, idx, idx);
@@ -256,36 +257,68 @@ void fire_main(int si)
     }
 }
 
+/* Is the target inside the range of any of the ship's secondary guns? */
 bool secondary_in_range(const ship_t *s, const ship_t *t)
 {
-    float dx = t->x - s->x, dz = t->z - s->z;
-    return sqrtf(dx * dx + dz * dz) < max_range(s->c->sec_speed) * 0.95f;
+    float dx = t->x - s->x, dz = t->z - s->z, d = sqrtf(dx * dx + dz * dz);
+    const shipclass_t *c = s->c;
+    for (int m = 0; m < c->nsec; m++)
+        if (d < c->sec_gun[c->sec[m].gun].maxr * 0.95f) return true;
+    return false;
 }
 
+/* Can secondary mount m bear on a target at bearing rel (relative to the
+ * bow)? Side mounts fire to their own side, from about 10 degrees off the
+ * bow to 10 degrees off the stern; centreline mounts train like turrets. */
+static bool sec_bears(const secmount_t *m, float rel)
+{
+    if (m->arc > 0) return rel > 0.17f && rel < PI_F - 0.17f;           /* port */
+    if (m->arc < 0) return rel < -0.17f && rel > -(PI_F - 0.17f);       /* starboard */
+    return fabsf(wrap_angle(rel - m->facing)) < 2.6f;
+}
+
+/* Secondary battery (R): every loaded mount that bears on the nearest enemy
+ * and has the range fires, each gun type aiming itself with lead. */
+#ifdef SIMCHECK
+uint32_t sim_sec_shots;   /* secondary rounds fired, for tools/simcheck.js */
+#endif
 void fire_secondary(int si)
 {
     ship_t *s = &ships[si];
+    const shipclass_t *c = s->c;
+    if (c->nsec <= 0) return;
     int ti = nearest_enemy(s, s->x, s->z);
     if (ti < 0) return;
     ship_t *t = &ships[ti];
-    if (s->c->sec_shells <= 0 || s->sec_reload > 0.0f || !secondary_in_range(s, t)) return;
-    float px, pz;
-    float e = solve_lead(s, t, s->c->sec_speed, &px, &pz);
-    if (e < 0.0f) return;
-    float yaw = atan2f(px - s->x, pz - s->z);
-    /* fire from whichever side faces the target */
-    float rel = wrap_angle(yaw - s->h);
-    float side = rel > 0.0f ? 1.0f : -1.0f;      /* +1 = port (+X local) */
-    float ox = cosf(s->h) * side * s->c->beam * 0.5f;
-    float oz = -sinf(s->h) * side * s->c->beam * 0.5f;
-    for (int i = 0; i < s->c->sec_shells; i++) {
-        float along = (i - s->c->sec_shells * 0.5f) * 1.6f;
-        float d_yaw = srand1() * 0.012f;
-        float d_elev = srand1() * 0.006f;
-        spawn_shell(si, s->x + ox + sinf(s->h) * along, 1.6f, s->z + oz + cosf(s->h) * along,
-                    yaw + d_yaw, e + d_elev, s->c->sec_speed, s->c->sec_damage, false);
+    float dx = t->x - s->x, dz = t->z - s->z, dist = sqrtf(dx * dx + dz * dz);
+    /* aim once per gun type */
+    float el[MAX_SEC_GUNS], yaw[MAX_SEC_GUNS];
+    for (int g = 0; g < MAX_SEC_GUNS; g++) {
+        el[g] = -1.0f; yaw[g] = 0.0f;
+        if (c->sec_gun[g].maxr <= 0.0f || dist > c->sec_gun[g].maxr * 0.95f) continue;
+        float px, pz;
+        el[g] = solve_lead(s, t, c->sec_gun[g].speed, &px, &pz);
+        yaw[g] = atan2f(px - s->x, pz - s->z);
     }
-    s->sec_reload = s->c->sec_reload;
+    float sh = sinf(s->h), ch = cosf(s->h), y = c->deck_y + 0.6f;
+    for (int m = 0; m < c->nsec; m++) {
+        const secmount_t *mt = &c->sec[m];
+        const secgun_t *g = &c->sec_gun[mt->gun];
+        if (s->sec_reload[m] > 0.0f || el[mt->gun] < 0.0f) continue;
+        if (!sec_bears(mt, wrap_angle(yaw[mt->gun] - s->h))) continue;
+        float mx = s->x + ch * mt->x + sh * mt->z;      /* mount position, +x = port */
+        float mz = s->z - sh * mt->x + ch * mt->z;
+        for (int b = 0; b < mt->barrels; b++) {
+            float d_yaw = srand1() * 0.012f;
+            float d_elev = srand1() * 0.006f;
+            spawn_shell(si, mx, y, mz, yaw[mt->gun] + d_yaw, el[mt->gun] + d_elev, g->speed, g->damage, false,
+                        g->pen0, g->maxr);
+        }
+        s->sec_reload[m] = g->reload;
+#ifdef SIMCHECK
+        sim_sec_shots += mt->barrels;
+#endif
+    }
 }
 
 /* ---------------------------------------------------------------- simulation */
@@ -415,7 +448,8 @@ void update_ship(ship_t *s, float dt)
     }
     float es = DEG2RAD(8.0f) * dt;
     s->cur_elev += clampf(s->aim_elev - s->cur_elev, -es, es);
-    if (s->sec_reload > 0.0f) s->sec_reload -= dt;
+    for (int m = 0; m < c->nsec; m++)
+        if (s->sec_reload[m] > 0.0f) s->sec_reload[m] -= dt;
 
     /* Wake */
     for (int i = 0; i < WAKE_POINTS; i++) s->wake_age[i] += dt;

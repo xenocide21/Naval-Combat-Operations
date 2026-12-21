@@ -40,6 +40,9 @@ int next_gun_to_fire(const ship_t *s);
 void fire_main(int si);
 bool secondary_in_range(const ship_t *s, const ship_t *t);
 void fire_secondary(int si);
+#ifdef SIMCHECK
+extern uint32_t sim_sec_shots;
+#endif
 
 /* ---- per-frame update ---- */
 void predict_collision(ship_t *s);

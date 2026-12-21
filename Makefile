@@ -16,9 +16,13 @@ ifeq ($(AUTOTEST),1)
   CFLAGS += -DAUTOTEST
 endif
 # SHOWCASE=1 or 2 (with AUTOTEST=1): the first or last ten playable ships parked in a row
-# (SHOWMASK=bits picks classes by index instead), the camera orbiting each in turn
+# (SHOWMASK=bits picks classes by index instead), the camera orbiting each in turn;
+# SHOWCLOSE=1 orbits closer
 ifneq ($(SHOWCASE),)
   CFLAGS += -DSHOWCASE=$(SHOWCASE)
+endif
+ifeq ($(SHOWCLOSE),1)
+  CFLAGS += -DSHOWCLOSE
 endif
 ifneq ($(SHOWMASK),)
   CFLAGS += -DSHOWMASK=$(SHOWMASK)
@@ -30,6 +34,10 @@ endif
 # NETPLAYERS=n (with AUTOTEST=1): an online host starts the battle once n consoles are in
 ifneq ($(NETPLAYERS),)
   CFLAGS += -DNET_AUTOSTART_PLAYERS=$(NETPLAYERS) -DNET_TEST
+endif
+# CLOSE=1 (with AUTOTEST=1): the flagships start 12 km apart, to test the secondary battery
+ifeq ($(CLOSE),1)
+  CFLAGS += -DAUTOTEST_CLOSE
 endif
 # KILLCAM=1 (with AUTOTEST=1): Bismarck starts nearly sunk, to test the kill-shot bullet cam
 ifeq ($(KILLCAM),1)

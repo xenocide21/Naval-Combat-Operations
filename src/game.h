@@ -59,6 +59,31 @@ typedef struct {
     float w, d;       /* turret housing width and depth */
 } turret_def_t;
 
+/* Secondary battery: up to two gun types (Bismarck: 15 cm and 10.5 cm). */
+#define MAX_SEC_GUNS   2
+#define MAX_SEC_DEFS   10         /* mount entries in the table (a pair entry is two mounts) */
+#define MAX_SEC_MOUNTS 16         /* mounts on the ship (Yamato, October 1944: 14) */
+typedef struct {
+    const char *name;             /* e.g. "5-in/38 Mk 12" */
+    float caliber_mm, shell_kg;
+    float range_km;               /* maximum range */
+    float rpm;                    /* sustained rounds per minute per gun */
+    /* game values, worked out by ships_init() */
+    float speed, reload, damage, pen0, maxr;
+} secgun_t;
+/* One secondary mount entry, in ship units (z along the hull, +x to port,
+ * y above the deck). SEC_PAIR: one mount each side at +x and -x, each firing
+ * to its own side. SEC_SIDE: one mount at x, firing to the side x is on.
+ * SEC_TRAIN: one mount at x that trains round from `facing`, like a turret. */
+enum { SEC_PAIR, SEC_SIDE, SEC_TRAIN };
+typedef struct { float z, x, y; float facing; uint8_t gun, barrels, kind; } secmount_def_t;
+/* A mount on the ship. arc: +1 fires to port, -1 to starboard, 0 trains. */
+typedef struct { float z, x, y, facing; uint8_t gun, barrels; int8_t arc; } secmount_t;
+
+/* Light anti-aircraft guns (not yet in action: they need aircraft). */
+#define MAX_AA_GROUPS 4
+typedef struct { uint16_t guns; uint8_t per_mount; float caliber_mm; const char *name; } aagroup_t;
+
 /* Nations and ship types. A class's index in SHIPS[] is nation * 5 + type. */
 enum { NAT_US, NAT_UK, NAT_DE, NAT_JP, NUM_NATIONS };
 enum { TYPE_BB, TYPE_CR, TYPE_DD, TYPE_CV, TYPE_SS, NUM_TYPES };
@@ -72,6 +97,7 @@ typedef struct {
     const char *hull_id;          /* hull or pennant number, "" if none */
     const char *guns;             /* main battery, e.g. "9 x 16-in/50" */
     const char *notes;            /* carriers and submarines: what they carry */
+    const char *fit;              /* the date and battle the armament is taken from */
     int   nation, type;
     bool  playable;               /* has a model and the systems it needs */
     float length_m, beam_m;
@@ -89,7 +115,13 @@ typedef struct {
     turret_def_t tur[MAX_TURRETS];
     float barrel_len;
     float turn_radius;            /* units, at full rudder */
-    int   sec_shells;             /* secondary battery shells per salvo (0 = none) */
+    /* secondary battery, light AA and torpedo tubes, as fitted on `fit` */
+    secgun_t sec_gun[MAX_SEC_GUNS];
+    int nsec_defs;
+    secmount_def_t sec_def[MAX_SEC_DEFS];
+    aagroup_t aa[MAX_AA_GROUPS];
+    int   tt_tubes, tt_mounts;    /* torpedo tubes, and the launchers they are in */
+    float tt_caliber_mm;
     float super_z0, super_z1, super_h;
     int   funnels;
     float funnel_z[2];
@@ -104,7 +136,8 @@ typedef struct {
     float main_damage;            /* per shell */
     float pen0;                   /* belt penetration at point blank, mm */
     float maxr;                   /* maximum range, units */
-    float sec_speed, sec_reload, sec_damage;
+    int nsec;                     /* secondary mounts on the ship */
+    secmount_t sec[MAX_SEC_MOUNTS];
     float deck_y;                 /* freeboard, units */
     float k;                      /* model detail scale (1 = King George V) */
     /* main battery firing rotation: one entry per gun, turrets taking turns
@@ -134,7 +167,7 @@ typedef struct {
     float aim_vx, aim_vy;      /* smoothed reticle velocity */
     float cur_elev;            /* actual barrel elevation */
     turret_t tur[MAX_TURRETS];
-    float sec_reload;
+    float sec_reload[MAX_SEC_MOUNTS];   /* each secondary mount, seconds left */
     float hp;
     bool sinking;
     float sink_t;

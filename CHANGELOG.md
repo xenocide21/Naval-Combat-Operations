@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Historically accurate armament: every ship carries the secondary guns, light AA and torpedo tubes it had at its most famous battle (Bismarck at the Denmark Strait, Yamato off Samar, King George V on 27 May 1941 and so on). SHIPS.md lists each fit with its sources
+- Secondary battery rebuilt: each mount is modelled where it was on the real ship (Iowa's ten twin 5-in, Bismarck's 15 cm and 10.5 cm turrets, Yamato's two remaining 15.5 cm triples) and fires on its own reload. Range, damage, penetration and rate come from each gun's real figures, like the main battery: Iowa's 5-in reach 15.9 km, King George V's 5.25-in 22 km
+- HMS Tartar now has three twin 4.7-in turrets (A, B, Y) and a twin 4-in HA mount in X position, as refitted in late 1940
+- Ships that had no secondary battery have none; the HUD's SEC readout shows only on ships that have one
+- Network version 6: STATE carries each secondary mount's reload (one byte per mount, in 1/20 s)
+- Test builds: `CLOSE=1` starts the flagships 12 km apart to test secondaries, `SHOWCLOSE=1` orbits the showcase camera close in, and SIMCHECK reports how many secondary rounds were fired
+
 - Main battery fires gun by gun: each press of Z fires one gun instead of a whole turret, and each gun reloads on its own, so a ship gets one shot per gun per reload (King George V 10, Belfast 12). Guns take turns across the turrets. Shells leave from their own barrel, not the turret centre
 - Gun bars are split into one segment per gun; the white tick and the reticle's gun marker show the gun that will really fire next (the next loaded gun on target)
 - AI ships fire gun by gun too, spacing their shots over the reload

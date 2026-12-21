@@ -66,7 +66,8 @@ static void sim_check(void)
         h = sim_hash_f(h, s->x); h = sim_hash_f(h, s->z); h = sim_hash_f(h, s->h);
         h = sim_hash_f(h, s->speed_kn); h = sim_hash_f(h, s->rudder); h = sim_hash_f(h, s->hp);
         h = sim_hash_f(h, s->aim_rel); h = sim_hash_f(h, s->aim_elev); h = sim_hash_f(h, s->cur_elev);
-        h = sim_hash_f(h, s->sec_reload); h = sim_hash_i(h, s->target); h = sim_hash_i(h, s->sinking);
+        for (int m = 0; m < s->c->nsec; m++) h = sim_hash_f(h, s->sec_reload[m]);
+        h = sim_hash_i(h, s->target); h = sim_hash_i(h, s->sinking);
         h = sim_hash_i(h, s->telegraph); h = sim_hash_i(h, s->zoom); h = sim_hash_i(h, s->warn);
         for (int t = 0; t < s->c->nturrets; t++) {
             h = sim_hash_f(h, s->tur[t].rel);
@@ -80,7 +81,7 @@ static void sim_check(void)
     }
     debugf("SIM t=%d state=%d ships=%d shells=%d hash=%08lx\n", frame / 60, game_state, num_ships, live, (unsigned long)h);
     /* also kept in RAM for tools/simcheck.js (the emulator has no debug log):
-     * "SIMCHECK", entry count, then per second: state, ships, shells, hash */
+     * "SIMCHECK", entry count, secondary rounds fired so far, then per second: state, ships, shells, hash */
     static uint32_t sim_log[4 + 4 * 600] = { 0x53494D43, 0x4845434B };
     volatile uint32_t *u = UncachedAddr(sim_log);
     int n = u[2];
@@ -88,6 +89,7 @@ static void sim_check(void)
         u[4 + n * 4] = game_state; u[5 + n * 4] = num_ships; u[6 + n * 4] = live; u[7 + n * 4] = h;
         u[2] = n + 1;
     }
+    u[3] = sim_sec_shots;
 }
 #endif
 
@@ -213,6 +215,9 @@ int main(void)
                 int afloat[2] = { 0, 0 };
                 for (int i = 0; i < num_ships; i++)
                     if (!(ships[i].sinking && ships[i].sink_t > 8.0f)) afloat[ships[i].team]++;
+#ifdef SHOWCASE
+                afloat[0] = afloat[1] = 1;   /* test build: one ship on show is not a victory */
+#endif
                 if (game_state == ST_PLAY && net_role != NET_CLIENT && (afloat[0] == 0 || afloat[1] == 0)) {
                     game_state = ST_OVER;
                     winner = afloat[0] == 0 && afloat[1] == 0 ? 2 : (afloat[0] == 0 ? 1 : 0);

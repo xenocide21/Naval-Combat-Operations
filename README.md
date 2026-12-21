@@ -23,7 +23,7 @@ Without a NetCart plugged in, the NetCart menu says so and the other two modes p
 - 12 playable WWII ships, Allies (US, UK) vs Axis (Germany, Japan): Iowa, Baltimore, Fletcher, King George V, Belfast, Tartar, Bismarck, Prinz Eugen, Z1 Leberecht Maass, Yamato, Mogami and Yukikaze, with real speeds, gun ranges, reloads and armour (see [SHIPS.md](SHIPS.md)); pick yours with the D-pad up/down
 - Engine telegraph from Full Astern to Full Ahead, rudder, island grounding
 - Main battery: turrets train toward your gun bearing within their firing arcs, barrels elevate, shells fly real arcs with dispersion and flight time
-- Secondary battery: the medium guns along each side (not the main turrets, not AA). Fires from the side facing the enemy, aims itself with lead, reaches about 2.2 km, low damage per volley, 4-second reload
+- Secondary battery: the ship's real secondary guns (not the main turrets, not AA), mounted where they were on the real ship. R fires every loaded mount that bears on the nearest enemy; each gun aims itself with lead and has its real range and rate of fire. Ships that had no secondaries (destroyers) have none
 - 10 zoom levels: levels 1 to 3 are chase views, 4 to 10 are a large round scope from the bridge that looks where your guns will land
 - Bullet cam: on the shot predicted to sink the enemy, the camera rides the shell in, then holds about 300 m short of the target to show the impact
 - Collision warning: your course is projected 8 seconds ahead; a red arrow points toward a predicted collision with an island or ship (in the black area around the scope, or at the screen edge), with a countdown, blinking faster under 3 seconds
@@ -75,7 +75,7 @@ Results in Ares, alpha 0.5, 10 ships in combat (measured on the N64's own clock;
 - AA guns (will fire automatically at aircraft once carriers and planes are added, with upgrades)
 - Torpedoes (cruisers, submarines and carrier torpedo runs; destroyers and battleships won't carry them)
 - The 8 locked ships of the roster (carriers and submarines), credits and upgrades
-- AI tuning (it currently holds about 3.8 km and turns broadside, so it rarely enters secondary range on its own)
+- AI tuning (it currently holds about 3.8 km and turns broadside, so it rarely uses its secondaries on its own)
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each build.
 

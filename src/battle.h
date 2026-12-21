@@ -33,7 +33,7 @@ typedef struct {
     float x, y, z, t, life;
 } particle_t;
 
-#define MAX_SHELLS    96
+#define MAX_SHELLS    192       /* main and secondary shells in flight */
 #define MAX_PARTICLES 64
 
 extern ship_t ships[MAX_SHIPS];

@@ -216,13 +216,16 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
     if (!compact) rdpq_text_printf(NULL, FONT_HUD, L, ty, "Z%d", s->zoom);
     for (int i = 0; i < c->nturrets; i++)
         rdpq_text_printf(NULL, FONT_HUD, BX0 + i * CELL, ty, "%c", c->turret_letters[i]);
-    if (!compact && c->sec_shells > 0) {
+    if (!compact && c->nsec > 0) {
+        /* secondaries: out of range, ready (some mount loaded), or the
+         * seconds until the first mount is loaded again */
         int sx0 = BX0 + c->nturrets * CELL + 4;
         bool in_range = ni >= 0 && secondary_in_range(s, &ships[ni]);
-        if (s->sec_reload > 0.0f)
-            rdpq_text_printf(NULL, FONT_HUD, sx0, ty, "SEC %d", (int)(s->sec_reload + 0.99f));
-        else
-            rdpq_text_printf(NULL, FONT_HUD, sx0, ty, "SEC %s", in_range ? "RDY" : "OOR");
+        float soonest = 1e9f;
+        for (int m = 0; m < c->nsec; m++) soonest = fminf(soonest, fmaxf(s->sec_reload[m], 0.0f));
+        if (!in_range)             rdpq_text_printf(NULL, FONT_HUD, sx0, ty, "SEC OOR");
+        else if (soonest <= 0.0f)  rdpq_text_printf(NULL, FONT_HUD, sx0, ty, "SEC RDY");
+        else                       rdpq_text_printf(NULL, FONT_HUD, sx0, ty, "SEC %d", (int)(soonest + 0.99f));
     }
 
     draw_collision_warning(s, left, top, w, h, v);
