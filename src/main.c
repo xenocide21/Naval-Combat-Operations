@@ -385,10 +385,13 @@ static void fire_main(int si)
         float bx = tx + sinf(tyaw) * c->barrel_len;
         float bz = tz + cosf(tyaw) * c->barrel_len;
         for (int b = 0; b < td->barrels; b++) {
+            /* dispersion: drawn one at a time, so the order is fixed (the
+             * order of evaluating function arguments is not) */
+            float d_yaw = srand1() * 0.006f;
+            float d_elev = srand1() * 0.004f;
+            float d_speed = srand1() * 0.008f;
             int idx = spawn_shell(si, bx, ty + sinf(s->cur_elev) * c->barrel_len, bz,
-                                  tyaw + srand1() * 0.006f,
-                                  s->cur_elev + srand1() * 0.004f,
-                                  c->shell_speed * (1.0f + srand1() * 0.008f),
+                                  tyaw + d_yaw, s->cur_elev + d_elev, c->shell_speed * (1.0f + d_speed),
                                   c->main_damage, true);
             if (idx >= 0) { if (first_new < 0) first_new = idx; last_new = idx; }
         }
@@ -425,8 +428,10 @@ static void fire_secondary(int si)
     float oz = -sinf(s->h) * side * s->c->beam * 0.5f;
     for (int i = 0; i < s->c->sec_shells; i++) {
         float along = (i - s->c->sec_shells * 0.5f) * 1.6f;
+        float d_yaw = srand1() * 0.012f;
+        float d_elev = srand1() * 0.006f;
         spawn_shell(si, s->x + ox + sinf(s->h) * along, 1.6f, s->z + oz + cosf(s->h) * along,
-                    yaw + srand1() * 0.012f, e + srand1() * 0.006f, s->c->sec_speed, s->c->sec_damage, false);
+                    yaw + d_yaw, e + d_elev, s->c->sec_speed, s->c->sec_damage, false);
     }
     s->sec_reload = s->c->sec_reload;
 }

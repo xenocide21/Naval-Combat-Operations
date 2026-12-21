@@ -44,9 +44,12 @@ ifeq ($(PERFTEST),1)
   CFLAGS += -DPERFTEST
 endif
 # SIMCHECK=1 (with AUTOTEST=1 or PERFTEST=1): fixed time step and random seed; logs a
-# hash of the simulation each second, so a refactor can be checked against the old code
+# hash of the simulation each second, so a refactor can be checked against the old code.
+# It uses strict float maths: with -ffast-math, results can change with how the
+# compiler inlines code, so moving a function to another file could change them.
 ifeq ($(SIMCHECK),1)
   CFLAGS += -DSIMCHECK
+  N64_CFLAGS += -fno-fast-math
 endif
 # PROFILE=1 (with PERFTEST=1): per-section timings; waits for the RSP at each step, so FPS reads lower
 ifeq ($(PROFILE),1)
