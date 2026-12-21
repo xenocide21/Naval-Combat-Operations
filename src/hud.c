@@ -205,6 +205,33 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
     int L = left + (compact ? 8 : 14);
 
     if (v->scope) draw_scope_mask(left, top, w, h);
+
+    /* plates under the two text blocks (sized to the lines shown), and in
+     * the full layout an icon beside each line */
+    char flags[48];
+    damage_flags(s, flags, sizeof(flags), compact);
+    bool ev = s->ev_t > 0.0f && s->ev_text[0];
+    bool torp_line = c->torp && !s->sinking;
+    bool special = !s->sinking && (is_sub(s) || c->type == TYPE_CV || c->dc);
+    {
+        int y1 = top + (compact ? 26 : 30);
+        if (ev) y1 = top + (compact ? 46 : 52);
+        else if (flags[0]) y1 = top + (compact ? 36 : 40);
+        gfx_panel(left + 3, top + 5, left + w - (compact ? 38 : 80), y1);
+        int y0 = top + h - (special ? (compact ? 46 : 54) : torp_line ? (compact ? 36 : 42) : (compact ? 26 : 30));
+        gfx_panel(left + 3, y0, left + w - 4, top + h - 3);
+    }
+    if (!compact) {
+        static const int TYPE_ICON[NUM_TYPES] = { IC_BB, IC_CR, IC_DD, IC_CV, IC_SS };
+        gfx_icons_begin();
+        gfx_icon(TYPE_ICON[c->type], left + 4, top + 9);
+        gfx_icon(IC_SPEED, left + 4, top + 19);
+        if (flags[0]) gfx_icon(s->fire_t > 0.0f ? IC_FIRE : s->flood_t > 0.0f ? IC_FLOOD : IC_WARNING, left + 4, top + 29);
+        gfx_icon(IC_BEARING, left + 4, top + h - 29);
+        gfx_icon(IC_SHELL, left + 4, top + h - 19);
+        if (torp_line) gfx_icon(IC_TORPEDO, left + 4, top + h - 41);
+        if (special) gfx_icon(is_sub(s) ? IC_DEPTH : c->type == TYPE_CV ? IC_PLANE : IC_DC, left + 4, top + h - 53);
+    }
     rdpq_set_mode_standard();
 
     int hull_pct = (int)(100.0f * s->hp / c->hp + 0.5f);
@@ -233,12 +260,10 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
 
     /* damage: diagram, what is still burning/flooding/jammed, the latest report */
     {
-        char flags[48];
-        damage_flags(s, flags, sizeof(flags), compact);
         if (!compact) draw_damage_diagram(s, left + w - 76, top + 18);
         rdpq_set_mode_standard();
         if (flags[0]) rdpq_text_printf(NULL, FONT_HUD, L, top + (compact ? 32 : 36), "^02%s", flags);
-        if (s->ev_t > 0.0f && s->ev_text[0]) {
+        if (ev) {
             if (compact) rdpq_text_printf(NULL, FONT_HUD, L, top + 42, "%.22s", s->ev_text);
             else         rdpq_text_printf(NULL, FONT_HUD, L, top + 48, "%s", s->ev_text);
         }
@@ -255,8 +280,11 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
             int deg = (int)(fabsf(RAD2DEG(s->torp_warn_rel)) + 0.5f);
             bool blink = ((int)(battle_time * 4.0f) & 1) == 0;
             if (compact) rdpq_text_printf(NULL, FONT_HUD, L, top + 52, "%sTORPEDO %s", blink ? "^02" : "", s->torp_warn_rel > 0.0f ? "PORT" : "STBD");
-            else rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 63, top + 62, "%sTORPEDO TRACK %03d %s",
+            else {
+                gfx_icons_begin(); gfx_icon(IC_TORPEDO, left + w / 2 - 74, top + 55); rdpq_set_mode_standard();
+                rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 63, top + 62, "%sTORPEDO TRACK %03d %s",
                                   blink ? "^02" : "", deg, s->torp_warn_rel > 0.0f ? "PORT" : "STBD");
+            }
         }
     }
     /* an enemy strike seen on its way in (within 15 km): how many, their bearing and range */
@@ -272,8 +300,11 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
             const flight_t *f = &flights[best];
             int brg = (int)(RAD2DEG(-atan2f(f->x - s->x, f->z - s->z)) + 720.5f) % 360;
             if (compact) rdpq_text_printf(NULL, FONT_HUD, L, top + 62, "^02AIR %d %03d", f->planes, brg);
-            else rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 66, top + 74, "^02AIRCRAFT %d  %03d %.1fkm",
-                                  f->planes, brg, sqrtf(bd) * 0.01f);
+            else {
+                gfx_icons_begin(); gfx_icon(IC_PLANE, left + w / 2 - 77, top + 67); rdpq_set_mode_standard();
+                rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 66, top + 74, "^02AIRCRAFT %d  %03d %.1fkm",
+                                 f->planes, brg, sqrtf(bd) * 0.01f);
+            }
         }
     }
     /* torpedoes: tubes loaded, the speed setting and its range, reloads;
@@ -421,13 +452,15 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
  * is in yellow. */
 static void draw_battle_report(void)
 {
-    rdpq_set_mode_fill(RGBA32(8, 14, 28, 255));
-    rdpq_fill_rectangle(0, 0, 320, 240);
-    rdpq_set_mode_standard();
+    if (!gfx_menu_bg()) {
+        rdpq_set_mode_fill(RGBA32(8, 14, 28, 255));
+        rdpq_fill_rectangle(0, 0, 320, 240);
+        rdpq_set_mode_standard();
+    }
     const char *msg = winner == 0 ? "VICTORY: ALLIES" : winner == 1 ? "VICTORY: AXIS" : "BOTH FLEETS LOST: DRAW";
-    rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(msg) * 3, 38, "^01%s", msg);
+    gfx_head(160, 45, msg);
     int mins = (int)(battle_time * 4.0f / 60.0f + 0.5f);       /* time runs 4x */
-    rdpq_text_printf(NULL, FONT_HUD, 160 - 51, 50, "BATTLE %d MINUTES", mins);
+    rdpq_text_printf(NULL, FONT_HUD, 160 - 51, 56, "BATTLE %d MINUTES", mins);
     rdpq_text_printf(NULL, FONT_HUD, 14, 66, "SHIP       HULL  MAIN    SEC     TT  DMG K");
     int y = 76;
     for (int team = 0; team < 2; team++) {
@@ -463,10 +496,8 @@ static void draw_center_text(void)
     if (game_state == ST_OVER) {
         draw_battle_report();
     } else if (paused) {
-        rdpq_set_mode_fill(RGBA32(10, 18, 32, 255));
-        rdpq_fill_rectangle(0, 20, 320, 220);
-        rdpq_set_mode_standard();
-        rdpq_text_printf(NULL, FONT_HUD, 160 - 24, 40, "^01PAUSED");
+        gfx_panel(8, 20, 312, 220);
+        gfx_head(160, 42, "PAUSED");
         rdpq_text_printf(NULL, FONT_HUD, 160 - 84, 212, "START RESUME  B QUIT  L FPS");
         draw_controls_panel(85, 54);
         rdpq_set_mode_standard();

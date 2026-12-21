@@ -104,7 +104,37 @@ filesystem/audio/%.wav64: assets/audio/%.wav
 	@echo "    [AUDIO] $@"
 	@$(N64_AUDIOCONV) --wav-compress $(AUDIO_COMPRESS) $(if $(filter $*,$(AUDIO_LOOPS)),--wav-loop true) -o $(dir $@) $<
 
-$(BUILD_DIR)/$(ROMNAME).dfs: $(AUDIO_CONV)
+# Fonts: the HUD font (assets/fonts/nco_hud.ttf, made by tools/gen_fonts.py
+# from Silkscreen) and the heading font (Saira Stencil One), both under the
+# SIL Open Font License (assets/fonts/src/).
+filesystem/fonts/hud.font64: assets/fonts/nco_hud.ttf
+	@mkdir -p $(dir $@)
+	@echo "    [FONT] $@"
+	@$(N64_MKFONT) --monochrome --outline 1 -s 8 -o $(dir $@) $<
+	@mv $(dir $@)nco_hud.font64 $@
+
+filesystem/fonts/head.font64: assets/fonts/src/SairaStencilOne-Regular.ttf
+	@mkdir -p $(dir $@)
+	@echo "    [FONT] $@"
+	@$(N64_MKFONT) --outline 1 -s 13 -o $(dir $@) $<
+	@mv $(dir $@)SairaStencilOne-Regular.font64 $@
+
+FONTS := filesystem/fonts/hud.font64 filesystem/fonts/head.font64
+
+# 2D art: assets/gfx/*.png, drawn by tools/gen_art.py (committed). The two
+# full-screen pictures are 256-colour (CI8); the icon sheet is RGBA16 (the HUD
+# loads it as a plain texture); the logo picks its own format.
+GFX_PNGS := $(wildcard assets/gfx/*.png)
+GFX_CONV := $(patsubst assets/gfx/%.png,filesystem/gfx/%.sprite,$(GFX_PNGS))
+GFX_CI8 := title menu_bg
+GFX_RGBA16 := icons
+
+filesystem/gfx/%.sprite: assets/gfx/%.png
+	@mkdir -p $(dir $@)
+	@echo "    [SPRITE] $@"
+	@$(N64_MKSPRITE) $(if $(filter $*,$(GFX_CI8)),-f CI8,)$(if $(filter $*,$(GFX_RGBA16)),-f RGBA16,) -o $(dir $@) $<
+
+$(BUILD_DIR)/$(ROMNAME).dfs: $(AUDIO_CONV) $(FONTS) $(GFX_CONV)
 $(ROMNAME).z64: $(BUILD_DIR)/$(ROMNAME).dfs
 
 C_FILES := $(shell find src -name '*.c')

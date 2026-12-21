@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "tacmap.h"
+#include "gfx.h"
 #include "hud.h"
 #include "sim.h"
 #include "sub.h"
@@ -391,6 +392,7 @@ void draw_hud_maps(int viewer, int mx, int my, int msize, int rcx, int rcy, int 
     }
     minimap_marks(viewer, mx, my, msize);
     radar_marks(viewer, rcx, rcy, r);
+    if (msize >= MM_HALF) gfx_brackets(mx - 3, my - 3, mx + msize + 3, my + msize + 3);
     rdpq_set_mode_standard();
 
     if (label) {

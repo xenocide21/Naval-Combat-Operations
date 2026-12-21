@@ -10,6 +10,7 @@
 #include "perf.h"
 #include "audio.h"
 #include "shipsel.h"
+#include "gfx.h"
 
 int menu = M_MAIN;
 int pending_cmd;
@@ -21,16 +22,22 @@ int pending_cmd;
 static int menu_sel, nc_sel, scan_sel;
 static bool scanned;
 
+#define VERSION_LINE "ALPHA 0.10  BY XENOCIDE21"
+
+/* The menus' backdrop: the dark sea with the name at the top and the footer
+ * band, then the screen's heading in stencil letters. (The version line is
+ * on the title screen.) */
 static void menu_bg(const char *heading)
 {
-    rdpq_set_mode_fill(RGBA32(12, 22, 40, 255));
-    rdpq_fill_rectangle(0, 0, 320, 240);
-    rdpq_set_mode_fill(RGBA32(30, 60, 95, 255));
-    rdpq_fill_rectangle(0, 196, 320, 240);
-    rdpq_set_mode_standard();
-    rdpq_text_printf(NULL, FONT_HUD, 160 - 23 * 3, 14, "^01NAVAL COMBAT OPERATIONS");
-    rdpq_text_printf(NULL, FONT_HUD, 160 - 25 * 3, 25, "ALPHA 0.10  by Xenocide21");
-    if (heading) rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(heading) * 3, 40, "^01%s", heading);
+    if (!gfx_menu_bg()) {                       /* no art in the ROM: plain colours */
+        rdpq_set_mode_fill(RGBA32(12, 22, 40, 255));
+        rdpq_fill_rectangle(0, 0, 320, 240);
+        rdpq_set_mode_fill(RGBA32(30, 60, 95, 255));
+        rdpq_fill_rectangle(0, 196, 320, 240);
+        rdpq_set_mode_standard();
+        rdpq_text_printf(NULL, FONT_HUD, 160 - 23 * 3, 14, "^01NAVAL COMBAT OPERATIONS");
+    }
+    if (heading) gfx_head(160, 45, heading);
 }
 
 static void centre(int y, const char *fmt, const char *s)
@@ -79,17 +86,23 @@ static void render_menu(void)
     char line[48];
     switch (menu) {
     case M_MAIN: {
-        menu_bg(NULL);
+        /* the title screen: the scene, the name, the three choices */
+        if (gfx_title()) {
+            gfx_logo(12, 8);
+            centre(76, "^04%s", VERSION_LINE);
+        } else {
+            menu_bg(NULL);
+        }
         static const char *ITEM[3] = { "SINGLE PLAYER", "SPLIT SCREEN", "NETCART" };
+        gfx_panel(92, 98, 228, 146);
         for (int i = 0; i < 3; i++) {
             snprintf(line, sizeof(line), menu_sel == i ? "> %s <" : "%s", ITEM[i]);
-            centre(46 + i * 12, menu_sel == i ? "^01%s" : "%s", line);
+            centre(113 + i * 13, menu_sel == i ? "^01%s" : "%s", line);
         }
-        if (menu_sel == 2 && !net_present()) centre(83, "^02%s", "NO NETCART CONNECTED");
-        draw_menu_message(83);
-        draw_controls_panel(85, 90);
-        rdpq_set_mode_standard();
-        footer(NULL, NULL, "UP/DN CHOOSE   A SELECT");
+        if (menu_sel == 2 && !net_present()) centre(160, "^02%s", "NO NETCART CONNECTED");
+        draw_menu_message(160);
+        gfx_panel(78, 216, 242, 234);
+        centre(228, "%s", "UP/DN CHOOSE   A SELECT");
         break;
     }
     case M_SINGLE:
@@ -221,10 +234,10 @@ static void render_menu(void)
 #ifdef AUTOTEST
     {   /* test builds: memory in use, to keep an eye on display-list growth */
         heap_stats_t hs; sys_get_heap_stats(&hs);
-        rdpq_text_printf(NULL, FONT_HUD, 8, 4, "HEAP %dK/%dK", hs.used / 1024, hs.total / 1024);
+        rdpq_text_printf(NULL, FONT_HUD, 220, 237, "HEAP %dK/%dK", hs.used / 1024, hs.total / 1024);
     }
 #endif
-    if (is_memory_expanded()) rdpq_text_printf(NULL, FONT_HUD, 280, 4, "8MB");
+    if (is_memory_expanded()) rdpq_text_printf(NULL, FONT_HUD, 296, 10, "^048MB");
     rdpq_detach_show();
 }
 

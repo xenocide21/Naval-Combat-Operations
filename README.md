@@ -38,6 +38,7 @@ Without a NetCart plugged in, the NetCart menu says so and the other two modes p
 - Damage where the shell lands: hits are placed on the bow, forward turrets, midships, after turrets or stern, and a shell that gets through the belt can knock out a turret (wrecked if hit again before the crew repair it), damage the engines (lost speed), jam the steering gear or let the sea in; hits above the deck and shells that burst on the armour start fires. The crew put out fires, stop flooding and repair turrets and steering over time. Ships are hit only where their model is: the hull up to the deck, deckhouse, bridge, funnels and turrets
 - Battle feedback: a hit marker for your hits (HIT, or HIT - NO PENETRATION when the belt held), damage reports for your ship and your targets (B TURRET KNOCKED OUT, BISMARCK: ON FIRE...), a damage diagram of your hull by section, knocked-out turrets in red on the gun bars, flames and smoke on burning ships, and an after-battle report: each ship's hull left, main, secondary and torpedo hits out of rounds fired, damage done and ships sunk, and how long the battle lasted
 - Computer-controlled ships fight like their captains would: each picks a target it can hurt, and a range from both ships' guns and armour (a stronger ship closes in, a weaker one keeps its distance). It steers to keep its guns bearing, zigzags when shells fall close, and keeps clear of islands, the map edge and its own ships. Its gunnery ranges in: the first salvos fall off target and walk in, with half salvos while ranging and full broadsides once on. Change course or speed and its solution is spoiled, so evasive steering pays off. It fires its secondaries whenever an enemy is in their reach, and launches torpedoes at a target that holds its course inside their range, keeping clear of its own ships' path; a weaker ship with torpedoes closes in to use them
+- Fonts and art: a title screen (a battleship firing at dusk, the name in stencil letters), the menus over a darkened sea with stencil headings, and a HUD with dark see-through plates behind its text, icons beside its lines (ship type, telegraph, damage, bearing, guns, torpedoes, depth, aircraft, depth charges) and bracketed minimap frames. The HUD font is Silkscreen redrawn on a fixed 6-pixel grid with an outline, so it reads over sea and sky; headings are Saira Stencil One. All the art is drawn by `tools/gen_art.py`; see Building
 - Sound: gunfire by calibre (distant guns rumble), shell whistle for enemy shells about to land near you, splashes, hits, sinking, engine and sea, menu sounds and an original menu theme. Sounds are placed by distance and bearing (panned in single view) and arrive late from far away, at the speed of sound. All sounds are made by `tools/gen_audio.py`
 
 ## Controls
@@ -99,10 +100,17 @@ Results in Ares, alpha 0.5, 10 ships in combat (measured on the N64's own clock;
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each build.
 
+## Fonts
+
+Both fonts are under the SIL Open Font License 1.1; the licences are in `assets/fonts/src/`.
+
+- **Silkscreen**, by Jason Kottke (Copyright 2001 The Silkscreen Project Authors). The HUD font `assets/fonts/nco_hud.ttf` ("NCO HUD") is a modified version: the same glyphs set on a fixed 6-pixel grid, with a serifed I. It stays under the OFL.
+- **Saira Stencil One**, by Omnibus-Type (Copyright 2019 The Saira Stencil Project Authors), used as it is for headings and the logo.
+
 ## Building
 
 1. Install the libdragon toolchain, and libdragon itself from the fixed fork [xenocide21/libdragon](https://github.com/xenocide21/libdragon) (default branch `preview`): the upstream preview branch plus two OpenGL vertex-loader fixes (also in `patches/`). Without them the 3D can crash at random. Upstream libdragon was archived on 1 Oct 2026, so the fixes live in the fork. Set `N64_INST` to the install path.
-2. Run `make` in this folder. The sounds in `assets/audio/` are converted into the ROM's filesystem; `python3 tools/gen_audio.py` (needs numpy) regenerates them. The ROM is `naval.z64`, tagged at the end as a NetCart game.
+2. Run `make` in this folder. The sounds in `assets/audio/`, the fonts in `assets/fonts/` and the pictures in `assets/gfx/` are converted into the ROM's filesystem. They are made by scripts and committed, so the build needs no Python packages: `python3 tools/gen_audio.py` (needs numpy) regenerates the sounds, `python3 tools/gen_fonts.py` (needs fonttools and Pillow) the HUD font, `python3 tools/gen_art.py` (needs Pillow) the pictures. To use your own art, replace a PNG in `assets/gfx/` with one of the same size. The ROM is `naval.z64`, tagged at the end as a NetCart game.
 
 Recommended for testing: Ares, or real hardware via a flash cart. libdragon's OpenGL output needs an accurate RDP, so older high-level emulator plugins may draw it wrong.
 
@@ -130,6 +138,7 @@ Recommended for testing: Ares, or real hardware via a flash cart. libdragon's Op
 | `src/shipsel.c` | Ship Select: tabs by ship type, close-up of the ship in the water, its particulars |
 | `src/netplay.c` | Online play: the game's packets over NetCart (see NETPLAY.md) |
 | `src/netcart.c` | NetCart driver |
+| `src/gfx.c` | Fonts, title and menu pictures, HUD plates and icons |
 | `src/audio.c` | Sound effects, engine and sea loops, menu theme (libdragon mixer) |
 | `src/ships.c` | Ship data table and ship models (see SHIPS.md) |
 | `src/maps.c` | Maps, generated by `tools/genmaps.py` |

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fonts and graphics:
+  - New HUD and menu font: Silkscreen, set on the same fixed 6-pixel grid as before so every layout still lines up, with a dark outline so it reads over sea and sky. Headings are in Saira Stencil One. Both are open-licensed (SIL OFL)
+  - Title screen: a battleship firing at dusk, the name in stencil letters, the version, and the three modes on a plate
+  - The other menus, Ship Select, the battle report and the pause screen have stencil headings over a darkened sea
+  - HUD: dark see-through plates behind the top and bottom text, icons beside each line in the full-size layouts, and bracketed minimap frames
+  - All art is drawn by `tools/gen_art.py` and the HUD font made by `tools/gen_fonts.py`; the results are committed, so the build needs no Python. If the files are missing from the ROM, the game falls back to the old debug font and plain colours
 - Carriers and aircraft:
   - Essex, Ark Royal, Graf Zeppelin and Akagi are playable, with flight decks, islands (Akagi's to port, with her funnel trunked down to starboard) and their real air groups on their dates: 36 Hellcats, 36 Helldivers, 18 Avengers; 18 Fulmars, 36 Swordfish; 12 Bf 109Ts, 30 Ju 87Cs; 24 Zeros, 18 Vals, 18 Kates. Aircraft speeds, bombs and the Mark 13, Mark XII and Type 91 aircraft torpedoes are the real ones (sources and game figures in SHIPS.md)
   - Air orders on the full map: the D-pad picks TORPEDO, DIVE, ESCORT, CAP or RECALL, Z gives it at the cursor. A flight of up to 12 planes takes off one at a time, forms up over the carrier, flies out, attacks, and comes home to land one at a time and rearm (20 minutes real). The map shows every flight your side can see, with your strikes' lines to their targets; zoomed in, their plane counts

@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "shipsel.h"
+#include "gfx.h"
 #include "battle.h"
 #include "render.h"
 #include "hud.h"
@@ -159,8 +160,8 @@ static void draw(void)
     }
     rdpq_set_mode_standard();
     char line[64];
-    snprintf(line, sizeof(line), "^01SHIP SELECT  %s", sel.side ? "AXIS" : "ALLIES");
-    centre(12, line);
+    snprintf(line, sizeof(line), "SHIP SELECT: %s", sel.side ? "AXIS" : "ALLIES");
+    gfx_head(160, 15, line);
     for (int t = 0; t < NUM_TYPES; t++) {
         int list[8], n = tab_ships(sel.side, t, list);
         bool any = false;

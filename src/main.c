@@ -31,6 +31,7 @@
 #include "input.h"
 #include "render.h"
 #include "hud.h"
+#include "gfx.h"
 #include "menu.h"
 #include "netplay.h"
 #include "perf.h"
@@ -114,11 +115,7 @@ int main(void)
     joypad_init();
     debugf("NCO: joypad ok\n");
 
-    rdpq_font_t *font = rdpq_font_load_builtin(FONT_BUILTIN_DEBUG_MONO);
-    rdpq_font_style(font, 1, &(rdpq_fontstyle_t){ .color = RGBA32(255, 215, 80, 255) });
-    rdpq_font_style(font, 2, &(rdpq_fontstyle_t){ .color = RGBA32(255, 90, 70, 255) });
-    rdpq_text_register_font(FONT_HUD, font);
-    debugf("NCO: font ok\n");
+    gfx_init();
     audio_start();
     debugf("NCO: entering loop\n");
 

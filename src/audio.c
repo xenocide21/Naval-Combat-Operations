@@ -1,6 +1,7 @@
 #include <libdragon.h>
 #include <math.h>
 #include "audio.h"
+#include "gfx.h"
 #include "battle.h"
 
 /*
@@ -282,7 +283,7 @@ static void update_loops(float dt)
 
 void audio_start(void)
 {
-    if (dfs_init(DFS_DEFAULT_LOCATION) != DFS_ESUCCESS) { debugf("NCO: no filesystem, no sound\n"); return; }
+    if (!g_fs_ok) { debugf("NCO: no filesystem, no sound\n"); return; }
     audio_init(22050, 4);   /* the sounds are made at 22050 Hz: no resampling, no images */
     mixer_init(NUM_CH);
     mixer_set_vol(MASTER);
