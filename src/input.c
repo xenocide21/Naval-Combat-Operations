@@ -1,0 +1,153 @@
+/*
+ * Naval Combat Operations - controller input, the AUTOTEST demo player and
+ * the Rumble Pak.
+ */
+#include <libdragon.h>
+#include <math.h>
+#include "input.h"
+#include "render.h"
+#include "sim.h"
+#include "netplay.h"
+
+/* ---------------------------------------------------------------- input */
+
+static void cancel_bullet_cam(ship_t *s) { s->cam_shell = -1; s->cam_hold = 0.0f; }
+
+static void apply_pad(int si, joypad_buttons_t pr, joypad_buttons_t hd, joypad_inputs_t in, float dt)
+{
+    ship_t *s = &ships[si];
+
+    if (s->sinking) return;
+
+    /* Engine telegraph: C-up / C-down */
+    if (pr.c_up && s->telegraph < NUM_TELEGRAPH - 1) s->telegraph++;
+    if (pr.c_down && s->telegraph > 0) s->telegraph--;
+
+    /* Rudder: hold C-left / C-right; it eases back amidships when released.
+     * Rudder +1 is starboard (right). */
+    float want_rudder = hd.c_right ? 1.0f : (hd.c_left ? -1.0f : 0.0f);
+    float rstep = (want_rudder == 0.0f ? 1.5f : 1.0f) * dt;
+    s->rudder += clampf(want_rudder - s->rudder, -rstep, rstep);
+
+    /* Reticle: analog stick, with a curve so small movements are fine aim.
+     * Left/right trains the guns, up/down sets elevation (range). */
+    float sx = in.stick_x, sy = in.stick_y;
+    if (fabsf(sx) < 6.0f) sx = 0.0f;
+    if (fabsf(sy) < 6.0f) sy = 0.0f;
+    float ax = clampf(sx / 80.0f, -1.0f, 1.0f), ay = clampf(sy / 80.0f, -1.0f, 1.0f);
+    /* response curve: gentle near centre for fine aim, quick at full tilt */
+    ax *= 0.3f + 0.7f * fabsf(ax);
+    ay *= 0.3f + 0.7f * fabsf(ay);
+
+    /* The reticle moves at a steady speed on screen at every zoom level:
+     * its turn rate scales with the field of view. Up/down moves the aim
+     * point out and in by range; the gun elevation follows from that. The
+     * turrets themselves still train at their own, slower, realistic rate. */
+    float fov = DEG2RAD(s->zoom <= 3 ? 60.0f : SCOPE_FOV[s->zoom - 4]);
+    float maxr = max_range(s->c->shell_speed) * 0.995f;
+    float tvx = ax * fov * 0.9f;
+    float tvy = s->zoom <= 3 ? ay * maxr * 0.12f : ay * fmaxf(40.0f, s->aim_range * fov * 1.5f);
+    float k = clampf(dt * 12.0f, 0.0f, 1.0f);          /* ease in and out */
+    s->aim_vx += (tvx - s->aim_vx) * k;
+    s->aim_vy += (tvy - s->aim_vy) * k;
+    s->aim_rel = wrap_angle(s->aim_rel - s->aim_vx * dt);
+    s->aim_range = clampf(s->aim_range + s->aim_vy * dt, 25.0f, maxr);
+    s->aim_elev = elev_for_range(s->c->shell_speed, s->aim_range);
+
+    /* Zoom: A in, B out */
+    if (pr.a && s->zoom < ZOOM_LEVELS) { s->zoom++; cancel_bullet_cam(s); }
+    if (pr.b && s->zoom > 1)           { s->zoom--; cancel_bullet_cam(s); }
+
+    if (net_role == NET_CLIENT) {           /* the host fires for us */
+        if (pr.z) net_fire_count++;
+        if (pr.r) net_sec_count++;
+    } else {
+        if (pr.z) fire_main(si);
+        if (pr.r) fire_secondary(si);
+    }
+}
+
+void player_input(int si, joypad_port_t port, float dt)
+{
+    apply_pad(si, joypad_get_buttons_pressed(port), joypad_get_buttons_held(port),
+              joypad_get_inputs(port), dt);
+}
+
+#ifdef AUTOTEST
+/* Demo "player": builds controller input like a person would and feeds it
+ * through the same code as a real pad, so the demo exercises the controls. */
+void scripted_pad(int si, float t, float dt)
+{
+    ship_t *s = &ships[si];
+    ship_t *e = target_of(s);
+    joypad_buttons_t pr = {0}, hd = {0};
+    if (!e) { joypad_inputs_t none = {0}; apply_pad(si, pr, hd, none, dt); return; }
+    joypad_inputs_t in = {0};
+    static float last_z = 0.0f, last_zoom = 0.0f;
+    static int tele_presses = 0;
+
+    /* engine: two C-up presses to Standard */
+#ifdef AUTOTEST_COLLIDE
+    if (tele_presses < 3 && t > 1.0f + tele_presses) { pr.c_up = 1; tele_presses++; }
+#else
+    if (tele_presses < 2 && t > 1.0f + tele_presses) { pr.c_up = 1; tele_presses++; }
+#endif
+
+    /* rudder: steer to keep the enemy about 70 degrees off the bow */
+    float brg = atan2f(e->x - s->x, e->z - s->z);
+    float side = wrap_angle(s->h - brg) >= 0.0f ? 1.0f : -1.0f;
+    float want = wrap_angle(brg + side * 1.2f - s->h);
+    {
+        float edx = e->x - s->x, edz = e->z - s->z;
+        if (edx * edx + edz * edz > powf(max_range(s->c->shell_speed) * 0.85f, 2.0f))
+            want = wrap_angle(brg - s->h);      /* out of range: close in */
+    }
+#ifndef AUTOTEST_COLLIDE
+    if (want > 0.08f) hd.c_left = 1; else if (want < -0.08f) hd.c_right = 1;
+#else
+    (void)want;
+#endif
+
+    /* stick: push the reticle toward the lead point, proportionally */
+    float px, pz;
+    float el = solve_lead(s, e, s->c->shell_speed, &px, &pz);
+    float rel = wrap_angle(atan2f(px - s->x, pz - s->z) - s->h);
+    float want_r = sqrtf((px - s->x) * (px - s->x) + (pz - s->z) * (pz - s->z));
+    float dx = wrap_angle(rel - s->aim_rel), dy = want_r - s->aim_range;
+    in.stick_x = (int8_t)clampf(-dx * 300.0f, -80.0f, 80.0f);
+    in.stick_y = (int8_t)clampf(dy * 0.6f, -80.0f, 80.0f);
+
+    /* fire: Z every 1.5 s once roughly on target */
+    if (el >= 0.0f && fabsf(dx) < 0.03f && t - last_z > 1.5f) { pr.z = 1; last_z = t; }
+    if (fmodf(t, 9.0f) < dt) pr.r = 1;
+
+    /* zoom: A steps in to level 7, then B steps back out, repeating */
+    if (s->cam_shell < 0 && s->cam_hold <= 0.0f && t - last_zoom > 1.2f) {
+        float cyc = fmodf(t, 40.0f);
+        if (cyc > 8.0f && cyc < 25.0f && s->zoom < 7) { pr.a = 1; last_zoom = t; }
+        else if (cyc > 32.0f && s->zoom > 1)         { pr.b = 1; last_zoom = t; }
+    }
+    apply_pad(si, pr, hd, in, dt);
+}
+#endif
+
+/* Rumble pak: heavy (solid) on hits taken, grounding or ramming; light
+ * (short pulses) while a collision is predicted within 3 s, denser as it
+ * gets closer. The pak only has on/off, so "light" is a duty cycle. */
+void update_rumble(ship_t *s, joypad_port_t port, float dt, bool active)
+{
+    if (s->rumble_heavy > 0.0f) s->rumble_heavy -= dt;
+    bool want = false;
+    if (active && !s->sinking) {
+        if (s->rumble_heavy > 0.0f) want = true;
+        else if (s->warn && s->warn_t < 3.0f) {
+            float period = 0.2f, duty = s->warn_t < 1.5f ? 0.4f : 0.22f;
+            float ph = fmodf((float)(get_ticks_us() % 10000000ULL) / 1e6f, period);
+            want = ph < period * duty;
+        }
+    }
+    if (want != s->rumble_on) {
+        s->rumble_on = want;
+        if (joypad_get_rumble_supported(port)) joypad_set_rumble_active(port, want);
+    }
+}

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Source split into modules: the 2,800-line `main.c` is now `battle.c`, `sim.c`, `ai.c`, `input.c`, `render.c`, `hud.c`, `menu.c` and `netplay.c`, each with a header, plus a short `main.c`. No change to gameplay: the simulation check below gives identical results before and after
+- New `SIMCHECK=1` test build and `tools/simcheck.js`: fixed time step and random seed, strict float maths, and a hash of the battle each simulated second, read from the emulator, so code changes can be checked against the previous build
+- Gun dispersion: the random bearing, elevation and speed spread of each shell are now drawn in a fixed order (they were drawn inside one function call, where C leaves the order to the compiler)
+
 ## Alpha 0.10 (2026-12-10)
 
 - New main menu with three modes: SINGLE PLAYER (pick a ship and a map), SPLIT SCREEN (up to 4 players on one console, players 2-4 press Start to join) and NETCART

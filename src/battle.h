@@ -1,0 +1,66 @@
+#ifndef NCO_BATTLE_H
+#define NCO_BATTLE_H
+
+/*
+ * Battle state: the ships, shells and particles of the battle in progress,
+ * who commands which ship, and setting up a new battle.
+ */
+#include "game.h"
+
+#define ISLANDS     (g_map->isl)
+#define NUM_ISLANDS (g_map->n)
+
+/* Engine telegraph orders, Full Astern to Full Ahead. */
+extern const char *const TELEGRAPH_NAME[NUM_TELEGRAPH];
+extern const float TELEGRAPH_FRAC[NUM_TELEGRAPH];
+#define TELEGRAPH_STOP 2
+
+typedef struct {
+    bool active;
+    float x, y, z, vx, vy, vz;
+    int owner;
+    float dmg;
+    bool big;
+    bool will_hit;     /* predicted at launch to hit the enemy (player shells) */
+    float ox, oz;      /* where it was fired from, for penetration by range */
+    float pen0, maxr;  /* belt penetration at point blank (mm), gun's maximum range */
+} shell_t;
+
+enum { P_SPLASH_BIG, P_SPLASH_SMALL, P_EXPLOSION, P_FLASH, P_DUST };
+typedef struct {
+    bool active;
+    int type;
+    float x, y, z, t, life;
+} particle_t;
+
+#define MAX_SHELLS    96
+#define MAX_PARTICLES 64
+
+extern ship_t ships[MAX_SHIPS];
+extern shell_t shells[MAX_SHELLS];
+extern particle_t parts[MAX_PARTICLES];
+extern int num_ships;
+
+enum { ST_TITLE, ST_PLAY, ST_OVER };
+extern int game_state;
+extern bool paused;
+extern int winner;                      /* winning team, 2 = draw */
+
+#ifndef START_MAP
+#define START_MAP 0
+#endif
+extern int g_map_index;
+void set_map(int i);
+
+extern int num_players;                 /* human players = split-screen views */
+extern int player_ship[MAX_PLAYERS];    /* ship each player commands */
+extern bool joined[MAX_PLAYERS];
+extern int player_class[MAX_PLAYERS];   /* each player's ship pick */
+extern int fleet_class[MAX_SHIPS];
+
+int next_class(int side, int cls, int dir);
+void plan_fleets(int per_team, const int *human);
+void start_battle(int per_team);
+void new_game(int per_team);
+
+#endif

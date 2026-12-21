@@ -1,0 +1,323 @@
+/*
+ * Naval Combat Operations - 2D overlay: HUD, scope mask, collision warning,
+ * controls diagram, pause and result text; and the whole battle frame.
+ */
+#include <libdragon.h>
+#include <GL/gl.h>
+#include <GL/gl_integration.h>
+#include <math.h>
+#include <stdio.h>
+#include "hud.h"
+#include "render.h"
+#include "sim.h"
+#include "netplay.h"
+#include "perf.h"
+
+/* ---------------------------------------------------------------- 2D overlay */
+
+static void fill_rect(int x0, int y0, int x1, int y1)
+{
+    if (x1 > x0 && y1 > y0) rdpq_fill_rectangle(x0, y0, x1, y1);
+}
+
+/* Large round scope: black outside a circle filling most of the view. */
+static void draw_scope_mask(int left, int top, int w, int h)
+{
+    float cx = w * 0.5f, cy = h * 0.5f, R = h * 0.48f;
+    rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+    for (int y = 0; y < h; y++) {
+        float dy = y + 0.5f - cy;
+        if (fabsf(dy) >= R) { fill_rect(left, top + y, left + w, top + y + 1); continue; }
+        float half = sqrtf(R * R - dy * dy);
+        fill_rect(left, top + y, left + (int)(cx - half), top + y + 1);
+        fill_rect(left + (int)(cx + half), top + y, left + w, top + y + 1);
+    }
+    /* crosshair with range ticks */
+    rdpq_set_mode_fill(RGBA32(20, 20, 20, 255));
+    int icx = left + (int)cx, icy = top + (int)cy, r = (int)R;
+    fill_rect(icx - r, icy, icx - 4, icy + 1);
+    fill_rect(icx + 4, icy, icx + r, icy + 1);
+    fill_rect(icx, icy - r, icx + 1, icy - 4);
+    fill_rect(icx, icy + 4, icx + 1, icy + r);
+    for (int t = 1; t <= 4; t++) {
+        int o = t * r / 5;
+        fill_rect(icx - 2, icy + o, icx + 3, icy + o + 1);
+        fill_rect(icx - o, icy - 2, icx - o + 1, icy + 3);
+        fill_rect(icx + o, icy - 2, icx + o + 1, icy + 3);
+    }
+}
+
+/* Red arrow pointing toward a predicted collision. In the scope it sits in
+ * the black area outside the circle; otherwise at the screen edge. It is
+ * steady when contact is more than 3 s away, then blinks faster. */
+static void draw_collision_warning(const ship_t *s, int left, int top, int w, int h, const view_t *v)
+{
+    if (!s->warn || v->bullet) return;
+    if (s->warn_t < 3.0f) {
+        uint32_t ms = (uint32_t)(get_ticks_us() / 1000);
+        uint32_t period = s->warn_t < 1.5f ? 120 : 220;
+        if ((ms / period) & 1) return;
+    }
+    float cam_yaw = atan2f(v->at[0] - v->eye[0], v->at[2] - v->eye[2]);
+    float obs_yaw = atan2f(s->warn_x - v->eye[0], s->warn_z - v->eye[2]);
+    float th = wrap_angle(obs_yaw - cam_yaw);
+    float dx = -sinf(th), dy = -cosf(th);         /* screen: up = ahead, left = port */
+    float cx = left + w * 0.5f, cy = top + h * 0.5f;
+    float px, py;
+    if (v->scope) {
+        float R = h * 0.48f + 14.0f;
+        px = cx + dx * R; py = cy + dy * R;
+    } else {
+        px = cx + dx * (w * 0.5f - 18.0f); py = cy + dy * (h * 0.5f - 18.0f);
+    }
+    px = clampf(px, left + 12.0f, left + w - 12.0f);
+    py = clampf(py, top + 12.0f, top + h - 12.0f);
+
+    float tip[2]  = { px + dx * 10.0f, py + dy * 10.0f };
+    float b1[2]   = { px - dx * 6.0f - dy * 8.0f, py - dy * 6.0f + dx * 8.0f };
+    float b2[2]   = { px - dx * 6.0f + dy * 8.0f, py - dy * 6.0f - dx * 8.0f };
+    rdpq_set_mode_standard();
+    rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+    rdpq_set_prim_color(RGBA32(255, 40, 30, 255));
+    rdpq_triangle(&TRIFMT_FILL, tip, b1, b2);
+    rdpq_set_mode_standard();
+    rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - (w <= 160 ? 36 : 52), top + 52, w <= 160 ? "^02COLL %.1fs" : "^02COLLISION %.1fs", s->warn_t);
+}
+
+static void fill_circle(int cx, int cy, int r)
+{
+    for (int y = -r; y <= r; y++) {
+        int half = (int)sqrtf((float)(r * r - y * y) + 0.5f);
+        rdpq_fill_rectangle(cx - half, cy + y, cx + half + 1, cy + y + 1);
+    }
+}
+
+/* Stylised N64 controller with the game's button layout labelled below it.
+ * The diagram is 150 x 100 px with its top-left at (ox, oy). */
+void draw_controls_panel(int ox, int oy)
+{
+    #define R(x0, y0, x1, y1) rdpq_fill_rectangle(ox + (x0), oy + (y0), ox + (x1), oy + (y1))
+    rdpq_set_mode_fill(RGBA32(95, 95, 102, 255));         /* L / R shoulders */
+    R(8, 0, 42, 6); R(108, 0, 142, 6);
+    rdpq_set_mode_fill(RGBA32(178, 178, 184, 255));       /* body and prongs */
+    R(8, 4, 142, 44); R(4, 9, 146, 40);
+    R(10, 40, 40, 78); R(13, 78, 37, 84);
+    R(60, 40, 90, 94); R(63, 94, 87, 100);
+    R(110, 40, 140, 78); R(113, 78, 137, 84);
+    rdpq_set_mode_fill(RGBA32(70, 70, 76, 255));          /* D-pad */
+    R(16, 19, 34, 25); R(22, 13, 28, 31);
+    rdpq_set_mode_fill(RGBA32(55, 55, 60, 255));          /* stick well, Z trigger */
+    fill_circle(ox + 75, oy + 54, 10);
+    R(69, 78, 81, 88);
+    rdpq_set_mode_fill(RGBA32(225, 225, 228, 255));       /* stick cap */
+    fill_circle(ox + 75, oy + 54, 5);
+    rdpq_set_mode_fill(RGBA32(205, 40, 40, 255));         /* Start */
+    fill_circle(ox + 75, oy + 22, 3);
+    rdpq_set_mode_fill(RGBA32(40, 150, 70, 255));         /* B */
+    fill_circle(ox + 102, oy + 20, 4);
+    rdpq_set_mode_fill(RGBA32(40, 70, 200, 255));         /* A */
+    fill_circle(ox + 109, oy + 31, 4);
+    rdpq_set_mode_fill(RGBA32(240, 200, 40, 255));        /* C buttons */
+    fill_circle(ox + 128, oy + 12, 3); fill_circle(ox + 128, oy + 30, 3);
+    fill_circle(ox + 119, oy + 21, 3); fill_circle(ox + 137, oy + 21, 3);
+    #undef R
+
+    rdpq_set_mode_standard();
+    rdpq_text_printf(NULL, FONT_HUD, ox + 71, oy + 87, "Z");
+    int ly = oy + 106;
+    rdpq_text_printf(NULL, FONT_HUD, 20,  ly,      "STICK AIM GUNS");
+    rdpq_text_printf(NULL, FONT_HUD, 20,  ly + 10, "Z     FIRE SALVO");
+    rdpq_text_printf(NULL, FONT_HUD, 20,  ly + 20, "R     SECONDARY");
+    rdpq_text_printf(NULL, FONT_HUD, 168, ly,      "C UP/DN ENGINE");
+    rdpq_text_printf(NULL, FONT_HUD, 168, ly + 10, "C LT/RT RUDDER");
+    rdpq_text_printf(NULL, FONT_HUD, 168, ly + 20, "A/B ZOOM IN/OUT");
+}
+
+static const char *TELEGRAPH_SHORT[NUM_TELEGRAPH] = {
+    "FULL AST", "HALF AST", "STOP", "SLOW", "HALF", "STD", "FULL"
+};
+
+/* Per-player HUD inside its viewport (left, top, w, h). Quarter-screen views
+ * (4 players) use a compact layout. */
+static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *v)
+{
+    ship_t *s = &ships[viewer];
+    ship_t *t = target_of(s);
+    int ni = nearest_enemy(s, s->x, s->z);
+    const shipclass_t *c = s->c;
+    bool compact = w <= 160;
+    int L = left + (compact ? 8 : 14);
+
+    if (v->scope) draw_scope_mask(left, top, w, h);
+    rdpq_set_mode_standard();
+
+    int hull_pct = (int)(100.0f * s->hp / c->hp + 0.5f);
+    int rud = (int)(fabsf(s->rudder) * 35.0f + 0.5f);
+    const char *rs = rud == 0 ? "" : (s->rudder > 0.0f ? "S" : "P");
+    float rng_km = range_for_elev(c->shell_speed, s->aim_elev) * 0.01f;
+    float tgt_km = -1.0f;
+    if (t) { float dx = t->x - s->x, dz = t->z - s->z; tgt_km = sqrtf(dx * dx + dz * dz) * 0.01f; }
+
+    if (compact) {
+        rdpq_text_printf(NULL, FONT_HUD, L, top + 12, "%s %d%%", c->short_name, hull_pct);
+        rdpq_text_printf(NULL, FONT_HUD, L, top + 22, "%s %2.0fkn R%d%s", TELEGRAPH_SHORT[s->telegraph], s->speed_kn, rud, rs);
+        if (t) rdpq_text_printf(NULL, FONT_HUD, L, top + h - 20, "RNG%4.1f TGT%4.1f", rng_km, tgt_km);
+        else   rdpq_text_printf(NULL, FONT_HUD, L, top + h - 20, "RNG%4.1f TGT --", rng_km);
+    } else {
+        if (c->hull_id[0]) rdpq_text_printf(NULL, FONT_HUD, L, top + 16, "%s (%s)  HULL %d%%", c->name, c->hull_id, hull_pct);
+        else               rdpq_text_printf(NULL, FONT_HUD, L, top + 16, "%s  HULL %d%%", c->name, hull_pct);
+        rdpq_text_printf(NULL, FONT_HUD, L, top + 26, "%s %4.1fkn  RUD %2d%s",
+                         TELEGRAPH_NAME[s->telegraph], s->speed_kn, rud, rs);
+        int brg = (int)(RAD2DEG(-s->aim_rel) + 360.5f) % 360;
+        if (t) rdpq_text_printf(NULL, FONT_HUD, L, top + h - 22, "BRG %03d EL %4.1f RNG %3.1fkm TGT %3.1fkm",
+                                brg, RAD2DEG(s->aim_elev), rng_km, tgt_km);
+        else   rdpq_text_printf(NULL, FONT_HUD, L, top + h - 22, "BRG %03d EL %4.1f RNG %3.1fkm TGT --",
+                                brg, RAD2DEG(s->aim_elev), rng_km);
+    }
+
+    /* Gun bars: one per main turret. Each empties when that turret fires and
+     * refills over its reload. Green = loaded and on the reticle, yellow =
+     * loaded but still training (or blocked), orange = reloading. A white
+     * tick marks the turret that fires next. */
+    const int BAR_W = compact ? 14 : 26, BAR_H = compact ? 4 : 6, CELL = compact ? 24 : 38;
+    const int BX0 = compact ? L : left + 38;
+    int by0 = top + h - (compact ? 13 : 19);
+    for (int i = 0; i < c->nturrets; i++) {
+        int bx = BX0 + i * CELL + 9;
+        rdpq_set_mode_fill(RGBA32(40, 40, 48, 255));
+        rdpq_fill_rectangle(bx, by0, bx + BAR_W, by0 + BAR_H);
+        float frac = 1.0f - clampf(s->tur[i].reload / c->main_reload, 0.0f, 1.0f);
+        color_t col = s->tur[i].reload > 0.0f ? RGBA32(230, 130, 40, 255)
+                    : turret_on_target(s, i) ? RGBA32(80, 220, 90, 255)
+                                             : RGBA32(235, 210, 60, 255);
+        int fw = (int)(frac * BAR_W + 0.5f);
+        if (fw > 0) {
+            rdpq_set_mode_fill(col);
+            rdpq_fill_rectangle(bx, by0, bx + fw, by0 + BAR_H);
+        }
+        if (i == s->next_gun) {
+            rdpq_set_mode_fill(RGBA32(255, 255, 255, 255));
+            rdpq_fill_rectangle(bx, by0 + BAR_H + 1, bx + BAR_W, by0 + BAR_H + 2);
+        }
+    }
+    rdpq_set_mode_standard();
+    int ty = top + h - (compact ? 8 : 12);
+    if (!compact) rdpq_text_printf(NULL, FONT_HUD, L, ty, "Z%d", s->zoom);
+    for (int i = 0; i < c->nturrets; i++)
+        rdpq_text_printf(NULL, FONT_HUD, BX0 + i * CELL, ty, "%c", c->turret_letters[i]);
+    if (!compact && c->sec_shells > 0) {
+        int sx0 = BX0 + c->nturrets * CELL + 4;
+        bool in_range = ni >= 0 && secondary_in_range(s, &ships[ni]);
+        if (s->sec_reload > 0.0f)
+            rdpq_text_printf(NULL, FONT_HUD, sx0, ty, "SEC %d", (int)(s->sec_reload + 0.99f));
+        else
+            rdpq_text_printf(NULL, FONT_HUD, sx0, ty, "SEC %s", in_range ? "RDY" : "OOR");
+    }
+
+    draw_collision_warning(s, left, top, w, h, v);
+    rdpq_set_mode_standard();
+    if (v->bullet)
+        rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 40, top + 40, "^01BULLET CAM");
+    if (s->sinking)
+        rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 60, top + h / 2 + 24, "^02%s SINKING", c->short_name);
+}
+
+static void draw_center_text(void)
+{
+    net_draw_message();
+    if (game_state == ST_OVER) {
+        const char *msg = winner == 0 ? "VICTORY: ALLIES"
+                        : winner == 1 ? "VICTORY: AXIS" : "BOTH FLEETS LOST: DRAW";
+        rdpq_text_printf(NULL, FONT_HUD, 160 - 80, 108, "^01%s", msg);
+        const char *next = net_role == NET_CLIENT ? "WAITING FOR THE HOST" :
+                           net_role == NET_HOST ? "PRESS START: BATTLE SETUP" : "PRESS START: MENU";
+        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(next) * 4, 124, "%s", next);
+    } else if (paused) {
+        rdpq_set_mode_fill(RGBA32(10, 18, 32, 255));
+        rdpq_fill_rectangle(0, 20, 320, 220);
+        rdpq_set_mode_standard();
+        rdpq_text_printf(NULL, FONT_HUD, 160 - 24, 40, "^01PAUSED");
+        rdpq_text_printf(NULL, FONT_HUD, 160 - 84, 212, "START RESUME   B QUIT");
+        draw_controls_panel(85, 54);
+        rdpq_set_mode_standard();
+    }
+}
+
+void render_game(void)
+{
+    surface_t *disp = display_get();
+    surface_t *zbuf = display_get_zbuf();
+    rdpq_attach(disp, zbuf);
+
+    gl_context_begin();
+    glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, 320, 240);
+    glClearColor(SKY[0], SKY[1], SKY[2], SKY[3]);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_SCISSOR_TEST);
+    glEnable(GL_DEPTH_TEST);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_FOG);
+    glShadeModel(GL_FLAT);
+
+    /* Viewports: 1 player full screen, 2 stacked, 3-4 in quarters.
+     * GL viewports count y from the bottom; the 2D overlay from the top. */
+    static view_t views[MAX_PLAYERS];
+    int vl[MAX_PLAYERS], vt[MAX_PLAYERS], vw[MAX_PLAYERS], vh[MAX_PLAYERS];
+    for (int p = 0; p < num_players; p++) {
+        if (num_players == 1)      { vl[p] = 0; vt[p] = 0; vw[p] = 320; vh[p] = 240; }
+        else if (num_players == 2) { vl[p] = 0; vt[p] = p * 120; vw[p] = 320; vh[p] = 120; }
+        else                       { vl[p] = (p & 1) * 160; vt[p] = (p >> 1) * 120; vw[p] = 160; vh[p] = 120; }
+        render_world_view(player_ship[p], vl[p], 240 - vt[p] - vh[p], vw[p], vh[p], &views[p]);
+    }
+    glDisable(GL_SCISSOR_TEST);
+    gl_context_end();
+
+    prof_begin();
+    for (int p = 0; p < num_players; p++)
+        draw_hud(player_ship[p], vl[p], vt[p], vw[p], vh[p], &views[p]);
+    prof_mark(PF_HUD);
+    if (num_players >= 2) {
+        rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+        rdpq_fill_rectangle(0, 119, 320, 121);
+        if (num_players >= 3) {
+            rdpq_fill_rectangle(159, 0, 161, 240);
+            if (num_players == 3) rdpq_fill_rectangle(161, 121, 320, 240);   /* unused quarter */
+        }
+        rdpq_set_mode_standard();
+    }
+    if (show_perf) {
+        rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+        rdpq_fill_rectangle(104, 2, 216, 12);
+        rdpq_set_mode_standard();
+        rdpq_text_printf(NULL, FONT_HUD, 106, 10, "^01%4.1f FPS %2d SHIPS", perf_fps, num_ships);
+        rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+        rdpq_fill_rectangle(104, 12, 216, 22);
+        rdpq_set_mode_standard();
+        rdpq_text_printf(NULL, FONT_HUD, 106, 20, "^01SIM%4.1f GFX%5.1fms", perf_sim_ms, perf_gfx_ms);
+#ifdef PERFTEST
+        rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+        rdpq_fill_rectangle(40, 196, 280, 238);
+        rdpq_set_mode_standard();
+        rdpq_text_printf(NULL, FONT_HUD, 44, 206, "^01VIEWS  CHASE FPS  SCOPE FPS");
+#ifdef PROFILE
+        rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
+        rdpq_fill_rectangle(4, 150, 316, 194);
+        rdpq_set_mode_standard();
+        rdpq_text_printf(NULL, FONT_HUD, 8, 160, "^01GFX/VIEW SEA%4.1f ISL%4.1f BND%4.1f", prof_ms[PF_SEA], prof_ms[PF_ISL], prof_ms[PF_BND]);
+        rdpq_text_printf(NULL, FONT_HUD, 8, 170, "^01  SHIPS%5.1f FX%4.1f  HUD(ALL)%5.1f", prof_ms[PF_SHIP], prof_ms[PF_FX], prof_ms[PF_HUD]);
+        rdpq_text_printf(NULL, FONT_HUD, 8, 180, "^01SIM TGT%4.1f AI%4.1f UPD%4.1f", prof_ms[PF_TGT], prof_ms[PF_AI], prof_ms[PF_UPD]);
+        rdpq_text_printf(NULL, FONT_HUD, 8, 190, "^01    COL%4.1f SHELLS%4.1f", prof_ms[PF_COL], prof_ms[PF_SHL]);
+#endif
+        static const int VV[3] = { 1, 2, 4 };
+        for (int k = 0; k < 3; k++)
+            rdpq_text_printf(NULL, FONT_HUD, 44, 216 + k * 9, "^01  %d     %5.1f      %5.1f", VV[k],
+                             bench_res[0][k][0], bench_res[1][k][0]);
+#endif
+    }
+    draw_center_text();
+    rdpq_detach_show();
+}
+

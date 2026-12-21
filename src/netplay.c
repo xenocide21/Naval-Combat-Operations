@@ -1,0 +1,431 @@
+/*
+ * Naval Combat Operations - online play over NetCart (see NETPLAY.md).
+ */
+#include <libdragon.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "netplay.h"
+#include "sim.h"
+#include "menu.h"
+#include "hud.h"
+
+int net_role = NET_OFF;
+uint8_t net_fire_count, net_sec_count;
+
+/* ---------------------------------------------------------------- network play
+ * Orion NetCart sessions: up to 4 consoles, one player each, one screen each.
+ * The host (the console that created the invite) runs the battle: AI, physics,
+ * gunnery and damage. Clients send their commands (engine, rudder, aim and
+ * fire presses) every frame, and receive the host's ship states 15 times a
+ * second plus every shot fired. Between states a client moves the ships on
+ * itself and eases them toward the host's figures, so motion stays smooth
+ * with internet latency. Packet layouts: NETPLAY.md. */
+enum { PK_START = 'G', PK_CMD = 'C', PK_PICK = 'P', PK_SETUP = 'U',
+       PK_STATE = 'S', PK_SHOTS = 'F', PK_LOBBY = 'L' };
+
+int setup_class[NET_MAX_NODES];
+unsigned setup_conf;
+bool setup_mine_conf;
+uint8_t setup_round;
+
+int my_node = -1;
+static int host_node = -1;
+static int node_ship[NET_MAX_NODES] = { -1, -1, -1, -1 };
+static unsigned net_session_peers;          /* nodes in the running battle */
+static float net_state_timer;
+float net_msg_timer;
+static uint16_t net_state_seq, net_last_seq;
+static bool net_have_seq;
+static uint8_t host_last_fire[NET_MAX_NODES], host_last_sec[NET_MAX_NODES];
+char net_msg[40];
+
+typedef struct { uint8_t b[NET_MTU]; int n; } pk_t;
+static void pk_u8(pk_t *p, unsigned v) { if (p->n < NET_MTU) p->b[p->n++] = (uint8_t)v; }
+static void pk_u16(pk_t *p, unsigned v) { pk_u8(p, v >> 8); pk_u8(p, v); }
+static void pk_f32(pk_t *p, float f) { uint32_t u; memcpy(&u, &f, 4); pk_u16(p, u >> 16); pk_u16(p, u & 0xFFFF); }
+
+typedef struct { const uint8_t *b; int n, i; } rd_t;
+static unsigned rd_u8(rd_t *r) { return r->i < r->n ? r->b[r->i++] : 0; }
+static unsigned rd_u16(rd_t *r) { unsigned h = rd_u8(r); return (h << 8) | rd_u8(r); }
+static float rd_f32(rd_t *r) { uint32_t u = (uint32_t)rd_u16(r) << 16; u |= rd_u16(r); float f; memcpy(&f, &u, 4); return f; }
+
+void net_message(const char *m) { snprintf(net_msg, sizeof(net_msg), "%s", m); net_msg_timer = 4.0f; }
+
+/* ---- shots fired on the host, forwarded to clients ---- */
+typedef struct { uint8_t owner, big; float dmg, x, y, z, vx, vy, vz; } shot_ev_t;
+static shot_ev_t shot_q[40];
+static int shot_qn;
+
+void net_queue_shot(int idx)
+{
+    if (shot_qn >= 40) return;
+    const shell_t *sh = &shells[idx];
+    shot_q[shot_qn++] = (shot_ev_t){ (uint8_t)sh->owner, sh->big, sh->dmg, sh->x, sh->y, sh->z, sh->vx, sh->vy, sh->vz };
+}
+
+static void net_flush_shots(void)
+{
+    if (!shot_qn) return;
+    pk_t p = { .n = 0 };
+    pk_u8(&p, PK_SHOTS); pk_u8(&p, shot_qn);
+    for (int i = 0; i < shot_qn; i++) {
+        const shot_ev_t *e = &shot_q[i];
+        pk_u8(&p, e->owner); pk_u8(&p, e->big); pk_f32(&p, e->dmg);
+        pk_f32(&p, e->x); pk_f32(&p, e->y); pk_f32(&p, e->z);
+        pk_f32(&p, e->vx); pk_f32(&p, e->vy); pk_f32(&p, e->vz);
+    }
+    net_send(NET_BROADCAST, p.b, p.n);
+    shot_qn = 0;
+}
+
+static void net_client_spawn_shots(rd_t *r)
+{
+    int n = rd_u8(r), first = -1, last = -1;
+    int mine = player_ship[0];
+    for (int k = 0; k < n; k++) {
+        shot_ev_t e;
+        e.owner = rd_u8(r); e.big = rd_u8(r); e.dmg = rd_f32(r);
+        e.x = rd_f32(r); e.y = rd_f32(r); e.z = rd_f32(r);
+        e.vx = rd_f32(r); e.vy = rd_f32(r); e.vz = rd_f32(r);
+        if (e.owner >= num_ships) continue;
+        for (int i = 0; i < MAX_SHELLS; i++) {
+            if (shells[i].active) continue;
+            shells[i] = (shell_t){ .active = true, .x = e.x, .y = e.y, .z = e.z, .vx = e.vx, .vy = e.vy, .vz = e.vz,
+                                   .owner = e.owner, .dmg = e.dmg, .big = e.big };
+            if (e.big) spawn_particle(P_FLASH, e.x, e.y + 0.5f, e.z);
+            if (e.owner == mine && e.big) { if (first < 0) first = i; last = i; }
+            break;
+        }
+    }
+    if (first >= 0) consider_bullet_cam(mine, first, last);
+}
+
+/* ---- starting a session battle ---- */
+static int node_class[NET_MAX_NODES] = { -1, -1, -1, -1 };   /* host: each console's ship pick */
+
+/* Start a session battle from fleet_class (filled by the host's plan, or by
+ * the START packet on a client). */
+static void new_game_net(int per_team, unsigned peers)
+{
+    start_battle(per_team);                 /* all ships AI to begin with */
+    per_team = num_ships / 2;
+    for (int n = 0; n < NET_MAX_NODES; n++) {
+        node_ship[n] = -1;
+        if (!(peers & (1u << n))) continue;
+        int idx = (n & 1) * per_team + (n >> 1);   /* same layout as split screen */
+        node_ship[n] = idx;
+        ships[idx].ai = false;                     /* a person commands it */
+        ships[idx].player = -1;
+        host_last_fire[n] = host_last_sec[n] = 0;
+    }
+    num_players = 1;
+    player_ship[0] = node_ship[my_node] >= 0 ? node_ship[my_node] : 0;
+    ships[player_ship[0]].player = 0;
+    net_session_peers = peers;
+    net_fire_count = net_sec_count = 0;
+    net_state_timer = 0.0f;
+    net_have_seq = false;
+    shot_qn = 0;
+}
+
+void net_host_start(void)
+{
+    unsigned peers = net_peers();
+    int team_humans[2] = { 0, 0 };
+    for (int n = 0; n < NET_MAX_NODES; n++) if (peers & (1u << n)) team_humans[n & 1]++;
+    int per_team = team_humans[0] > team_humans[1] ? team_humans[0] : team_humans[1];
+    if (per_team < 1) per_team = 1;
+    /* everyone's pick from battle setup */
+    for (int n = 0; n < NET_MAX_NODES; n++) node_class[n] = setup_class[n];
+    int human[MAX_SHIPS];
+    for (int i = 0; i < MAX_SHIPS; i++) human[i] = -1;
+    for (int n = 0; n < NET_MAX_NODES; n++) {
+        if (!(peers & (1u << n))) continue;
+        int c = node_class[n];
+        if (c < 0 || c >= NUM_CLASSES || !SHIPS[c].playable || SIDE_OF_NATION(SHIPS[c].nation) != (n & 1))
+            c = player_class[n];                    /* no valid pick heard: that seat's default */
+        human[(n & 1) * per_team + (n >> 1)] = c;
+    }
+    plan_fleets(per_team, human);
+    pk_t p = { .n = 0 };
+    pk_u8(&p, PK_START); pk_u8(&p, NET_VERSION); pk_u8(&p, per_team); pk_u8(&p, peers); pk_u8(&p, g_map_index);
+    for (int i = 0; i < per_team * 2; i++) pk_u8(&p, fleet_class[i]);
+    net_send(NET_BROADCAST, p.b, p.n);
+    new_game_net(per_team, peers);
+}
+
+/* ---- client -> host: commands ---- */
+static void net_send_cmd(void)
+{
+    const ship_t *s = &ships[player_ship[0]];
+    pk_t p = { .n = 0 };
+    pk_u8(&p, PK_CMD);
+    pk_u8(&p, s->telegraph);
+    pk_f32(&p, s->rudder);
+    pk_f32(&p, s->aim_rel);
+    pk_f32(&p, s->aim_elev);
+    pk_u8(&p, net_fire_count);
+    pk_u8(&p, net_sec_count);
+    net_send(host_node, p.b, p.n);
+}
+
+static void net_host_apply_cmd(int node, rd_t *r)
+{
+    int si = node_ship[node];
+    if (si < 0 || si >= num_ships) return;
+    ship_t *s = &ships[si];
+    unsigned tele = rd_u8(r);
+    float rud = rd_f32(r), arel = rd_f32(r), aelev = rd_f32(r);
+    uint8_t fire = rd_u8(r), sec = rd_u8(r);
+    if (s->sinking || s->ai) return;
+    if (tele < NUM_TELEGRAPH) s->telegraph = tele;
+    s->rudder = clampf(rud, -1.0f, 1.0f);
+    s->aim_rel = wrap_angle(arel);
+    s->aim_elev = clampf(aelev, 0.0f, DEG2RAD(45.0f));
+    for (int k = 0; k < 4 && host_last_fire[node] != fire; k++) { host_last_fire[node]++; fire_main(si); }
+    host_last_fire[node] = fire;
+    for (int k = 0; k < 4 && host_last_sec[node] != sec; k++) { host_last_sec[node]++; fire_secondary(si); }
+    host_last_sec[node] = sec;
+}
+
+/* ---- host -> clients: state ---- */
+static void net_send_state(void)
+{
+    pk_t p = { .n = 0 };
+    pk_u8(&p, PK_STATE);
+    pk_u16(&p, ++net_state_seq);
+    pk_u8(&p, game_state);
+    pk_u8(&p, (uint8_t)(winner & 0xFF));
+    pk_u8(&p, num_ships);
+    for (int i = 0; i < num_ships; i++) {
+        const ship_t *s = &ships[i];
+        pk_f32(&p, s->x); pk_f32(&p, s->z); pk_f32(&p, s->h);
+        pk_f32(&p, s->speed_kn); pk_f32(&p, s->rudder); pk_f32(&p, s->hp); pk_f32(&p, s->sink_t);
+        pk_f32(&p, s->cur_elev); pk_f32(&p, s->aim_rel); pk_f32(&p, s->aim_elev);
+        for (int t = 0; t < MAX_TURRETS; t++) pk_f32(&p, s->tur[t].rel);
+        for (int t = 0; t < MAX_TURRETS; t++) pk_f32(&p, s->tur[t].reload);
+        pk_f32(&p, s->sec_reload);
+        pk_u8(&p, s->telegraph); pk_u8(&p, s->sinking); pk_u8(&p, s->next_gun); pk_u8(&p, (uint8_t)(s->target & 0xFF));
+    }
+    net_send(NET_BROADCAST, p.b, p.n);
+}
+
+static void net_client_apply_state(rd_t *r)
+{
+    uint16_t seq = rd_u16(r);
+    if (net_have_seq && (int16_t)(seq - net_last_seq) <= 0) return;   /* old or repeated */
+    net_have_seq = true; net_last_seq = seq;
+    int gs = rd_u8(r), win = (int8_t)rd_u8(r), n = rd_u8(r);
+    if (n != num_ships) return;
+    int mine = player_ship[0];
+    for (int i = 0; i < n; i++) {
+        ship_t *s = &ships[i];
+        float x = rd_f32(r), z = rd_f32(r), h = rd_f32(r);
+        float spd = rd_f32(r), rud = rd_f32(r), hp = rd_f32(r), sink_t = rd_f32(r);
+        float elev = rd_f32(r), arel = rd_f32(r), aelev = rd_f32(r);
+        float trel[MAX_TURRETS], trl[MAX_TURRETS];
+        for (int t = 0; t < MAX_TURRETS; t++) trel[t] = rd_f32(r);
+        for (int t = 0; t < MAX_TURRETS; t++) trl[t] = rd_f32(r);
+        float sec = rd_f32(r);
+        unsigned tele = rd_u8(r), sinking = rd_u8(r), ng = rd_u8(r), tgt = rd_u8(r);
+        /* ease toward the host's position; jump if far off */
+        float ex = x - s->x, ez = z - s->z;
+        if (ex * ex + ez * ez > 8.0f * 8.0f) { s->x = x; s->z = z; s->h = h; }
+        else { s->x += ex * 0.35f; s->z += ez * 0.35f; s->h = wrap_angle(s->h + wrap_angle(h - s->h) * 0.35f); }
+        s->speed_kn = spd;
+        if (i == mine && hp < s->hp - 0.01f) s->rumble_heavy = fmaxf(s->rumble_heavy, 0.45f);
+        s->hp = hp;
+        if (sinking && !s->sinking) s->sink_t = sink_t;
+        s->sinking = sinking;
+        s->cur_elev = elev;
+        for (int t = 0; t < MAX_TURRETS; t++) { s->tur[t].rel = trel[t]; s->tur[t].reload = trl[t]; }
+        s->sec_reload = sec;
+        s->next_gun = ng;
+        if (i != mine) {                      /* our own controls stay local */
+            s->telegraph = tele < NUM_TELEGRAPH ? tele : s->telegraph;
+            s->rudder = rud;
+            s->aim_rel = arel; s->aim_elev = aelev;
+            s->target = (tgt < (unsigned)num_ships) ? (int)tgt : -1;
+        }
+    }
+    if (gs == ST_OVER && game_state == ST_PLAY) { game_state = ST_OVER; winner = win; }
+}
+
+/* ---- receive ---- */
+static void net_poll(void)
+{
+    static uint8_t buf[NET_MTU];
+    int len, src;
+    while ((len = net_recv(buf, sizeof(buf), &src)) > 0) {
+        rd_t r = { buf, len, 1 };
+        switch (buf[0]) {
+        case PK_START:
+            if (net_role == NET_CLIENT && game_state != ST_PLAY) {
+                unsigned ver = rd_u8(&r), per_team = rd_u8(&r), peers = rd_u8(&r), map = rd_u8(&r);
+                if (ver != NET_VERSION || per_team < 1 || per_team > MAX_SHIPS / 2) break;
+                set_map((int)map);
+                for (unsigned i = 0; i < per_team * 2; i++) {
+                    unsigned c = rd_u8(&r);
+                    fleet_class[i] = (c < NUM_CLASSES && SHIPS[c].playable) ? (int)c : 0;
+                }
+                new_game_net((int)per_team, peers);
+            }
+            break;
+        case PK_PICK:                           /* a guest's ship choice in battle setup */
+            if (net_role == NET_HOST && src < NET_MAX_NODES) {
+                unsigned c = rd_u8(&r), conf = rd_u8(&r), round = rd_u8(&r);
+                if (c < NUM_CLASSES && SHIPS[c].playable && SIDE_OF_NATION(SHIPS[c].nation) == (src & 1))
+                    setup_class[src] = (int)c;
+                if (conf && round == setup_round) setup_conf |= 1u << src;
+                else setup_conf &= ~(1u << src);
+            }
+            break;
+        case PK_SETUP:                          /* the host's view of battle setup */
+            if (net_role == NET_CLIENT && game_state == ST_TITLE) {
+                unsigned round = rd_u8(&r), map = rd_u8(&r), conf = rd_u8(&r);
+                if (round != setup_round) { setup_round = (uint8_t)round; setup_mine_conf = false; }
+                set_map((int)map);
+                for (int n = 0; n < NET_MAX_NODES; n++) {
+                    unsigned c = rd_u8(&r);
+                    if (n != my_node && c < NUM_CLASSES) setup_class[n] = (int)c;
+                }
+                setup_conf = conf;
+                if (menu != M_NC_SETUP) menu = M_NC_SETUP;
+            }
+            break;
+        case PK_CMD:
+            if (net_role == NET_HOST && game_state == ST_PLAY && src < NET_MAX_NODES) net_host_apply_cmd(src, &r);
+            break;
+        case PK_STATE:
+            if (net_role == NET_CLIENT && game_state != ST_TITLE) net_client_apply_state(&r);
+            break;
+        case PK_SHOTS:
+            if (net_role == NET_CLIENT && game_state != ST_TITLE) net_client_spawn_shots(&r);
+            break;
+        case PK_LOBBY:                          /* host ended the result screen */
+            if (net_role == NET_CLIENT) { game_state = ST_TITLE; menu = M_NC_SETUP; setup_mine_conf = false; }
+            break;
+        }
+    }
+}
+
+/* Battle setup starts: everyone's ship back to their seat's default pick. */
+static void setup_begin(void)
+{
+    for (int n = 0; n < NET_MAX_NODES; n++) setup_class[n] = player_class[n];
+    if (my_node >= 0) setup_class[my_node] = player_class[0] = player_class[my_node & 3];
+    setup_conf = 0;
+    setup_mine_conf = false;
+    menu = M_NC_SETUP;
+}
+
+/* Our part in the NetCart session, from the device: once its lobby has
+ * started, the battle setup and battle run as NET_HOST or NET_CLIENT.
+ * Anything else is NET_OFF. */
+static void net_update_role(void)
+{
+    int st = net_state();
+    int role = NET_OFF;
+    if (st == NS_GAME) role = net_is_host() ? NET_HOST : NET_CLIENT;
+    if (role == NET_OFF && net_role != NET_OFF) {
+        /* the session's game ended or was lost */
+        if (game_state != ST_TITLE) { game_state = ST_TITLE; paused = false; }
+        if (st == NS_HOSTING || st == NS_LOBBY) { menu = M_NC_LOBBY; net_message("BACK TO THE LOBBY"); }
+        else { menu = M_NC; if (pending_cmd != NC_LEAVE && net_msg_timer <= 0.0f) net_message("CONNECTION LOST"); }
+        my_node = host_node = -1;
+    }
+    if (role != NET_OFF) {
+        my_node = net_node();
+        host_node = net_host();
+        if (net_role == NET_OFF) {             /* the lobby just started: battle setup */
+            if (game_state != ST_TITLE) { game_state = ST_TITLE; paused = false; }
+            net_role = role;
+            setup_begin();
+        }
+    }
+    net_role = role;
+}
+
+/* In a battle: hosts hand ships of departed players to the AI. */
+static void net_check_peers(void)
+{
+    if (net_role != NET_HOST) return;
+    unsigned peers = net_peers();
+    for (int n = 0; n < NET_MAX_NODES; n++) {
+        if ((net_session_peers & (1u << n)) && !(peers & (1u << n)) && node_ship[n] >= 0) {
+            ships[node_ship[n]].ai = true;
+            net_session_peers &= ~(1u << n);
+            char m[40]; snprintf(m, sizeof(m), "PLAYER %d LEFT: AI TAKES OVER", n + 1);
+            net_message(m);
+        }
+    }
+}
+
+void net_draw_message(void)
+{
+    if (net_role != NET_OFF && net_msg_timer > 0.0f)
+        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(net_msg) * 4, 90, "^02%s", net_msg);
+}
+
+/* Battle setup traffic: guests send their pick, the host sends everything. */
+static void setup_traffic(float dt)
+{
+    static float t;
+    t -= dt;
+    if (t > 0.0f) return;
+    t = 0.25f;
+    pk_t p = { .n = 0 };
+    if (net_role == NET_CLIENT) {
+        pk_u8(&p, PK_PICK); pk_u8(&p, setup_class[my_node]); pk_u8(&p, setup_mine_conf); pk_u8(&p, setup_round);
+        net_send(host_node, p.b, p.n);
+    } else {
+        unsigned peers = net_peers();
+        if (setup_mine_conf) setup_conf |= 1u << my_node; else setup_conf &= ~(1u << my_node);
+        setup_conf &= peers;
+        pk_u8(&p, PK_SETUP); pk_u8(&p, setup_round); pk_u8(&p, g_map_index); pk_u8(&p, setup_conf);
+        for (int n = 0; n < NET_MAX_NODES; n++) pk_u8(&p, setup_class[n]);
+        net_send(NET_BROADCAST, p.b, p.n);
+    }
+}
+
+/* Called once a frame before anything else. */
+void net_frame_begin(float dt)
+{
+    if (net_msg_timer > 0.0f) { net_msg_timer -= dt; if (net_msg_timer < 0.0f) net_msg_timer = 0.0f; }
+    if (!net_present()) { net_role = NET_OFF; return; }
+    int err = net_error();
+    if (err) { net_message(net_error_text(err)); net_clear_error(); }
+    net_update_role();
+    if (net_role == NET_OFF) return;
+    net_poll();
+    if (game_state == ST_PLAY) net_check_peers();
+    if (game_state == ST_TITLE && menu == M_NC_SETUP) setup_traffic(dt);
+}
+
+/* Called once a frame after the simulation step. */
+void net_frame_end(float dt)
+{
+    if (net_role == NET_OFF || game_state == ST_TITLE) return;
+    if (net_role == NET_CLIENT) {
+        if (game_state == ST_PLAY) net_send_cmd();
+        return;
+    }
+    net_flush_shots();
+    net_state_timer -= dt;
+    if (net_state_timer <= 0.0f) { net_send_state(); net_state_timer = 1.0f / 15.0f; }
+}
+
+/* Host ends the result screen: everyone back to battle setup. */
+void net_back_to_setup(void)
+{
+    pk_t p = { .n = 0 };
+    pk_u8(&p, PK_LOBBY);
+    net_send(NET_BROADCAST, p.b, p.n);
+    game_state = ST_TITLE;
+    setup_round++;
+    setup_conf = 0;
+    setup_mine_conf = false;
+    menu = M_NC_SETUP;
+}
+

@@ -1,0 +1,49 @@
+#ifndef NCO_SIM_H
+#define NCO_SIM_H
+
+/*
+ * Simulation: ballistics, hit detection, gunnery, ship movement, shells,
+ * collision prediction and the bullet cam.
+ */
+#include <math.h>
+#include <stdlib.h>
+#include "battle.h"
+
+static inline bool ship_alive(const ship_t *s) { return !s->sinking; }
+
+static inline float frand(void) { return (float)rand() / (float)RAND_MAX; }
+static inline float srand1(void) { return frand() * 2.0f - 1.0f; }
+
+/* ---- ballistics ---- */
+static inline float range_for_elev(float v, float e) { return v * v * sinf(2.0f * e) / GRAVITY; }
+static inline float max_range(float v) { return v * v / GRAVITY; }
+/* Low-arc elevation that lands a shell at distance d, or -1 if out of range. */
+static inline float elev_for_range(float v, float d)
+{
+    float s = d * GRAVITY / (v * v);
+    if (s > 1.0f) return -1.0f;
+    return 0.5f * asinf(s);
+}
+static inline float ship_speed_ups(const ship_t *s) { return s->speed_kn * KNOTS_TO_UPS; }
+float solve_lead(const ship_t *from, const ship_t *to, float v, float *px, float *pz);
+
+/* ---- targets and geometry ---- */
+ship_t *target_of(ship_t *s);
+int nearest_enemy(const ship_t *s, float x, float z);
+void choose_targets(void);
+
+/* ---- weapons ---- */
+void spawn_particle(int type, float x, float y, float z);
+bool turret_on_target(const ship_t *s, int i);
+void consider_bullet_cam(int si, int first_new, int last_new);
+void fire_main(int si);
+bool secondary_in_range(const ship_t *s, const ship_t *t);
+void fire_secondary(int si);
+
+/* ---- per-frame update ---- */
+void predict_collision(ship_t *s);
+void update_ship(ship_t *s, float dt);
+void update_bullet_cams(void);
+void update_shells(float dt);
+
+#endif
