@@ -12,6 +12,7 @@
 #include <math.h>
 #include <string.h>
 #include "torpedo.h"
+#include "sub.h"
 #include "sim.h"
 #include "damage.h"
 #include "netplay.h"
@@ -39,6 +40,10 @@ float torp_range(const shipclass_t *c, int k) { return c->torp ? c->torp->range_
 bool torp_mount_bears(const ttmount_t *m, float rel)
 {
     float a = fabsf(rel);
+    /* a submarine's fixed tubes: her torpedoes' gyros turned them up to 90
+     * degrees onto the bearing after launch (a game figure for the arc) */
+    if (m->fixed > 0) return a <= DEG2RAD(90.0f);
+    if (m->fixed < 0) return a >= DEG2RAD(90.0f);
     if (a < DEG2RAD(30.0f) || a > DEG2RAD(150.0f)) return false;   /* not across the bow or stern */
     if (m->x == 0.0f) return true;                                  /* centreline: either beam */
     return (m->x > 0.0f) == (rel > 0.0f);                           /* beam launcher: its own side */
@@ -78,6 +83,7 @@ int launch_torpedoes(int si, float yaw)
     ship_t *s = &ships[si];
     const shipclass_t *c = s->c;
     if (s->sinking || !c->torp) return 0;
+    if (s->depth > PERISCOPE_M + 2.0f) return 0;      /* too deep to see or to fire */
     float rel = wrap_angle(yaw - s->h);
     int m = torp_ready_mount(s, rel);
     if (m < 0) return 0;

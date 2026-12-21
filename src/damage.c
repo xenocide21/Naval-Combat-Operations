@@ -75,6 +75,10 @@ void damage_event(int si, int ev, int param)
     case EV_JAM:         snprintf(own, 36, "^02STEERING GEAR JAMMED");      snprintf(foe, 36, "^01%s: STEERING JAMMED", s->c->short_name); break;
     case EV_JAM_OK:      snprintf(own, 36, "STEERING REPAIRED"); break;
     case EV_TORP:        snprintf(own, 36, "^02TORPEDO HIT");               snprintf(foe, 36, "^01%s: TORPEDO HIT", s->c->short_name); break;
+    case EV_HOLED:       snprintf(own, 36, "^02PRESSURE HULL HOLED: CAN'T DIVE");
+                         snprintf(foe, 36, "^01%s: HULL HOLED", s->c->short_name); break;
+    case EV_DC:          snprintf(own, 36, "^02DEPTH CHARGES CLOSE ABOARD");
+                         snprintf(foe, 36, "^01%s: DEPTH CHARGE DAMAGE", s->c->short_name); break;
     case EV_SUNK:        snprintf(foe, 36, "^01%s SUNK", s->c->short_name); break;
     }
     if (own[0]) say(s, own);
@@ -172,6 +176,47 @@ void damage_hit(int ti, const shell_t *sh, float lz)
     }
     if ((sh->y > c->deck_y || !pen) && frand() < (sh->big ? 0.3f : 0.1f))
         start_fire(ti, lz);
+    /* a submarine caught on the surface: a hole in the pressure hull and she
+     * can't dive again (half the hits that get through: a game figure) */
+    if (c->type == TYPE_SS && !t->holed && pen && frand() < 0.5f) {
+        t->holed = true;
+        damage_event(ti, EV_HOLED, 0);
+    }
+}
+
+/* Depth charges. A Mark VII was reckoned to split a pressure hull within
+ * about 6 m and force a submarine to the surface within twice that
+ * (Wikipedia); the reach falls off beyond. Damage: a share of her hull
+ * points plus the charge's own (kg / 40), all of it inside the lethal
+ * distance, 30% at twice it and none past three times it; two close
+ * charges sink any of the four submarines. Those shares are game figures. */
+void damage_depthcharge(int ti, int by, float charge_kg, float lethal_m, float dist_m)
+{
+    ship_t *t = &ships[ti];
+    if (t->sinking || dist_m >= lethal_m * DC_REACH) return;
+    /* full within the lethal distance (the hull split), falling to a third
+     * at twice it (where the Mark VII forced a boat to the surface: here
+     * half the time her pressure hull is holed and she can't dive), and to
+     * nothing at five times it (leaks and broken gear; a game figure) */
+    float f = dist_m <= lethal_m ? 1.0f
+            : dist_m <= lethal_m * 2.0f ? 1.0f - 0.65f * (dist_m - lethal_m) / lethal_m
+            : 0.35f * (DC_REACH - dist_m / lethal_m) / (DC_REACH - 2.0f);
+    if (by >= 0 && by < num_ships) { t->last_hit_by = by; ships[by].st.dc_hits++; }
+    take_damage(ti, (charge_kg / 40.0f + 0.35f * t->c->hp) * f, HS_MID);
+    if (t->sinking) return;
+    damage_event(ti, EV_DC, 0);
+    bool was = t->flood_t > 0.0f;
+    t->flood_t = fminf(t->flood_t + FLOOD_S * (0.5f + f), FLOOD_S * 3.0f);
+    if (!was) damage_event(ti, EV_FLOOD, 0);
+    if (dist_m <= lethal_m * 2.0f && !t->holed && frand() < 0.5f) {
+        t->holed = true;
+        t->depth_cmd = DEPTH_SURFACE;
+        damage_event(ti, EV_HOLED, 0);
+    }
+    if (f > 0.5f && frand() < 0.5f && t->speed_max > 0.41f) {
+        t->speed_max = fmaxf(t->speed_max - 0.2f, 0.4f);
+        damage_event(ti, EV_ENGINE, (int)(t->speed_max * 100.0f + 0.5f));
+    }
 }
 
 /* A torpedo strikes below the belt, where a shell seldom does: its damage

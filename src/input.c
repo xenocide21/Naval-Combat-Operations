@@ -9,6 +9,7 @@
 #include "sim.h"
 #include "netplay.h"
 #include "torpedo.h"
+#include "sub.h"
 
 /* ---------------------------------------------------------------- input */
 
@@ -72,13 +73,27 @@ static void apply_pad(int si, joypad_buttons_t pr, joypad_buttons_t hd, joypad_i
     if (pr.a && s->zoom < ZOOM_LEVELS) { s->zoom++; cancel_bullet_cam(s); }
     if (pr.b && s->zoom > 1)           { s->zoom--; cancel_bullet_cam(s); }
 
+    /* D-pad: a submarine's depth (up shallower, down deeper); an escort's
+     * depth charges (down drops a pattern, left / right the depth setting) */
+    bool dc = false;
+    if (is_sub(s)) {
+        if (pr.d_up)   sub_order_depth(s, s->depth_cmd - 1);
+        if (pr.d_down) sub_order_depth(s, s->depth_cmd + 1);
+    } else if (s->c->dc) {
+        if (pr.d_left && s->dc_set > 0) s->dc_set--;
+        if (pr.d_right && s->dc_set < s->c->dc->nset - 1) s->dc_set++;
+        dc = pr.d_down;
+    }
+
     bool torp = pr.z && r_now, main = pr.z && !r_now, sec = r_release && !s->r_used;
     if (torp) s->r_used = true;
     if (net_role == NET_CLIENT) {           /* the host fires for us */
         if (main) net_fire_count++;
         if (sec) net_sec_count++;
         if (torp) net_torp_count++;
+        if (dc) net_dc_count++;
     } else {
+        if (dc) dc_pattern(si);
         if (main) fire_main(si);
         if (sec) fire_secondary(si);
         if (torp) launch_torpedoes(si, s->h + s->aim_rel);
@@ -99,6 +114,32 @@ void scripted_pad(int si, float t, float dt)
     ship_t *s = &ships[si];
     ship_t *e = target_of(s);
     joypad_buttons_t pr = {0}, hd = {0};
+    /* submarine: periscope depth early on; deep from 40 s to 55 s of every minute */
+    if (is_sub(s)) {
+        float cyc = fmodf(t, 60.0f);
+        int want = t < 2.0f ? s->depth_cmd : (cyc > 40.0f && cyc < 55.0f) ? DEPTH_DEEP : DEPTH_PERISCOPE;
+        static float last_d;
+        if (want != s->depth_cmd && t - last_d > 0.5f) { last_d = t; if (want > s->depth_cmd) pr.d_down = 1; else pr.d_up = 1; }
+    }
+    /* escort: run in on the nearest sonar contact, the depth set to her
+     * periscope depth, and drop a pattern over her */
+    float cd = 0.0f;
+    int k = s->c->dc ? sonar_nearest(s, &cd) : -1;
+    if (k >= 0 && cd < 300.0f) {
+        float cx, cz, vx, vz, age;
+        joypad_inputs_t none = {0};
+        if (sonar_contact(s->team, k, &cx, &cz, &vx, &vz, &age)) {
+            float want = wrap_angle(atan2f(cx + vx * age - s->x, cz + vz * age - s->z) - s->h);
+            if (want > 0.08f) hd.c_left = 1; else if (want < -0.08f) hd.c_right = 1;
+            if (s->dc_set > 0 && fmodf(t, 0.5f) < dt) pr.d_left = 1;
+            static float last_dc = -99.0f;
+            if (cd < 6.0f + age * fabsf(ship_speed_ups(s)) && t - last_dc > 12.0f) { pr.d_down = 1; last_dc = t; }
+        }
+        static int tp;
+        if (tp < 1 && t > 1.0f) { pr.c_up = 1; tp++; }            /* to Half (sonar can hear) */
+        apply_pad(si, pr, hd, none, dt);
+        return;
+    }
     if (!e) { joypad_inputs_t none = {0}; apply_pad(si, pr, hd, none, dt); return; }
     joypad_inputs_t in = {0};
     static float last_z = 0.0f, last_zoom = 0.0f;

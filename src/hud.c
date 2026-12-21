@@ -15,6 +15,7 @@
 #include "perf.h"
 #include "damage.h"
 #include "torpedo.h"
+#include "sub.h"
 
 /* ---------------------------------------------------------------- 2D overlay */
 
@@ -269,6 +270,40 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
                                       c->torp->kn[set], c->torp->range_m[set] * 0.001f);
         else rdpq_text_printf(NULL, FONT_HUD, L, top + h - 34, "%sTORP %d  %2.0fKN %.1fKM%s%s", hl, n, c->torp->kn[set],
                               c->torp->range_m[set] * 0.001f, rl, s->r_held ? "  C UP/DN SPEED" : "");
+    }
+
+    /* a submarine: her depth (ordered and now), the battery; an escort:
+     * depth charges left, the depth setting, and her nearest sonar contact */
+    if (!s->sinking && is_sub(s)) {
+        static const char *DN[3] = { "SURFACED", "PERISCOPE", "DEEP" }, *DS[3] = { "SURF", "PERI", "DEEP" };
+        float want = s->depth_cmd == DEPTH_SURFACE ? 0.0f : s->depth_cmd == DEPTH_PERISCOPE ? PERISCOPE_M : c->test_depth_m;
+        const char *mv = fabsf(s->depth - want) < 0.5f ? "" : s->depth < want ? " DIVING" : " SURFACING";
+        int bat = (int)(s->battery * 100.0f + 0.5f);
+        const char *bc = s->battery < 0.2f ? "^02" : "";
+        if (s->holed) {
+            if (compact) rdpq_text_printf(NULL, FONT_HUD, L, top + h - 40, "^02HOLED %s", DS[0]);
+            else rdpq_text_printf(NULL, FONT_HUD, L, top + h - 46, "^02HULL HOLED: CAN'T DIVE^00  BATT %d%%", bat);
+        } else if (compact) {
+            rdpq_text_printf(NULL, FONT_HUD, L, top + h - 40, "%s %3.0fm %sB%d", DS[s->depth_cmd], s->depth, bc, bat);
+        } else {
+            rdpq_text_printf(NULL, FONT_HUD, L, top + h - 46, "%s %3.0fm%s  %sBATT %d%%^00%s",
+                             DN[s->depth_cmd], s->depth, mv, bc, bat, mv[0] ? "" : "  D-PAD UP/DN DEPTH");
+        }
+    } else if (!s->sinking && c->dc) {
+        float cd;
+        int k = sonar_nearest(s, &cd);
+        char con[24] = "";
+        if (k >= 0) {
+            float cx, cz;
+            sonar_contact(s->team, k, &cx, &cz, NULL, NULL, NULL);
+            int brg = (int)(RAD2DEG(atan2f(cx - s->x, cz - s->z)) + 720.5f) % 360;
+            snprintf(con, sizeof(con), compact ? " C%.1f" : "  CONTACT %.1fkm %03d", cd * 0.01f, brg);
+        }
+        int set = (int)(c->dc->set_m[s->dc_set < c->dc->nset ? s->dc_set : 0] + 0.5f);
+        const char *busy = s->dc_queue > 0 ? " DROPPING" : "";
+        if (compact) rdpq_text_printf(NULL, FONT_HUD, L, top + h - 40, "DC%d %dm%s", s->dc_left, set, con);
+        else rdpq_text_printf(NULL, FONT_HUD, L, top + h - 46, "DC %d  SET %dm%s%s%s", s->dc_left, set, busy,
+                              con[0] ? "^01" : "", con[0] ? con : "  D-PAD DN DROP L/R SET");
     }
 
     /* Gun bars: one per main turret, split into one segment per gun. Each

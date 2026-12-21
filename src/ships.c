@@ -15,8 +15,8 @@
  * Real figures (length, displacement, speed, gun range, reload, shell weight,
  * belt armour) are as built or as refitted for the war; SHIPS.md lists them
  * with sources. ships_init() turns them into game values. Turn radii and
- * turret training rates are approximate. Carriers and submarines are in the
- * table for the shipyard but are not playable until aircraft and diving exist.
+ * turret training rates are approximate. Carriers are in the table for the
+ * shipyard but are not playable until aircraft exist.
  * ------------------------------------------------------------------------- */
 #define GREY(v)  { v, v + 0.02f, v + 0.04f }
 #define TUR(zz, yy, ff, bb, ww, dd) { .z = zz, .y = yy, .facing = ff, .barrels = bb, .w = ww, .d = dd }
@@ -50,6 +50,25 @@ static const torptype_t T_UK_MK9SS = { "Mark IX**", 327.0f, 2, { 41.0f, 35.0f },
 /* G7a: the 44-knot setting overloaded the engine and was not used early in the war */
 static const torptype_t T_DE_G7A = { "G7a (T1)", 280.0f, 2, { 40.0f, 30.0f }, { 8000.0f, 14000.0f }, false };
 static const torptype_t T_JP_T93 = { "Type 93 Mod 1", 490.0f, 3, { 49.0f, 41.0f, 37.0f }, { 20000.0f, 32000.0f, 40000.0f }, true };
+/* submarine torpedoes: the G7e ran on batteries and the Type 95 on oxygen,
+ * so neither left a wake to speak of */
+static const torptype_t T_US_MK14 = { "Mark 14 Mod 0", 230.0f, 2, { 46.0f, 31.0f }, { 4100.0f, 8200.0f }, false };
+static const torptype_t T_UK_MK8SS = { "Mark VIII**", 327.0f, 2, { 45.5f, 41.0f }, { 4570.0f, 6400.0f }, false };
+static const torptype_t T_DE_G7E = { "G7e (T2)", 280.0f, 1, { 30.0f }, { 5000.0f }, true };
+static const torptype_t T_JP_T95 = { "Type 95 Mod 2", 550.0f, 2, { 50.0f, 46.0f }, { 5500.0f, 7500.0f }, true };
+#define BOWTT(zz, n)   { .z = zz, .tubes = n, .fixed = 1 }
+#define STERNTT(zz, n) { .z = zz, .tubes = n, .fixed = -1 }
+
+/* Depth charges, from NavWeaps: charge, sink rate, depth settings (metres),
+ * and the distance at which one splits a pressure hull. Mark VII: 6 m
+ * (Wikipedia); WBD: 8 m (NavWeaps); the Mark 6, much the same charge as the
+ * Mark VII, is given the same; the Type 95's smaller charge 5 m (a game
+ * figure). See SHIPS.md. */
+static const dctype_t DC_US_MK6 = { "Mark 6", 136.0f, 2.4f, 4, { 15.0f, 30.0f, 60.0f, 91.0f }, 6.0f };
+static const dctype_t DC_UK_MK7 = { "Mark VII", 132.0f, 3.0f, 4, { 15.0f, 30.0f, 60.0f, 91.0f }, 6.0f };
+static const dctype_t DC_DE_WBD = { "WBD", 125.0f, 3.5f, 4, { 20.0f, 40.0f, 80.0f, 120.0f }, 8.0f };
+static const dctype_t DC_JP_T95 = { "Type 95", 100.0f, 1.9f, 2, { 30.0f, 60.0f }, 5.0f };
+#define SONAR_KM 2.3f     /* US WWII sonar's typical greatest range (2,500 yards); used for all */
 
 const char *const NATION_NAME[NUM_NATIONS] = { "UNITED STATES", "UNITED KINGDOM", "GERMANY", "JAPAN" };
 const char *const TYPE_NAME[NUM_TYPES] = { "BATTLESHIP", "CRUISER", "DESTROYER", "CARRIER", "SUBMARINE" };
@@ -124,6 +143,8 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .aa = { AAG(2, 2, 40.0f, "40 mm Bofors"), AAG(6, 1, 20.0f, "20 mm Oerlikon") },
         .tt_tubes = 10, .tt_mounts = 2, .tt_caliber_mm = 533.0f,
         .torp = &T_US_MK15, .tt = { TT(0.4f, 0.0f, 0.53f, 5), TT(-1.05f, 0.0f, 0.0f, 5) },
+        .sonar_km = SONAR_KM, .dc = &DC_US_MK6, .dc_load = 28, .dc_racks = 2, .dc_per_rack = 2,
+        .dc_throwers = 6, .dc_throw_m = 100.0f,
     },
     [NAT_US * 5 + TYPE_CV] = {
         .name = "USS ESSEX", .short_name = "ESSEX", .hull_id = "CV-9", .guns = "12 x 5-in/38",
@@ -142,13 +163,20 @@ shipclass_t SHIPS[NUM_CLASSES] = {
     },
     [NAT_US * 5 + TYPE_SS] = {
         .name = "USS GATO", .short_name = "GATO", .hull_id = "SS-212", .guns = "1 x 3-in/50 deck gun",
-        .notes = "10 x 21-in torpedo tubes, 24 torpedoes; 21 knots surfaced, 9 submerged",
-        .nation = NAT_US, .type = TYPE_SS,
+        .notes = "10 x 21-in tubes (6 bow, 4 stern), 24 Mark 14 torpedoes; 21 kn surfaced, 9 submerged; 90 m test depth",
+        .nation = NAT_US, .type = TYPE_SS, .playable = true,
         .length_m = 95.0f, .beam_m = 8.3f, .disp_t = 2463.0f, .max_knots = 21.0f,
-        .range_km = 13.0f, .reload_s = 4.0f, .shell_kg = 6.0f, .caliber_mm = 76.0f, .belt_mm = 0.0f,
+        .range_km = 13.0f, .reload_s = 4.0f, .shell_kg = 6.0f, .caliber_mm = 76.0f, .belt_mm = 0.0f, .traverse_dps = 20.0f,
+        .turret_letters = "G", .nturrets = 1,
+        .tur = { TUR(-1.35f, 0.0f, FWD, 1, 0.24f, 0.3f) },
+        .barrel_len = 0.45f, .turn_radius = 25.0f,
+        .super_z0 = 0.1f, .super_z1 = 1.5f, .super_h = 0.6f,
         .hull = US_HULL, .deck = US_DECK, .superstructure = US_SUP, .turret = US_TUR,
         .fit = "War patrols, 1942-43",
-        .tt_tubes = 10, .tt_mounts = 10, .tt_caliber_mm = 533.0f,
+        .aa = { AAG(1, 1, 20.0f, "20 mm Oerlikon") },
+        .tt_tubes = 10, .tt_mounts = 2, .tt_caliber_mm = 533.0f,
+        .torp = &T_US_MK14, .tt = { BOWTT(4.4f, 6), STERNTT(-4.4f, 4) }, .tt_spare = 14, .tt_reload_min = 10.0f,
+        .sub_knots = 9.0f, .dive_s = 45.0f, .test_depth_m = 90.0f, .batt_kn = 2.0f, .batt_h = 48.0f,
     },
 
     /* ======================== United Kingdom ======================== */
@@ -185,6 +213,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .aa = { AAG(16, 8, 40.0f, "2-pdr pom-pom"), AAG(10, 2, 20.0f, "20 mm Oerlikon twin"), AAG(8, 1, 20.0f, "20 mm Oerlikon") },
         .tt_tubes = 6, .tt_mounts = 2, .tt_caliber_mm = 533.0f,
         .torp = &T_UK_MK9SS, .tt = { TT(-1.4f, 0.82f, 0.0f, 3), TT(-1.4f, -0.82f, 0.0f, 3) },
+        .sonar_km = SONAR_KM, .dc = &DC_UK_MK7, .dc_load = 15, .dc_racks = 1, .dc_per_rack = 3,
     },
     [NAT_UK * 5 + TYPE_DD] = {
         .name = "HMS TARTAR", .short_name = "TARTAR", .hull_id = "F43", .guns = "6 x 4.7-in/45 QF Mark XII",
@@ -202,6 +231,8 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .aa = { AAG(4, 4, 40.0f, "2-pdr pom-pom"), AAG(8, 4, 12.7f, "0.5-in Vickers MG") },
         .tt_tubes = 4, .tt_mounts = 1, .tt_caliber_mm = 533.0f,
         .torp = &T_UK_MK9, .tt = { TT(-1.5f, 0.0f, 0.0f, 4) },
+        .sonar_km = SONAR_KM, .dc = &DC_UK_MK7, .dc_load = 20, .dc_racks = 1, .dc_per_rack = 3,
+        .dc_throwers = 2, .dc_throw_m = 61.0f,
     },
     [NAT_UK * 5 + TYPE_CV] = {
         .name = "HMS ARK ROYAL", .short_name = "ARK ROYAL", .hull_id = "91", .guns = "16 x 4.5-in",
@@ -218,13 +249,20 @@ shipclass_t SHIPS[NUM_CLASSES] = {
     },
     [NAT_UK * 5 + TYPE_SS] = {
         .name = "HMS UPHOLDER", .short_name = "UPHOLDER", .hull_id = "P37", .guns = "1 x 12-pdr deck gun",
-        .notes = "6 x 21-in torpedo tubes (4 internal, 2 external), 10 torpedoes; 11.25 knots surfaced, 10 submerged",
-        .nation = NAT_UK, .type = TYPE_SS,
+        .notes = "6 x 21-in bow tubes (4 internal, 2 external), 10 Mark VIII** torpedoes; 11.25 kn surfaced, 10 submerged",
+        .nation = NAT_UK, .type = TYPE_SS, .playable = true,
         .length_m = 58.2f, .beam_m = 4.9f, .disp_t = 740.0f, .max_knots = 11.25f,
-        .range_km = 10.0f, .reload_s = 4.0f, .shell_kg = 5.7f, .caliber_mm = 76.0f, .belt_mm = 0.0f,
+        .range_km = 10.0f, .reload_s = 4.0f, .shell_kg = 5.7f, .caliber_mm = 76.0f, .belt_mm = 0.0f, .traverse_dps = 20.0f,
+        .turret_letters = "G", .nturrets = 1,
+        .tur = { TUR(1.2f, 0.0f, FWD, 1, 0.2f, 0.25f) },
+        .barrel_len = 0.35f, .turn_radius = 18.0f,
+        .super_z0 = 0.0f, .super_z1 = 0.8f, .super_h = 0.45f,
         .hull = UK_HULL, .deck = UK_DECK, .superstructure = UK_SUP, .turret = UK_TUR,
         .fit = "Malta, 1941",
-        .tt_tubes = 6, .tt_mounts = 6, .tt_caliber_mm = 533.0f,
+        .tt_tubes = 6, .tt_mounts = 2, .tt_caliber_mm = 533.0f,
+        /* the four internal tubes take the four reloads; the external pair can't be reloaded at sea */
+        .torp = &T_UK_MK8SS, .tt = { BOWTT(2.7f, 4), BOWTT(2.5f, 2) }, .tt_spare = 4, .tt_reload_min = 10.0f,
+        .sub_knots = 10.0f, .dive_s = 30.0f, .test_depth_m = 61.0f, .batt_kn = 4.0f, .batt_h = 20.0f,
     },
 
     /* ======================== Germany ======================== */
@@ -280,6 +318,8 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .aa = { AAG(4, 2, 37.0f, "3.7 cm SK C/30"), AAG(6, 1, 20.0f, "2 cm C/30") },
         .tt_tubes = 8, .tt_mounts = 2, .tt_caliber_mm = 533.0f,
         .torp = &T_DE_G7A, .tt = { TT(0.1f, 0.0f, 0.5f, 4), TT(-1.55f, 0.0f, 0.0f, 4) },
+        .sonar_km = SONAR_KM, .dc = &DC_DE_WBD, .dc_load = 32, .dc_racks = 6, .dc_per_rack = 1,
+        .dc_throwers = 4, .dc_throw_m = 60.0f,
         .tt_spare = 4, .tt_reload_min = 18.0f,        /* a pair of reloads per mount */
     },
     [NAT_DE * 5 + TYPE_CV] = {
@@ -299,14 +339,22 @@ shipclass_t SHIPS[NUM_CLASSES] = {
     },
     [NAT_DE * 5 + TYPE_SS] = {
         .name = "U-47", .short_name = "U-47", .hull_id = "", .guns = "1 x 8.8 cm SK C/35 deck gun",
-        .notes = "Type VIIB: 5 x 53.3 cm torpedo tubes, 14 torpedoes; 17.9 knots surfaced, 8 submerged",
-        .nation = NAT_DE, .type = TYPE_SS,
+        .notes = "Type VIIB: 5 x 53.3 cm tubes (4 bow, 1 stern), 14 G7e torpedoes; 17.9 kn surfaced, 8 submerged",
+        .nation = NAT_DE, .type = TYPE_SS, .playable = true,
         .length_m = 66.5f, .beam_m = 6.2f, .disp_t = 1040.0f, .max_knots = 17.9f,
-        .range_km = 11.5f, .reload_s = 4.0f, .shell_kg = 9.0f, .caliber_mm = 88.0f, .belt_mm = 0.0f,
+        .range_km = 11.5f, .reload_s = 4.0f, .shell_kg = 9.0f, .caliber_mm = 88.0f, .belt_mm = 0.0f, .traverse_dps = 20.0f,
+        .turret_letters = "G", .nturrets = 1,
+        .tur = { TUR(1.3f, 0.0f, FWD, 1, 0.22f, 0.28f) },
+        .barrel_len = 0.45f, .turn_radius = 20.0f,
+        .super_z0 = -0.2f, .super_z1 = 0.7f, .super_h = 0.5f,
         .hull = DE_HULL, .deck = DE_DECK, .superstructure = DE_SUP, .turret = DE_TUR,
         .fit = "Scapa Flow, 14 October 1939",
         .aa = { AAG(1, 1, 20.0f, "2 cm C/30") },
-        .tt_tubes = 5, .tt_mounts = 5, .tt_caliber_mm = 533.0f,
+        .tt_tubes = 5, .tt_mounts = 2, .tt_caliber_mm = 533.0f,
+        /* 14 torpedoes: 5 in the tubes, 7 reloads inside, 2 in external canisters (not reachable under attack) */
+        .torp = &T_DE_G7E, .tt = { BOWTT(3.1f, 4), STERNTT(-3.1f, 1) }, .tt_spare = 7, .tt_reload_min = 10.0f,
+        /* test depth 150 m: the Type VII class table (Moeller & Brack); U-47's own article gives 230 */
+        .sub_knots = 8.0f, .dive_s = 30.0f, .test_depth_m = 150.0f, .batt_kn = 4.0f, .batt_h = 22.5f,
     },
 
     /* ======================== Japan ======================== */
@@ -360,6 +408,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .aa = { AAG(4, 2, 25.0f, "25 mm Type 96") },
         .tt_tubes = 8, .tt_mounts = 2, .tt_caliber_mm = 610.0f,
         .torp = &T_JP_T93, .tt = { TT(0.25f, 0.0f, 0.49f, 4), TT(-1.05f, 0.0f, 0.49f, 4) },
+        .sonar_km = SONAR_KM, .dc = &DC_JP_T95, .dc_load = 36, .dc_racks = 2, .dc_per_rack = 3,
         .tt_spare = 8, .tt_reload_min = 18.0f,        /* one reload per tube; 18 minutes at Guadalcanal */
     },
     [NAT_JP * 5 + TYPE_CV] = {
@@ -377,14 +426,19 @@ shipclass_t SHIPS[NUM_CLASSES] = {
     },
     [NAT_JP * 5 + TYPE_SS] = {
         .name = "I-58", .short_name = "I-58", .hull_id = "", .guns = "None (deck gun landed for kaiten)",
-        .notes = "Type B3: 6 x 53.3 cm torpedo tubes, 19 torpedoes, 4-6 kaiten; 17.7 knots surfaced, 6.5 submerged",
-        .nation = NAT_JP, .type = TYPE_SS,
-        .length_m = 108.7f, .beam_m = 9.3f, .disp_t = 3688.0f, .max_knots = 17.7f,
-        .range_km = 15.0f, .reload_s = 8.0f, .shell_kg = 38.0f, .caliber_mm = 140.0f, .belt_mm = 0.0f,
+        .notes = "Type B3: 6 x 53.3 cm bow tubes, 19 Type 95 torpedoes; 17.75 kn surfaced, 6.5 submerged",
+        .nation = NAT_JP, .type = TYPE_SS, .playable = true,
+        .length_m = 108.7f, .beam_m = 9.3f, .disp_t = 3688.0f, .max_knots = 17.75f,
+        .range_km = 0.0f, .reload_s = 0.0f, .shell_kg = 0.0f, .caliber_mm = 0.0f, .belt_mm = 0.0f,
+        .turret_letters = "", .nturrets = 0,
+        .turn_radius = 30.0f,
+        .super_z0 = 0.6f, .super_z1 = 2.4f, .super_h = 0.65f,
         .hull = JP_HULL, .deck = JP_DECK, .superstructure = JP_SUP, .turret = JP_TUR,
         .fit = "Sinking of USS Indianapolis, 30 July 1945",
         .aa = { AAG(2, 2, 25.0f, "25 mm Type 96") },
-        .tt_tubes = 6, .tt_mounts = 6, .tt_caliber_mm = 533.0f,
+        .tt_tubes = 6, .tt_mounts = 1, .tt_caliber_mm = 533.0f,
+        .torp = &T_JP_T95, .tt = { BOWTT(5.0f, 6) }, .tt_spare = 13, .tt_reload_min = 10.0f,
+        .sub_knots = 6.5f, .dive_s = 60.0f, .test_depth_m = 100.0f, .batt_kn = 3.0f, .batt_h = 35.0f,
     },
 };
 
@@ -435,6 +489,8 @@ void ships_init(void)
                 }
         c->k = fminf(fmaxf(c->beam / 3.14f, 0.35f), 1.25f);
         c->deck_y = 0.45f + 0.65f * c->k;
+        if (c->type == TYPE_SS) c->deck_y = 0.22f;          /* a submarine's casing sits low: about 2 m */
+        if (c->maxr <= 0.0f) c->shell_speed = sqrtf(GRAVITY * 1000.0f);   /* no guns (I-58): a nominal value for the reticle */
         if (!c->hull_id) c->hull_id = "";
         if (!c->notes) c->notes = "";
     }
@@ -572,6 +628,7 @@ static void emit_torpedo_mounts(const shipclass_t *c)
     rgb_t tc = { c->turret.r * 1.05f, c->turret.g * 1.05f, c->turret.b * 1.05f };
     for (int m = 0; m < c->tt_mounts; m++) {
         const ttmount_t *t = &c->tt[m];
+        if (t->fixed) continue;                  /* a submarine's tubes are inside the hull */
         float w = t->tubes * r * 2.6f * 0.5f, y0 = DECK_Y + t->y;
         box(t->x - w, y0, t->z - 0.14f, t->x + w, y0 + 0.06f, t->z + 0.14f, base);
         for (int k = 0; k < t->tubes; k++) {
@@ -581,14 +638,29 @@ static void emit_torpedo_mounts(const shipclass_t *c)
     }
 }
 
+/* A submarine's fairwater (conning tower) and, in detail, its periscope
+ * standards. */
+static void emit_conning_tower(const shipclass_t *c, bool detail)
+{
+    float hb = c->beam * 0.5f, z0 = c->super_z0, z1 = c->super_z1, h = c->super_h;
+    box(-hb * 0.38f, DECK_Y, z0, hb * 0.38f, DECK_Y + h, z1, c->superstructure);
+    box(-hb * 0.30f, DECK_Y + h, z0 + (z1 - z0) * 0.35f, hb * 0.30f, DECK_Y + h + 0.08f, z1 - (z1 - z0) * 0.08f, c->superstructure);
+    if (!detail) return;
+    rgb_t pc = { c->superstructure.r * 0.7f, c->superstructure.g * 0.7f, c->superstructure.b * 0.7f };
+    float pz = z0 + (z1 - z0) * 0.6f;
+    box(-0.03f, DECK_Y + h, pz - 0.03f, 0.03f, DECK_Y + h + 0.55f, pz + 0.03f, pc);
+    box(-0.03f, DECK_Y + h, pz - 0.18f, 0.03f, DECK_Y + h + 0.45f, pz - 0.12f, pc);
+}
+
 static void build_model(const shipclass_t *c)
 {
+    bool sub = c->type == TYPE_SS;
     ship_model_t *m = &models[num_models++];
     m->c = c;
     m->full = glGenLists(1);
     glNewList(m->full, GL_COMPILE);
     draw_hull(c, c->dazzle);
-    emit_superstructure(c, true);
+    if (sub) emit_conning_tower(c, true); else emit_superstructure(c, true);
     emit_secondaries(c, true);
     emit_torpedo_mounts(c);
     glEndList();
@@ -596,7 +668,7 @@ static void build_model(const shipclass_t *c)
     m->low = glGenLists(1);
     glNewList(m->low, GL_COMPILE);
     draw_hull(c, c->dazzle);
-    emit_superstructure(c, false);
+    if (sub) emit_conning_tower(c, false); else emit_superstructure(c, false);
     emit_secondaries(c, false);
     /* fixed turret blocks so the silhouette still reads at range */
     for (int i = 0; i < c->nturrets; i++) {
@@ -620,7 +692,7 @@ static void build_model(const shipclass_t *c)
         glColor3f(c->deck.r, c->deck.g, c->deck.b);
         glVertex3f(-hb, DECK_Y, -0.5f * L); glVertex3f(hb, DECK_Y, -0.5f * L); glVertex3f(0.0f, DECK_Y, 0.5f * L);
         glEnd();
-        box(-hb * 0.6f, DECK_Y, c->super_z0, hb * 0.6f, DECK_Y + c->super_h, c->super_z1, c->superstructure);
+        box(-hb * (sub ? 0.38f : 0.6f), DECK_Y, c->super_z0, hb * (sub ? 0.38f : 0.6f), DECK_Y + c->super_h, c->super_z1, c->superstructure);
     }
     glEndList();
 
@@ -672,6 +744,8 @@ void draw_ship(const ship_t *s, int lod)
         sink_y = -s->sink_t * 0.35f;
         roll = s->sink_t * 3.0f;
         if (roll > 40.0f) roll = 40.0f;
+    } else if (c->type == TYPE_SS) {
+        sink_y = -fminf(s->depth, 4.0f) * 0.1f;     /* diving: going under, until awash (render.c draws her below that) */
     }
 
     glPushMatrix();

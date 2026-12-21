@@ -47,6 +47,11 @@ endif
 ifneq ($(PCLASS),)
   CFLAGS += -DAUTOTEST_PCLASS=$(PCLASS)
 endif
+# SUB=1 or 2 (with AUTOTEST=1): a submarine fight close in. 1: player 1's Gato at periscope depth,
+# a Z1 crossing 3 km ahead; 2: player 1's Fletcher, U-47 at periscope depth 2 km ahead
+ifneq ($(SUB),)
+  CFLAGS += -DAUTOTEST_SUB=$(SUB)
+endif
 # KILLCAM=1 (with AUTOTEST=1): Bismarck starts nearly sunk, to test the kill-shot bullet cam
 ifeq ($(KILLCAM),1)
   CFLAGS += -DAUTOTEST_KILLCAM

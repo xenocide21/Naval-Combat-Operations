@@ -4,9 +4,9 @@ Naval Combat Operations has 4 nations with 5 ships each, one per type. Teams are
 
 The game reads every ship from `src/ships.c`, so adding or changing a ship needs no other code. The real figures below are as built, or as refitted during the war, from NavWeaps and Wikipedia. Turn radii and turret training rates are approximate.
 
-**Playable now:** the 12 gun ships (battleships, cruisers, destroyers).
+**Playable now:** the 12 gun ships (battleships, cruisers, destroyers) and the 4 submarines.
 
-**In the table but locked:** carriers (they need aircraft) and submarines (they need diving). They show as "later" in the Playable column.
+**In the table but locked:** carriers (they need aircraft). They show as "later" in the Playable column.
 
 ## Real figures
 
@@ -16,35 +16,35 @@ The game reads every ship from `src/ships.c`, so adding or changing a ship needs
 | United States | Cruiser | USS Baltimore | CA-68 | 205.3 m | 17,030 t | 33 kn | 9 x 8-in/55 Mark 12 | 27.5 km | 17 s | 152 kg | 152 mm | yes |
 | United States | Destroyer | USS Fletcher | DD-445 | 114.8 m | 2,924 t | 36.5 kn | 5 x 5-in/38 Mark 12 | 15.9 km | 4 s | 25 kg | 10 mm* | yes |
 | United States | Carrier | USS Essex | CV-9 | 267.0 m | 36,380 t | 33 kn | 12 x 5-in/38 | 15.9 km | 4 s | 25 kg | 102 mm | later |
-| United States | Submarine | USS Gato | SS-212 | 95.0 m | 2,463 t | 21 kn | 1 x 3-in/50 deck gun | 13.0 km | 4 s | 6 kg | - | later |
+| United States | Submarine | USS Gato | SS-212 | 95.0 m | 2,463 t | 21 kn | 1 x 3-in/50 deck gun | 13.0 km | 4 s | 6 kg | - | yes |
 | United Kingdom | Battleship | HMS King George V | 41 | 227.1 m | 42,245 t | 28 kn | 10 x 14-in/45 Mark VII | 35.3 km | 30 s | 721 kg | 374 mm | yes |
 | United Kingdom | Cruiser | HMS Belfast | C35 | 187.0 m | 11,550 t | 32 kn | 12 x 6-in/50 Mark XXIII | 23.3 km | 8 s | 51 kg | 114 mm | yes |
 | United Kingdom | Destroyer | HMS Tartar | F43 | 115.1 m | 2,520 t | 36 kn | 6 x 4.7-in/45 QF Mark XII (A, B, Y) | 15.5 km | 5 s | 23 kg | 10 mm* | yes |
 | United Kingdom | Carrier | HMS Ark Royal | 91 | 243.8 m | 27,720 t | 31 kn | 16 x 4.5-in | 19.0 km | 5 s | 25 kg | 114 mm | later |
-| United Kingdom | Submarine | HMS Upholder | P37 | 58.2 m | 740 t | 11.25 kn | 1 x 12-pdr deck gun | 10.0 km | 4 s | 5.7 kg | - | later |
+| United Kingdom | Submarine | HMS Upholder | P37 | 58.2 m | 740 t | 11.25 kn | 1 x 12-pdr deck gun | 10.0 km | 4 s | 5.7 kg | - | yes |
 | Germany | Battleship | Bismarck | - | 251.0 m | 50,300 t | 30 kn | 8 x 38 cm SK C/34 | 36.5 km | 26 s | 800 kg | 320 mm | yes |
 | Germany | Cruiser | Prinz Eugen | - | 212.5 m | 18,750 t | 32 kn | 8 x 20.3 cm SK C/34 | 33.5 km | 13 s | 122 kg | 80 mm | yes |
 | Germany | Destroyer | Z1 Leberecht Maass | - | 119.0 m | 3,156 t | 38 kn | 5 x 12.7 cm SK C/34 | 17.4 km | 6 s | 28 kg | 10 mm* | yes |
 | Germany | Carrier | Graf Zeppelin | - | 262.5 m | 33,550 t | 33.8 kn | 16 x 15 cm SK C/28 | 23.0 km | 7.5 s | 45.3 kg | 100 mm | later |
-| Germany | Submarine | U-47 | - | 66.5 m | 1,040 t | 17.9 kn | 1 x 8.8 cm SK C/35 deck gun | 11.5 km | 4 s | 9 kg | - | later |
+| Germany | Submarine | U-47 | - | 66.5 m | 1,040 t | 17.9 kn | 1 x 8.8 cm SK C/35 deck gun | 11.5 km | 4 s | 9 kg | - | yes |
 | Japan | Battleship | Yamato | - | 263.0 m | 72,800 t | 27 kn | 9 x 46 cm/45 Type 94 | 42.0 km | 40 s | 1460 kg | 410 mm | yes |
 | Japan | Cruiser | Mogami | - | 200.6 m | 15,057 t | 35 kn | 10 x 20 cm/50 3rd Year Type No. 2 | 29.0 km | 15 s | 126 kg | 100 mm | yes |
 | Japan | Destroyer | Yukikaze | - | 118.5 m | 2,490 t | 35 kn | 6 x 12.7 cm/50 Type 3 | 18.4 km | 7 s | 23 kg | 10 mm* | yes |
 | Japan | Carrier | Akagi | - | 260.7 m | 41,300 t | 31.2 kn | 6 x 20 cm/50, 12 x 12 cm/45 | 29.0 km | 15 s | 110 kg | 152 mm | later |
-| Japan | Submarine | I-58 | - | 108.7 m | 3,688 t | 17.7 kn | none in July 1945 (deck gun landed for kaiten) | - | - | - | - | later |
+| Japan | Submarine | I-58 | - | 108.7 m | 3,688 t | 17.75 kn | none in July 1945 (deck gun landed for kaiten) | - | - | - | - | yes |
 
 \* Destroyers had no belt, only splinter plating; 10 mm stands in for it.
 
 Carriers and submarines:
 
 - **USS Essex**: About 90 aircraft: fighters, dive bombers, torpedo bombers
-- **USS Gato**: 10 x 21-in torpedo tubes, 24 torpedoes; 21 knots surfaced, 9 submerged
+- **USS Gato**: 10 x 21-in torpedo tubes (6 bow, 4 stern), 24 torpedoes; 21 knots surfaced, 9 submerged
 - **HMS Ark Royal**: About 50-60 aircraft: Swordfish torpedo bombers, Skua and Fulmar fighters
 - **HMS Upholder**: 6 x 21-in torpedo tubes (4 internal, 2 external), 10 torpedoes; 11.25 knots surfaced, 10 submerged
 - **Graf Zeppelin**: As if completed: 42 aircraft planned, Bf 109T fighters and Ju 87C dive bombers
-- **U-47**: Type VIIB: 5 x 53.3 cm torpedo tubes, 14 torpedoes; 17.9 knots surfaced, 8 submerged
+- **U-47**: Type VIIB: 5 x 53.3 cm torpedo tubes (4 bow, 1 stern), 14 torpedoes; 17.9 knots surfaced, 8 submerged
 - **Akagi**: 66 operational aircraft plus 25 spare: Zero fighters, Val dive bombers, Kate torpedo bombers
-- **I-58**: Type B3: 6 x 53.3 cm torpedo tubes, 19 torpedoes, 4-6 kaiten; 17.7 knots surfaced, 6.5 submerged
+- **I-58**: Type B3: 6 x 53.3 cm bow torpedo tubes, 19 torpedoes, 4-6 kaiten; 17.75 knots surfaced, 6.5 submerged
 
 ## Game values
 
@@ -71,6 +71,10 @@ Carriers and submarines:
 | Yamato | 214 | 14.60 | 10.0 | 575 / 345 |
 | Mogami | 44 | 1.26 | 3.8 | 254 / 152 |
 | Yukikaze | 7 | 0.23 | 1.8 | 159 / 95 |
+| USS Gato | 7 | 0.06 | 1.0 | 95 / 57 |
+| HMS Upholder | 2 | 0.06 | 1.0 | 95 / 57 |
+| U-47 | 3 | 0.09 | 1.0 | 110 / 66 |
+| I-58 | 11 | - | - | - |
 
 ## Secondary battery, AA and torpedoes
 
@@ -166,6 +170,70 @@ Notes on the sources (Wikipedia and NavWeaps, read 21 December 2026). Most pages
 - **Yamato:** her 25 mm count on 25 October 1944 isn't stated in the sources read (24 in 1941, 162 in 1945). About 98 is the commonly given figure after her mid-1944 refit; it is unconfirmed.
 - **Akagi:** the casemate 20 cm range is for their 25-degree maximum elevation.
 
+## Submarines and anti-submarine warfare
+
+The four submarines are playable. They have the real torpedoes, tubes and reloads they carried, their real surfaced and submerged speeds, diving times, test depths and battery endurance. The escorts (Fletcher, Tartar, Z1, Yukikaze and Belfast) have their real sonar, depth-charge racks, throwers and loads.
+
+### The submarines
+
+| Ship | Torpedo | Tubes | Torpedoes (in tubes + reloads) | Submerged | Dives (to periscope depth) | Test depth | Battery |
+|---|---|---|---|---|---|---|---|
+| USS Gato | Mark 14 Mod 0: 46 kn / 4.1 km, 31 kn / 8.2 km, 230 kg, wake | 6 bow, 4 stern | 24 (10 + 14) | 9 kn | 45 s | 90 m | 48 h at 2 kn |
+| HMS Upholder | Mark VIII\*\*: 45.5 kn / 4.57 km, 41 kn / 6.4 km, 327 kg, wake | 6 bow (4 internal, 2 external) | 10 (6 + 4) | 10 kn | 30 s (assumed) | 61 m | 20 h at 4 kn (assumed) |
+| U-47 | G7e (T2): 30 kn / 5 km, 280 kg, no wake (electric) | 4 bow, 1 stern | 12 of her 14 (5 + 7; 2 were in canisters outside the hull) | 8 kn | 30 s | 150 m | 22.5 h at 4 kn |
+| I-58 | Type 95 Mod 2: 50 kn / 5.5 km, 46 kn / 7.5 km, 550 kg, almost no wake (oxygen) | 6 bow | 19 (6 + 13) | 6.5 kn | 60 s (assumed) | 100 m | 35 h at 3 kn |
+
+How they work in the game:
+
+- **Three depths,** on the D-pad (up shallower, down deeper):
+  - **Surfaced:** full surface speed on the diesels, the deck gun, seen like any ship.
+  - **Periscope depth (15 m):** the slow submerged speed on the battery. Torpedoes can be fired; only the periscope shows. Shells and torpedoes pass over her and ships over her.
+  - **Deep (her test depth):** hidden, and below the reach of depth charges set shallower. No torpedoes, no periscope view.
+- **Diving** to periscope depth takes her real diving time; going deeper or coming up from deep is about 1 m a second (a game figure).
+- **Fixed tubes:** a submarine's bow tubes fire at targets up to 90 degrees either side of the bow, her stern tubes up to 90 degrees either side of the stern; the torpedoes' gyros turned them onto the bearing after launch. The 90 degrees is a game figure.
+- **Battery:** it lasts her real endurance at her economical speed submerged, and less the faster she goes (the power needed rises with the cube of the speed: at full submerged speed it lasts about half an hour). It recharges on the surface in about an hour (a game figure). With it flat she can't move submerged. Air is not modelled: a battle is far shorter than the hours a submerged boat's air lasted.
+- **Deck gun shells** hitting a surfaced submarine that get through hole her pressure hull half the time: she can no longer dive.
+- **Reloads:** 10 minutes per tube group (a game figure, in game time 2.5 minutes).
+- **Seen:** a submarine at periscope depth is seen (and marked) when a surfaced enemy ship comes within 1.5 km of her periscope while she is under way, 500 m when she is nearly stopped (game figures). Her own side sees her as a dark shape under the water.
+- **Starting position:** a submarine starts the battle on patrol ahead of her fleet, off to one side, as fleet submarines were sent out ahead of the battle line.
+
+### Sonar and depth charges
+
+| Depth charge | Ships | Charge | Sink rate | Depth settings | Lethal distance |
+|---|---|---|---|---|---|
+| Mark 6 | Fletcher | 136 kg TNT | 2.4 m/s | 15, 30, 60, 91 m | 6 m (assumed, as the Mark VII) |
+| Mark VII | Tartar, Belfast | 132 kg TNT | 3.0 m/s | 15, 30, 60, 91 m | 6 m |
+| WBD | Z1 | 125 kg | 3.5 m/s | 20, 40, 80, 120 m (four steps of its range) | 8 m |
+| Type 95 | Yukikaze | 100 kg | 1.9 m/s | 30, 60 m | 5 m (assumed) |
+
+| Ship | Depth charges | Stern racks | Throwers |
+|---|---|---|---|
+| USS Fletcher | 28 | 2 | 6 K-guns, about 100 m |
+| HMS Tartar | 20 | 1 | 2, 61 m |
+| HMS Belfast | 15 | 1 | none |
+| Z1 Leberecht Maass | 32 | 6 | 4, about 60 m (assumed) |
+| Yukikaze | 36 | 2 | none |
+
+How they work in the game:
+
+- **Sonar** (ASDIC to the Royal Navy) pings once a game second and finds a submerged submarine out to 2.3 km (2,500 yards, the US sonar's typical greatest range, used for all navies). It loses her inside 150 m, where the beam passed over her, and hears nothing when its own ship is going faster than 20 knots. Those two limits are game figures from the war's experience. A fix is good to about 1.5% of the range, and sonar gives no depth.
+- **Contacts** are shared with the whole side and marked as an orange diamond, dimmer as the contact ages. They are kept 30 s after the last echo.
+- **A pattern:** every loaded thrower fires one charge, half to each side, and the racks roll their charges from the stern one after another (one every 3 s real; a game figure). The throwers reload in 30 s real (a game figure). D-pad down drops a pattern; D-pad left and right choose the depth setting.
+- **Damage:** a charge that bursts within its lethal distance of the boat splits her hull (full damage: enough to sink most submarines). Up to twice that, about a third of it, and half the time her pressure hull is holed and she must surface: the Mark VII forced a submarine to the surface at 12 m. Out to five times the lethal distance, some damage (leaks, broken gear; a game figure). The distance is measured in three dimensions, so the depth setting matters as much as where the charge goes in.
+- **Reach:** a charge set shallower than a boat's depth does nothing to her. The Japanese Type 95 (60 m at most) can't reach a Gato at 90 m, and the 91 m settings of the Mark 6 and Mark VII can't reach U-47 at 150 m, as happened in the war.
+- **Computer ships:** an escort hunts a contact within 6 km that no nearer friend is hunting. It slows to 19 knots so its sonar can hear, runs in to where the boat will be when the charges reach the setting, drops a pattern there, runs on and comes round again, trying a different depth setting each time (the second deepest first: a hunted boat goes deep). With no enemy ship in sight, escorts search where a submerged boat was last reported (as signals and sightings gave it, give or take about 1 km). Ships without depth charges keep 3 km clear of a contact, and shoot at a surfaced submarine.
+- **The computer submarine captain** transits on the surface, dives when an enemy is within 25 km, works ahead of the target she has chosen (the biggest within reach), and fires when her tubes bear from within 2.5 km. She goes deep for about a minute when an escort holds her on sonar within 2.5 km or charges go in near her, and surfaces to recharge when no enemy is within 15 km.
+
+Notes on the submarine and depth-charge sources (Wikipedia and NavWeaps, read 21 December 2026):
+
+- **Gato:** 21 kn surfaced, 9 submerged; 48 hours at 2 knots submerged; test depth 300 ft (90 m). Diving times were 45-50 s early in the war and 30-35 s mid-war; 45 s is used.
+- **Upholder (U class):** test depth 200 ft (61 m). Her diving time and battery endurance aren't given in the sources read; 30 s and 20 h at 4 kn are assumed.
+- **U-47 (Type VIIB):** "a diving time of 30 seconds"; 90 nautical miles at 4 knots submerged (22.5 h). The Type VII class table gives a test depth of 150 m (Möller & Brack); U-47's own article gives 230 m. The class table is used. She fired G7e torpedoes at Scapa Flow: fragments were recovered after Royal Oak sank.
+- **I-58 (Type B3):** her 14 cm gun was removed during construction to carry kaiten. She "fired a spread of six torpedoes at 2-second intervals" at Indianapolis. Her diving time isn't given; 60 s is assumed for a boat her size.
+- **Depth charges:** Mark VII: 290 lb (132 kg) TNT, 9.9 ft/s, settings to 300 ft (91 m) at first; it split a hull at 20 ft (6 m) and forced a boat to the surface at 40 ft. Mark 6: 300 lb (136 kg) TNT, 8 ft/s, settings 50-300 ft. German WBD: destructive radius 8 m. Japanese Type 95: the Japanese "had no means of determining the depth" and set charges shallow; destroyers usually had only stern racks.
+- **Loads:** Fletcher: 2 racks and 6 K-guns; 28 charges is the class's design requirement. Tartar (Tribal class): 1 rack, 2 throwers, 20 charges. Z1: 4 throwers, 6 racks, 32-64 charges (the lower figure is used). Yukikaze: 36 charges by June 1942. Belfast: 15 Mark VII. Belfast's and Yukikaze's number of racks aren't given; one and two are assumed.
+- **Effectiveness:** in early 1942 a single US pattern sank a submarine about 3% of the time. Escorts in the game do somewhat better than that.
+
 ### What armour means in battle
 
 - **Battleships against each other:** they penetrate at middle and short range, but often not at long range. For example, Bismarck's 38 cm shells get through King George V's 374 mm belt only inside about 19 km.
@@ -177,4 +245,4 @@ Notes on the sources (Wikipedia and NavWeaps, read 21 December 2026). Most pages
 - **Picking:** players 1 and 3 pick Allied ships, and players 2 and 4 pick Axis ships, with the D-pad up and down in the setup screens. In NetCart games, each console picks for its own seat.
 - **AI ships:** they fill the rest of each fleet.
   - An AI ship facing a human gets that ship's counterpart: the same type from the opposing navy, US against Japan and UK against Germany.
-  - Other AI slots go battleship, cruiser, destroyer, cruiser, destroyer.
+  - Other AI slots go battleship, cruiser, destroyer, submarine, destroyer.

@@ -9,6 +9,7 @@
 #include "audio.h"
 #include "damage.h"
 #include "torpedo.h"
+#include "sub.h"
 
 /* ---------------------------------------------------------------- targets */
 
@@ -25,7 +26,7 @@ int nearest_enemy(const ship_t *s, float x, float z)
     int best = -1; float bd = 1e30f;
     for (int i = 0; i < num_ships; i++) {
         const ship_t *o = &ships[i];
-        if (o->team == s->team || !ship_alive(o)) continue;
+        if (o->team == s->team || !ship_alive(o) || !ship_targetable(s->team, o)) continue;
         float dx = o->x - x, dz = o->z - z, d = dx * dx + dz * dz;
         if (d < bd) { bd = d; best = i; }
     }
@@ -71,6 +72,7 @@ void ship_local(const ship_t *s, float wx, float wz, float *lx, float *lz)
 bool ship_contains(const ship_t *s, float wx, float wy, float wz)
 {
     if (s->sinking && s->sink_t > 4.0f) return false;
+    if (ship_submerged(s)) return false;                  /* shells pass over a submerged boat */
     const shipclass_t *c = s->c;
     float top = c->deck_y + fmaxf(c->super_h, 3.4f * c->k);
     if (wy > top || wy < -0.8f) return false;
@@ -250,6 +252,7 @@ void fire_main(int si)
     ship_t *s = &ships[si];
     const shipclass_t *c = s->c;
 
+    if (s->depth > 1.0f) return;                 /* the deck gun's under water */
     /* One gun per press: the next loaded gun in the rotation whose turret is
      * trained on the reticle fires; the other guns keep their loads. */
     for (int k = 0; k < c->nguns; k++) {
@@ -311,7 +314,7 @@ void fire_secondary(int si)
 {
     ship_t *s = &ships[si];
     const shipclass_t *c = s->c;
-    if (c->nsec <= 0) return;
+    if (c->nsec <= 0 || s->depth > 1.0f) return;
     int ti = nearest_enemy(s, s->x, s->z);
     if (ti < 0) return;
     ship_t *t = &ships[ti];
@@ -379,7 +382,7 @@ void predict_collision(ship_t *s)
     bool oact[MAX_SHIPS];
     for (int oi = 0; oi < num_ships; oi++) {
         const ship_t *o = &ships[oi];
-        oact[oi] = o != s && !(o->sinking && o->sink_t > 4.0f);
+        oact[oi] = o != s && !(o->sinking && o->sink_t > 4.0f) && !ship_submerged(o) && !ship_submerged(s);
         if (!oact[oi]) continue;
         osh[oi] = sinf(o->h); och[oi] = cosf(o->h);
         float ov = ship_speed_ups(o);
@@ -428,7 +431,7 @@ void update_ship(ship_t *s, float dt)
         s->sink_t += dt;
         s->speed_kn *= (1.0f - clampf(dt * 0.5f, 0.0f, 1.0f));
     } else {
-        float target = c->max_knots * TELEGRAPH_FRAC[s->telegraph] * s->speed_max * (s->flood_t > 0.0f ? 0.9f : 1.0f);
+        float target = ship_top_knots(s) * TELEGRAPH_FRAC[s->telegraph] * s->speed_max * (s->flood_t > 0.0f ? 0.9f : 1.0f);
         float acc = 1.3f * dt;
         if (s->speed_kn < target) s->speed_kn = fminf(s->speed_kn + acc, target);
         else                      s->speed_kn = fmaxf(s->speed_kn - acc * 1.4f, target);
@@ -436,6 +439,7 @@ void update_ship(ship_t *s, float dt)
 
     damage_update(s, dt);
     torp_ship_update(s, dt);
+    sub_update(s, dt);
     if (s->jam_t > 0.0f) s->rudder = s->jam_rudder;      /* steering gear jammed */
     float v = ship_speed_ups(s);
     float ox = s->x, oz = s->z;
@@ -456,7 +460,7 @@ void update_ship(ship_t *s, float dt)
     }
     for (int oi = 0; oi < num_ships; oi++) {
         const ship_t *o = &ships[oi];
-        if (o == s) continue;
+        if (o == s || ship_submerged(o) || ship_submerged(s)) continue;   /* she passes under */
         if (!(o->sinking && o->sink_t > 4.0f)) {
             for (int p = -1; p <= 1; p++) {
                 float px = s->x + sinf(s->h) * p * c->length * 0.45f;
@@ -494,7 +498,7 @@ void update_ship(ship_t *s, float dt)
     /* Wake */
     for (int i = 0; i < WAKE_POINTS; i++) s->wake_age[i] += dt;
     s->wake_timer += dt;
-    if (s->wake_timer > 0.35f && fabsf(v) > 0.6f && !s->sinking) {
+    if (s->wake_timer > 0.35f && fabsf(v) > 0.6f && !s->sinking && !ship_submerged(s)) {
         s->wake_timer = 0.0f;
         s->wake_x[s->wake_head] = s->x - sinf(s->h) * c->length * 0.5f;
         s->wake_z[s->wake_head] = s->z - cosf(s->h) * c->length * 0.5f;
@@ -603,6 +607,8 @@ void update_shells(float dt)
         }
     }
     update_torpedoes(dt);
+    update_depth_charges(dt);
+    sonar_update(dt);
     for (int i = 0; i < MAX_PARTICLES; i++) {
         if (!parts[i].active) continue;
         parts[i].t += dt;

@@ -95,7 +95,24 @@ typedef struct {
 /* A launcher, in ship units (z along the hull, +x to port, y above the deck).
  * x = 0: on the centreline, trains to either beam; otherwise on the beam,
  * firing to its own side. */
-typedef struct { float z, x, y; uint8_t tubes; } ttmount_t;
+typedef struct { float z, x, y; uint8_t tubes; int8_t fixed; } ttmount_t;
+/* A submarine's tubes are fixed in the hull: fixed = +1 bow tubes, -1 stern
+ * tubes (the torpedo's gyro turns it onto the bearing after launch). */
+
+/* Depth charges (src/sub.c). A type: its charge, how fast it sinks, and
+ * the depths its pistol could be set to. */
+#define MAX_DC_SETS 4
+typedef struct {
+    const char *name;             /* e.g. "Mark 6" */
+    float charge_kg;
+    float sink_mps;               /* metres per second, real */
+    int   nset;
+    float set_m[MAX_DC_SETS];     /* depth settings, shallowest first, metres */
+    float lethal_m;               /* splits a pressure hull within this distance */
+} dctype_t;
+
+/* Submarine depths (src/sub.c), on the D-pad. */
+enum { DEPTH_SURFACE, DEPTH_PERISCOPE, DEPTH_DEEP };
 
 /* Light anti-aircraft guns (not yet in action: they need aircraft). */
 #define MAX_AA_GROUPS 4
@@ -143,6 +160,18 @@ typedef struct {
     ttmount_t tt[MAX_TT_MOUNTS];  /* the launchers, tt_mounts of them */
     int   tt_spare;               /* reload torpedoes carried */
     float tt_reload_min;          /* minutes (real) to reload the launchers, 0 = no reloads */
+    /* submarines: submerged speed, diving, depth and battery */
+    float sub_knots;              /* submerged maximum */
+    float dive_s;                 /* seconds (real) from surfaced to periscope depth */
+    float test_depth_m;           /* how deep she goes to evade */
+    float batt_kn, batt_h;        /* battery: hours submerged at batt_kn */
+    /* anti-submarine: sonar (or hydrophones) and depth charges */
+    float sonar_km;               /* 0 = none */
+    const dctype_t *dc;           /* NULL = no depth charges */
+    uint8_t dc_load;              /* depth charges carried */
+    uint8_t dc_racks, dc_per_rack;   /* stern racks, and charges each rolls in one pattern */
+    uint8_t dc_throwers;          /* throwers (K-guns), half each side */
+    float dc_throw_m;             /* how far abeam a thrower's charge lands, metres */
     float super_z0, super_z1, super_h;
     int   funnels;
     float funnel_z[2];
@@ -179,6 +208,7 @@ typedef struct {
     uint16_t shots, hits;          /* main battery shells fired, and hits */
     uint16_t sec_shots, sec_hits;  /* secondary rounds fired, and hits */
     uint8_t torps, torp_hits;      /* torpedoes launched, and hits */
+    uint8_t dcs, dc_hits;          /* depth charges dropped, and ones that did damage */
     float dealt, taken;            /* damage done to enemies, and taken */
     uint8_t kills;                 /* enemy ships sunk (the last ship to hit her) */
 } battle_stats_t;
@@ -203,6 +233,12 @@ typedef struct {
     float aim_t, aim_yaw;      /* seconds to the next firing solution; its bearing (world) */
     float tt_t;                /* seconds to the next torpedo check */
     float evade_t, evade_h;    /* combing a torpedo's track: seconds left, and the heading */
+    float deep_t;              /* submarine: seconds left deep, evading */
+    float hunt_t;              /* anti-submarine: seconds to the next hunting check */
+    int   hunt;                /* the submarine contact being hunted, plus 1 (0 = none) */
+    float srch_x, srch_z, srch_t;   /* searching for a submarine: where (her rough position), seconds to the next report */
+    uint8_t want_tele;         /* telegraph the captain wants (0 = full ahead) */
+    uint8_t dc_try;            /* patterns dropped on this contact (their depth settings alternate) */
     bool  aim_ok;              /* the target is in range */
 } ai_state_t;
 
@@ -232,6 +268,16 @@ typedef struct {
     float torp_warn_t;                  /* a torpedo track seen heading for her: seconds it shows */
     float torp_warn_rel;                /* its bearing from the bow */
     float steady_t, steady_h;           /* seconds she has held her course (within 5 degrees), and that course */
+    /* submarines (sub.c) */
+    float depth;                        /* metres below the surface, 0 = surfaced */
+    uint8_t depth_cmd;                  /* DEPTH_SURFACE, DEPTH_PERISCOPE or DEPTH_DEEP */
+    bool  holed;                        /* pressure hull holed by gunfire: can't dive */
+    float battery;                      /* 0 .. 1 */
+    float seen_t;                       /* seconds since the enemy last saw her (periscope or surfaced) */
+    /* depth charges */
+    uint8_t dc_left, dc_set;            /* charges aboard, depth setting (index into dc->set_m) */
+    uint8_t dc_queue;                   /* rack charges still to roll in this pattern */
+    float dc_queue_t, dc_reload_t;      /* seconds to the next rack charge; throwers reloading */
     float hp;
     bool sinking;
     float sink_t;

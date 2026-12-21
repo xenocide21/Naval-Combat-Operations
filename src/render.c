@@ -12,6 +12,7 @@
 #include "damage.h"
 #include "sim.h"
 #include "torpedo.h"
+#include "sub.h"
 #include "perf.h"
 
 /* Third-person zoom levels 1-3: camera distance back and height. */
@@ -320,6 +321,40 @@ static void draw_effects(const float eye[3], const cull_t *cull)
     glEnd();
 }
 
+/* A submarine under water. Her own side sees a dark shape under the
+ * surface where she is; at periscope depth anyone may see her periscope,
+ * and its feather of spray when she is under way. Deep, nothing shows. */
+static void draw_submerged(int viewer, const ship_t *s, const cull_t *cull)
+{
+    float fx = sinf(s->h), fz = cosf(s->h), sx = fz, sz = -fx;
+    float hl = s->c->length * 0.5f, hb = s->c->beam * 0.5f;
+    bool own = s->team == ships[viewer].team;
+    glBegin(GL_QUADS);
+    if (own) {
+        float y = 0.03f, k = 1.0f - fminf(s->depth / 120.0f, 0.6f);   /* fainter the deeper */
+        glColor3f(0.10f + 0.06f * (1.0f - k), 0.22f + 0.08f * (1.0f - k), 0.30f + 0.06f * (1.0f - k));
+        float bx = s->x + fx * hl, bz = s->z + fz * hl, ax = s->x - fx * hl, az = s->z - fz * hl;
+        float mx = s->x + fx * hl * 0.5f, mz = s->z + fz * hl * 0.5f, nx = s->x - fx * hl * 0.6f, nz = s->z - fz * hl * 0.6f;
+        wv(bx, y, bz); wv(mx + sx * hb, y, mz + sz * hb); wv(mx - sx * hb, y, mz - sz * hb); wv(bx, y, bz);   /* bow */
+        wv(mx + sx * hb, y, mz + sz * hb); wv(nx + sx * hb, y, nz + sz * hb);
+        wv(nx - sx * hb, y, nz - sz * hb); wv(mx - sx * hb, y, mz - sz * hb);                               /* body */
+        wv(nx + sx * hb, y, nz + sz * hb); wv(ax, y, az); wv(ax, y, az); wv(nx - sx * hb, y, nz - sz * hb);   /* stern */
+    }
+    if (s->depth <= PERISCOPE_M + 1.0f && cull_visible(cull, s->x, s->z, 4.0f)) {
+        float px = s->x + fx * (s->c->super_z0 + s->c->super_z1) * 0.5f, pz = s->z + fz * (s->c->super_z0 + s->c->super_z1) * 0.5f;
+        float rx = cull->fz, rz = -cull->fx;
+        glColor3f(0.18f, 0.2f, 0.2f);
+        bb_quad(px, 0.0f, pz, rx, rz, -0.05f, 0.05f, 0.0f, 0.35f);          /* the periscope */
+        if (fabsf(s->speed_kn) > 3.0f) {                                       /* its feather */
+            float L = 0.4f + fabsf(s->speed_kn) * 0.12f, w = 0.12f, y = 0.05f;
+            glColor3f(0.86f, 0.92f, 0.96f);
+            wv(px - sx * w, y, pz - sz * w); wv(px + sx * w, y, pz + sz * w);
+            wv(px - fx * L + sx * w * 2.0f, y, pz - fz * L + sz * w * 2.0f); wv(px - fx * L - sx * w * 2.0f, y, pz - fz * L - sz * w * 2.0f);
+        }
+    }
+    glEnd();
+}
+
 /* Enemy marker: a coloured triangle over each other ship, scaled with
  * distance so it stays readable across the map. Drawn without fog. */
 /* A camera-facing bar: corners at (x0..x1, y0..y1) in the plane spanned by
@@ -436,8 +471,10 @@ static void draw_markers(int viewer, const float eye[3])
     glDisable(GL_FOG);
     glDisable(GL_DEPTH_TEST);
     glBegin(GL_TRIANGLES);
+    int team = ships[viewer].team;
     for (int i = 0; i < num_ships; i++) {
         if (i == viewer || (ships[i].sinking && ships[i].sink_t > 4.0f)) continue;
+        if (!ship_visible(team, &ships[i])) continue;        /* a submarine under water, unseen */
         float dx = ships[i].x - eye[0], dz = ships[i].z - eye[2];
         float d = sqrtf(dx * dx + dz * dz);
         float s = fmaxf(1.5f, d * 0.018f) * g_mark_k;
@@ -454,6 +491,21 @@ static void draw_markers(int viewer, const float eye[3])
         wv(bx - rx, y + s * 1.4f, bz - rz);
         wv(bx + rx, y + s * 1.4f, bz + rz);
         wv(bx, y, bz);
+    }
+    /* sonar contacts on enemy submarines: an orange diamond low over where
+     * the last ping put her, dimmer as the contact ages */
+    for (int i = 0; i < num_ships; i++) {
+        float cx, cz, age;
+        if (!sonar_contact(team, i, &cx, &cz, NULL, NULL, &age)) continue;
+        float dx = cx - eye[0], dz = cz - eye[2], d = sqrtf(dx * dx + dz * dz);
+        float s = fmaxf(1.2f, d * 0.014f) * g_mark_k, yaw = atan2f(dx, dz);
+        float rx = cosf(yaw) * s, rz = -sinf(yaw) * s, y = 3.0f + s;
+        float k = pull_in(eye, &cx, &y, &cz);
+        s *= k; rx *= k; rz *= k;
+        float a = 1.0f - fminf(age / 30.0f, 0.6f);
+        glColor3f(1.0f * a, 0.55f * a, 0.1f * a);
+        wv(cx - rx, y, cz - rz); wv(cx, y + s, cz); wv(cx + rx, y, cz + rz);
+        wv(cx - rx, y, cz - rz); wv(cx, y - s, cz); wv(cx + rx, y, cz + rz);
     }
     glEnd();
     glEnable(GL_DEPTH_TEST);
@@ -511,8 +563,9 @@ static view_t compute_view(const ship_t *s)
         v.fov = 50.0f; v.fog_start = 450.0f; v.fog_end = 1000.0f; v.zfar = 1020.0f; v.bullet = true;
         return v;
     }
-    if (s->zoom <= 3) {
-        int k = s->zoom - 1;
+    bool deep = is_sub(s) && s->depth > PERISCOPE_M + 2.0f;   /* no periscope view from deep */
+    if (s->zoom <= 3 || deep) {
+        int k = s->zoom <= 3 ? s->zoom - 1 : 2;
         v.eye[0] = s->x - dx * TP_BACK[k]; v.eye[1] = TP_UP[k]; v.eye[2] = s->z - dz * TP_BACK[k];
         v.at[0] = s->x + dx * 40.0f;       v.at[1] = 2.0f;      v.at[2] = s->z + dz * 40.0f;
         v.fog_end = TP_FOGEND[k];
@@ -523,6 +576,10 @@ static view_t compute_view(const ship_t *s)
     /* Scope: look from the bridge toward where the guns will land. */
     float D = fmaxf(range_for_elev(s->c->shell_speed, s->aim_elev), 40.0f);
     v.eye[0] = s->x + sinf(s->h) * 2.0f; v.eye[1] = 9.0f; v.eye[2] = s->z + cosf(s->h) * 2.0f;
+    if (is_sub(s)) {                          /* her bridge, or her periscope just clear of the water */
+        float tz = (s->c->super_z0 + s->c->super_z1) * 0.5f;
+        v.eye[0] = s->x + sinf(s->h) * tz; v.eye[1] = ship_submerged(s) ? 0.35f : 1.2f; v.eye[2] = s->z + cosf(s->h) * tz;
+    }
     v.at[0] = s->x + dx * D;             v.at[1] = 0.0f; v.at[2] = s->z + dz * D;
     v.fov = SCOPE_FOV[s->zoom - 4];
     v.znear = 4.0f;
@@ -619,6 +676,10 @@ void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t *out)
         if (!ships[i].c->playable) continue;            /* no model yet */
         if (!cull_visible(&cull, ships[i].x, ships[i].z, ships[i].c->length * 0.5f + 4.0f)) continue;
         if (i == viewer && v.scope) continue;   /* don't look through our own mast */
+        if (is_sub(&ships[i]) && ship_submerged(&ships[i])) {
+            if (!ships[i].sinking) draw_submerged(viewer, &ships[i], &cull);
+            continue;
+        }
         float dx = ships[i].x - v.eye[0], dz = ships[i].z - v.eye[2];
         float dist = sqrtf(dx * dx + dz * dz) + 1.0f;
         /* fraction of the view width the ship spans; small ones get the low-detail model */

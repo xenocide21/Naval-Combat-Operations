@@ -190,7 +190,7 @@ void sfx_impact(int kind, float x, float z, bool big)
     if (!ready) return;
     float pan, dist;
     float vol = place(x, z, big ? 70.0f : 35.0f, &pan, &dist);
-    int w = kind == IMPACT_TORPEDO ? W_HIT_BIG : kind == IMPACT_HIT ? (big ? W_HIT_BIG : W_HIT_SMALL)
+    int w = kind >= IMPACT_TORPEDO ? W_HIT_BIG : kind == IMPACT_HIT ? (big ? W_HIT_BIG : W_HIT_SMALL)
           : kind == IMPACT_DUST ? W_DUST : (big ? W_SPLASH_BIG : W_SPLASH_SMALL);
     play_later(w, vol * VOL_SFX, pan, dist);
 }

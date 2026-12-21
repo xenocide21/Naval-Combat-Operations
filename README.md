@@ -20,16 +20,18 @@ Without a NetCart plugged in, the NetCart menu says so and the other two modes p
 
 - Three 100 km x 100 km seas, picked with the D-pad left/right: Open Atlantic, Archipelago and Coastal Strait; fleets start 45 km apart, out of gun range; map edges marked with posts every 4 km
 - Real gun ranges (King George V about 33.5 km, Bismarck about 36.5 km) with time running 4x: ships and shells move 4 times faster than real life, the speed readout shows real knots
-- 12 playable WWII ships, Allies (US, UK) vs Axis (Germany, Japan): Iowa, Baltimore, Fletcher, King George V, Belfast, Tartar, Bismarck, Prinz Eugen, Z1 Leberecht Maass, Yamato, Mogami and Yukikaze, with real speeds, gun ranges, reloads and armour (see [SHIPS.md](SHIPS.md)); pick yours in Ship Select
+- 16 playable WWII ships, Allies (US, UK) vs Axis (Germany, Japan): Iowa, Baltimore, Fletcher, King George V, Belfast, Tartar, Bismarck, Prinz Eugen, Z1 Leberecht Maass, Yamato, Mogami and Yukikaze, and the submarines Gato, Upholder, U-47 and I-58, with real speeds, gun ranges, reloads and armour (see [SHIPS.md](SHIPS.md)); pick yours in Ship Select
 - Engine telegraph from Full Astern to Full Ahead, rudder, island grounding
 - Main battery: turrets train toward your gun bearing within their firing arcs, barrels elevate, shells fly real arcs with dispersion and flight time
 - Secondary battery: the ship's real secondary guns (not the main turrets, not AA), mounted where they were on the real ship. R fires every loaded mount that bears on the nearest enemy; each gun aims itself with lead and has its real range and rate of fire. Ships that had no secondaries (destroyers) have none
 - Torpedoes: destroyers and cruisers carry the tubes and torpedoes they really had (Fletcher's ten Mark 15s, Yukikaze's and Mogami's Type 93 "Long Lance" with reloads, Prinz Eugen's G7a...), each with its real speed settings, ranges and warhead. Hold R to aim: a line of dots shows the track to the setting's range (yellow when a launcher bears, red when none does) and a diamond marks where to aim to meet the target. R+Z fires a spread from every loaded launcher that bears; R+C-up/C-down changes the speed setting. Steam torpedoes leave a wake you can see coming; the Type 93's is almost invisible. A track coming at you is called out (TORPEDO TRACK 140 STBD), and computer ships turn to comb the ones they see. See [SHIPS.md](SHIPS.md)
+- Submarines: Gato, Upholder, U-47 and I-58, with their real torpedoes, bow and stern tubes, reloads, surfaced and submerged speeds, diving times, test depths and battery endurance. Three depths on the D-pad: surfaced (diesels and the deck gun, seen like any ship), periscope depth (on the battery at her slow submerged speed, torpedoes ready, only the periscope shows, the view at the water's surface) and deep (hidden, no firing, below the reach of charges set too shallow). The battery runs down submerged, faster at speed, and recharges on the surface. A periscope sighted close in gives her away. Computer submarines start on patrol ahead of their fleet, dive as the enemy comes in sight, work ahead of their target, fire from close in and go deep when an escort has them
+- Anti-submarine warfare: Fletcher, Tartar, Z1, Yukikaze and Belfast have sonar and their real depth-charge racks, throwers and loads (Mark 6, Mark VII, WBD, Type 95). Sonar finds a submerged submarine out to 2.3 km, loses her close in, and is deaf above 20 knots; contacts show as an orange diamond. D-pad down drops a pattern (throwers abeam, racks rolling charges astern), D-pad left/right sets the depth: sonar gives none, so it is your guess. Computer escorts hunt contacts, slowing to listen and coming round for attack after attack; ships without depth charges keep clear
 - 10 zoom levels: levels 1 to 3 are chase views, 4 to 10 are a large round scope from the bridge that looks where your guns will land
 - Bullet cam: on the shot predicted to sink the enemy, the camera rides the shell in, then holds about 300 m short of the target to show the impact
 - Collision warning: your course is projected 8 seconds ahead; a red arrow points toward a predicted collision with an island or ship (in the black area around the scope, or at the screen edge), with a countdown, blinking faster under 3 seconds
 - Rumble Pak: light pulses when a collision is under 3 seconds away; heavy rumble when you're hit, run aground or ram another ship
-- Ship Select: press A on the setup screen. One tab per ship type (battleship, cruiser, destroyer, carrier, submarine), switched with L and R; the D-pad left/right goes through your side's ships of that type. The chosen ship is shown close up in the water, the camera circling it (the stick turns it), with its nation, tonnage, speed, main and secondary guns, gun range, belt armour, reload, torpedo tubes and the battle its armament is taken from. A chooses, B goes back. Carriers and submarines are shown but marked NOT YET IN SERVICE
+- Ship Select: press A on the setup screen. One tab per ship type (battleship, cruiser, destroyer, carrier, submarine), switched with L and R; the D-pad left/right goes through your side's ships of that type. The chosen ship is shown close up in the water, the camera circling it (the stick turns it), with its nation, tonnage, speed, main and secondary guns, gun range, belt armour, reload, torpedo tubes and the battle its armament is taken from. A chooses, B goes back. Carriers are shown but marked NOT YET IN SERVICE. Submarines show their diving time, test depth and battery; escorts their depth charges
 - The main menu, the single-player setup and the pause screen show the controls on a controller diagram
 - Damage where the shell lands: hits are placed on the bow, forward turrets, midships, after turrets or stern, and a shell that gets through the belt can knock out a turret (wrecked if hit again before the crew repair it), damage the engines (lost speed), jam the steering gear or let the sea in; hits above the deck and shells that burst on the armour start fires. The crew put out fires, stop flooding and repair turrets and steering over time. Ships are hit only where their model is: the hull up to the deck, deckhouse, bridge, funnels and turrets
 - Battle feedback: a hit marker for your hits (HIT, or HIT - NO PENETRATION when the belt held), damage reports for your ship and your targets (B TURRET KNOCKED OUT, BISMARCK: ON FIRE...), a damage diagram of your hull by section, knocked-out turrets in red on the gun bars, flames and smoke on burning ships, and an after-battle report: each ship's hull left, main, secondary and torpedo hits out of rounds fired, damage done and ships sunk, and how long the battle lasted
@@ -49,6 +51,9 @@ Hold the control stick with your left hand and the C buttons with your right.
 | R (tap) | Fire secondary battery (on release) |
 | R (hold) + Z | Fire torpedoes along the gun bearing |
 | R (hold) + C-up / C-down | Torpedo speed setting: faster / slower and longer-ranged |
+| D-pad up / down (submarine) | Shallower / deeper: surfaced, periscope depth, deep |
+| D-pad down (escort) | Drop a depth-charge pattern |
+| D-pad left / right (escort) | Depth-charge depth setting |
 | A / B | Zoom in / out |
 | Start | Start the battle; pause (not in NetCart games); in split screen, players 2-4 press Start to join |
 | D-pad (menus) | Choose; left/right picks the map, up/down steps to the next ship |
@@ -64,6 +69,8 @@ Hold the control stick with your left hand and the C buttons with your right.
 The HUD also shows `BRG` gun bearing from the bow, `EL` elevation, `RNG` where shells will land, and `TGT` range to the enemy.
 
 **Torpedoes:** on ships with tubes, a line above the gun readout shows the torpedoes loaded, the speed setting and its range, and the time left on a reload with the spares still aboard. It turns yellow while R is held.
+
+**Submarines and depth charges:** a submarine's line above that shows the depth ordered and her depth now (DIVING or SURFACING while she changes), and the battery (red below 20%). A submarine's bow tubes fire at targets up to 90 degrees either side of the bow, her stern tubes the same off the stern. An escort's line shows the depth charges left, the depth setting, and the distance and bearing of the nearest sonar contact.
 
 ## Performance
 
@@ -84,8 +91,8 @@ Results in Ares, alpha 0.5, 10 ships in combat (measured on the N64's own clock;
 ## Not in yet
 
 - AA guns (will fire automatically at aircraft once carriers and planes are added, with upgrades)
-- Submarine and aircraft torpedoes (they come with submarines and carriers)
-- The 8 locked ships of the roster (carriers and submarines), credits and upgrades
+- Aircraft torpedoes (they come with carriers)
+- The 4 carriers of the roster (they need aircraft), credits and upgrades
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each build.
 
@@ -108,8 +115,9 @@ Recommended for testing: Ares, or real hardware via a flash cart. libdragon's Op
 | `src/battle.c` | Battle state (ships, shells, players) and setting up a battle |
 | `src/sim.c` | Ballistics, gunnery, hits and armour, ship movement, collisions, bullet cam |
 | `src/damage.c` | Hit locations, turrets, engines, steering, fires, flooding, repairs, battle statistics and damage reports |
-| `src/ai.c` | Computer-controlled ships: targets, range, steering, fire control, torpedo attacks |
+| `src/ai.c` | Computer-controlled ships: targets, range, steering, fire control, torpedo attacks, hunting submarines, the submarine captain |
 | `src/torpedo.c` | Torpedoes: launchers, spreads, running, hits, reloads, warnings |
+| `src/sub.c` | Submarines: diving, the battery, who can see her; sonar contacts; depth charges |
 | `src/input.c` | Controller input, the AUTOTEST demo player, Rumble Pak |
 | `src/render.c` | 3D drawing and cameras |
 | `src/hud.c` | 2D overlay (HUD, scope, warnings, controls diagram) and the whole battle frame |

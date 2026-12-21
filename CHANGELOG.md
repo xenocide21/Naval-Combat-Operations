@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Submarines:
+  - Gato, Upholder, U-47 and I-58 are playable, in Ship Select and in computer fleets (a submarine takes the fourth slot of each fleet). Each has her real torpedoes (Mark 14, Mark VIII\*\*, G7e, Type 95), bow and stern tubes and reloads, her real surfaced and submerged speeds, diving time, test depth and battery endurance; I-58 has no deck gun, as in July 1945. SHIPS.md lists the figures, the sources and the game figures
+  - D-pad up/down: surfaced, periscope depth or deep. Diving takes her real diving time. Submerged she runs on her battery, which runs down faster at speed and recharges on the surface; at periscope depth she fires torpedoes and the scope view is at the water's surface; deep she is hidden and can't fire. Shells and torpedoes pass over a submerged boat. A shell through her hull on the surface may hole it: she can't dive again
+  - Fixed tubes fire up to 90 degrees either side of the bow (or stern)
+  - Her own side sees a submerged submarine as a dark shape under the water; anyone may see her periscope and its feather. Enemies see her (and mark her) only when a periscope is sighted close in
+  - Computer submarines start on patrol ahead of their fleet, transit on the surface, dive when the enemy is in sight, work ahead of their target and fire from within 2.5 km (down the throat at an escort bearing down on them), go deep when an escort holds them, and surface to recharge when it is safe
+- Anti-submarine warfare:
+  - Fletcher, Tartar, Z1, Yukikaze and Belfast carry sonar and their real depth charges (Mark 6, Mark VII, WBD, Type 95), racks, throwers and loads
+  - Sonar finds a submerged submarine out to 2.3 km, loses her inside 150 m and is deaf above 20 knots. Contacts are shared by the side and shown as an orange diamond; the HUD gives the nearest one's distance and bearing
+  - D-pad down drops a pattern: throwers fire abeam, the racks roll charges astern. D-pad left/right sets the depth. A charge does full damage within its real lethal distance, a third at twice that (and may hole the boat, forcing her up), and some out to five times it
+  - Computer escorts hunt contacts (one escort to each), slowing so their sonar can hear, attacking where the boat will be when the charges reach the setting, and trying a new depth each time. Ships without depth charges keep clear of contacts and shoot surfaced submarines. With only submerged submarines left, computer ships keep to the middle of the sea and escorts search for them
+  - New damage reports: PRESSURE HULL HOLED, DEPTH CHARGES CLOSE ABOARD; a depth-charge burst sound
+- Network version 9: the DEPTH CHARGES packet; ordered depth, pattern count and depth setting in COMMAND; submarines' depth, battery and holed hull, and escorts' charges in STATE; depth charges dropped and damaging with the end-of-battle figures (not shown on the report screen yet)
+- Test builds: `SUB=1` (with `AUTOTEST=1 PCLASS=4`) puts the demo player's Gato at periscope depth with a Z1 crossing ahead; `SUB=2` (with `PCLASS=2`) the demo player's Fletcher with U-47 ahead, hunted with sonar and depth charges. `tools/aisim` takes `S` for a submarine in a fleet list and reports submarines sunk, ships they sank, time at each depth, and depth charges dropped and damaging
 - Torpedoes:
   - Fletcher, Belfast, Tartar, Prinz Eugen, Z1, Mogami and Yukikaze fire the torpedoes they really carried (Mark 15, Mark IX or IX**, G7a, Type 93), from launchers where the real ones were, with each torpedo's real speed settings, ranges and warhead. Z1, Mogami and Yukikaze carry their reloads (18 minutes to reload, real time). SHIPS.md lists the figures and sources
   - Hold R to aim: dots along the track to the setting's range (yellow if a launcher bears, red if not) and a diamond where to aim to meet the target. R+Z fires a spread from every loaded launcher that bears; R+C-up/C-down changes the speed setting. A tap of R still fires the secondaries (now on release)

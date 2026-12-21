@@ -8,6 +8,7 @@
 #include "perf.h"
 #include "damage.h"
 #include "torpedo.h"
+#include "sub.h"
 
 /* ---------------------------------------------------------------- tables */
 
@@ -58,6 +59,7 @@ static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float
     for (int i = 0; i < WAKE_POINTS; i++) s->wake_age[i] = 99.0f;
     damage_reset(s);
     torp_reset(s);
+    sub_reset(s);
     /* AI: no target yet, and ships take turns to think (not all on one frame) */
     int idx = (int)(s - ships);
     s->brain.last_target = -1;
@@ -101,7 +103,7 @@ int next_class(int side, int cls, int dir)
 /* human[slot] = class or -1; fills fleet_class for both teams */
 void plan_fleets(int per_team, const int *human)
 {
-    static const int FILL[5] = { TYPE_BB, TYPE_CR, TYPE_DD, TYPE_CR, TYPE_DD };
+    static const int FILL[5] = { TYPE_BB, TYPE_CR, TYPE_DD, TYPE_SS, TYPE_DD };
     for (int team = 0; team < 2; team++) {
         const int nat[2] = { team ? NAT_DE : NAT_UK, team ? NAT_JP : NAT_US };
         int first = -1;                               /* the side's first human sets its lead navy */
@@ -139,6 +141,7 @@ void start_battle(int per_team)
     memset(shells, 0, sizeof(shells));
     memset(parts, 0, sizeof(parts));
     memset(torps, 0, sizeof(torps));
+    sonar_reset();
     num_players = 0;
     num_ships = per_team * 2;
     for (int team = 0; team < 2; team++) {
@@ -146,6 +149,13 @@ void start_battle(int per_team)
             int idx = team * per_team + k;
             float x = (k - (per_team - 1) * 0.5f) * 120.0f + (team ? 60.0f : 0.0f);
             float z = g_map->spawn_z;
+            /* a submarine starts on patrol ahead of her fleet, off to one
+             * side of its line of advance, as fleet submarines were sent out */
+            if (SHIPS[fleet_class[idx]].type == TYPE_SS) {
+                z *= 0.45f;
+                x += (k & 1) ? -350.0f : 350.0f;
+                for (int tries = 0; tries < 20 && island_hit(x, 0.0f, team ? z : -z, NULL); tries++) x += 60.0f;
+            }
             reset_ship(&ships[idx], &SHIPS[fleet_class[idx]], team,
                        x, team ? z : -z, team ? PI_F : 0.0f, true);
             ships[idx].player = -1;
@@ -186,6 +196,20 @@ void new_game(int per_team)
 #ifdef AUTOTEST_CLOSE
     /* test build: the two flagships start 12 km apart, inside secondary range */
     ships[0].z = -60.0f; ships[per_team].z = 60.0f; ships[0].x = ships[per_team].x = 0.0f;
+#endif
+#ifdef AUTOTEST_SUB
+    {   /* test build: a submarine fight close in (the Makefile's SUB=) */
+        ship_t *p = &ships[0], *e = &ships[per_team];
+        p->x = 0.0f; p->z = 0.0f; p->h = 0.0f;
+        if (AUTOTEST_SUB == 1) {
+            reset_ship(e, &SHIPS[NAT_DE * NUM_TYPES + TYPE_DD], 1, -150.0f, 260.0f, PI_F * 0.5f, true);
+            if (is_sub(p)) { p->depth = PERISCOPE_M; p->depth_cmd = DEPTH_PERISCOPE; }
+        } else {
+            reset_ship(e, &SHIPS[NAT_DE * NUM_TYPES + TYPE_SS], 1, 60.0f, 200.0f, -PI_F * 0.5f, true);
+            e->depth = PERISCOPE_M; e->depth_cmd = DEPTH_PERISCOPE;
+        }
+        e->player = -1;
+    }
 #endif
 #ifdef AUTOTEST_KILLCAM
     ships[per_team].hp = 20.0f;   /* test build: Bismarck starts nearly sunk */

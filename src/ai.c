@@ -22,11 +22,22 @@
  *    reaches, never across its own ships' path; destroyers and cruisers
  *    with torpedoes close bigger ships to torpedo range
  *  - turns to comb a torpedo track it sees coming
+ *  - escorts with sonar and depth charges hunt submerged submarines: one
+ *    escort to a contact, slowed so its sonar can hear, running in to
+ *    where she will be when the charges reach her depth, and dropping a
+ *    pattern there; then opening out and coming round again, a different
+ *    depth setting each time. Ships without depth charges keep clear of
+ *    a contact, and shoot a submarine on the surface
+ *  - a submarine's captain transits on the surface, dives to periscope
+ *    depth as the enemy draws near, works ahead of her target and fires
+ *    when her tubes bear, goes deep when an escort has her and is close,
+ *    and comes up to recharge when no one is near
  */
 #include <math.h>
 #include "ai.h"
 #include "sim.h"
 #include "torpedo.h"
+#include "sub.h"
 
 #define THINK_S       0.5f       /* navigation check interval */
 #define RETARGET_S    4.0f       /* target choice interval */
@@ -36,6 +47,7 @@
 #ifndef TT_STEADY
 #define TT_STEADY     8.0f       /* seconds a target must have held her course */
 #endif
+#define SUB_TT_UNITS  250.0f     /* a submarine fires from within 2.5 km */
 #ifndef TT_MAX_RUN
 #define TT_MAX_RUN    60.0f      /* longest torpedo run the AI will try, game seconds (4 minutes) */
 #endif
@@ -65,7 +77,7 @@ static void torpedoes(int si)
 {
     ship_t *s = &ships[si];
     const shipclass_t *c = s->c;
-    if (!c->torp || torp_loaded(s) == 0) return;
+    if (!c->torp || torp_loaded(s) == 0 || s->depth > PERISCOPE_M + 2.0f) return;
     int cand[2] = { s->target, nearest_enemy(s, s->x, s->z) };
     for (int k = 0; k < 2; k++) {
         if (cand[k] < 0 || (k == 1 && cand[1] == cand[0])) continue;
@@ -75,12 +87,15 @@ static void torpedoes(int si)
          * is a narrow target and soon turns */
         if (t->steady_t < TT_STEADY) continue;
         float aob = fabsf(wrap_angle(atan2f(s->x - t->x, s->z - t->z) - t->h));
-        if (aob < DEG2RAD(30.0f) || aob > DEG2RAD(150.0f)) continue;
+        /* a submarine with an escort bearing down on her may fire "down the throat" */
+        bool throat = is_sub(s) && aob < DEG2RAD(30.0f) && hypotf(t->x - s->x, t->z - s->z) < 120.0f;
+        if ((aob < DEG2RAD(30.0f) && !throat) || aob > DEG2RAD(150.0f)) continue;
         for (int set = 0; set < c->torp->nset; set++) {
             float v = torp_speed(c, set), yaw, dist;
             if (!torp_intercept(s, t, v, &yaw, &dist)) continue;
             if (dist > torp_range(c, set) * 0.85f || dist < TORP_ARM_RUN + 5.0f) continue;
             if (dist / v > TT_MAX_RUN) continue;                /* too long a run: she will have turned */
+            if (is_sub(s) && dist > SUB_TT_UNITS) continue;     /* a submarine closes in first: she has few to spare */
             yaw += DEG2RAD(2.0f) * srand1();                  /* her course and speed, estimated */
             if (torp_ready_mount(s, wrap_angle(yaw - s->h)) < 0) break;
             if (track_fouls_friend(s, s->x, s->z, yaw, dist)) break;
@@ -155,7 +170,7 @@ static int pick_target(const ship_t *s)
     float bv = -1e30f;
     for (int i = 0; i < num_ships; i++) {
         const ship_t *t = &ships[i];
-        if (t->team == s->team || !ship_alive(t)) continue;
+        if (t->team == s->team || !ship_alive(t) || !ship_targetable(s->team, t)) continue;
         float d = dist_to(s, t);
         /* what we could do to her where we are, or at her best range */
         float v = firepower(s, t, fminf(d, s->c->maxr * 0.9f)) / t->c->hp;
@@ -242,6 +257,7 @@ static float clear_course(const ship_t *s, float want)
     for (int i = 0; i < num_ships; i++) {
         const ship_t *o = &ships[i];
         if (o == s || (o->sinking && o->sink_t > 4.0f)) continue;
+        if (ship_submerged(o) || ship_submerged(s)) continue;     /* one passes under the other */
         float ov = ship_speed_ups(o);
         o_x[n_oth] = o->x; o_z[n_oth] = o->z;
         o_vx[n_oth] = sinf(o->h) * ov; o_vz[n_oth] = cosf(o->h) * ov;
@@ -376,6 +392,267 @@ static void gunnery(int si, float dt)
     b->jit = srand1();
 }
 
+/* ---------------------------------------------------------------- anti-submarine */
+
+#define HUNT_KM        6.0f      /* contacts farther than this are left to others */
+#define HUNT_KN       19.0f      /* hunting speed: below the 20 knots sonar is deaf at */
+#define AVOID_UNITS  300.0f      /* ships without depth charges keep 3 km from a contact */
+#define SEARCH_ERR   100.0f      /* a submarine's reported position is good to about 1 km */
+
+static bool hunter(const ship_t *s) { return s->c->dc && s->c->sonar_km > 0.0f && s->dc_left > 0; }
+
+/* The fastest telegraph setting that stays at or under kn knots. */
+static uint8_t telegraph_for(const ship_t *s, float kn)
+{
+    float top = fmaxf(ship_top_knots(s) * s->speed_max, 1.0f);
+    uint8_t best = 3;
+    for (int k = 3; k < NUM_TELEGRAPH; k++) if (TELEGRAPH_FRAC[k] * top <= kn + 0.01f) best = (uint8_t)k;
+    return best;
+}
+
+/* Is an enemy submarine still in the fight under water? Nearest one to s, or -1. */
+static int submerged_enemy(const ship_t *s)
+{
+    int best = -1; float bd = 1e30f;
+    for (int i = 0; i < num_ships; i++) {
+        const ship_t *o = &ships[i];
+        if (o->team == s->team || !ship_alive(o) || !ship_submerged(o)) continue;
+        float d = dist_to(s, o);
+        if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+}
+
+/* The depth setting for this pattern: a periscope seen, the shallowest;
+ * otherwise each pattern on a contact tries the next, starting from the
+ * second deepest (a boat being hunted goes deep). */
+static uint8_t dc_setting(const ship_t *s, const ship_t *u)
+{
+    int n = s->c->dc->nset;
+    if (u->seen_t < 5.0f) return 0;
+    return (uint8_t)((s->brain.dc_try + (n > 2 ? n - 2 : 0)) % n);
+}
+
+/* An escort's anti-submarine work, at each navigation check. Returns true
+ * when hunting a contact or searching for a submarine, with the course to
+ * steer and the speed to make. */
+static bool hunt(int si, bool have_target, float *want_h)
+{
+    ship_t *s = &ships[si];
+    ai_state_t *b = &s->brain;
+    if (!hunter(s)) { b->hunt = 0; return false; }
+    float cx, cz, vx, vz, age;
+    int k = b->hunt - 1;
+    if (k < 0 || !sonar_contact(s->team, k, &cx, &cz, &vx, &vz, &age)) {
+        /* the nearest contact in reach that no nearer friend is hunting */
+        int best = -1; float bd = HUNT_KM * 100.0f;
+        for (int i = 0; i < num_ships; i++) {
+            float x, z;
+            if (!sonar_contact(s->team, i, &x, &z, NULL, NULL, NULL)) continue;
+            float d = sqrtf((x - s->x) * (x - s->x) + (z - s->z) * (z - s->z));
+            if (d > bd) continue;
+            bool taken = false;
+            for (int f = 0; f < num_ships && !taken; f++) {
+                const ship_t *o = &ships[f];
+                if (o == s || o->team != s->team || !ship_alive(o) || o->brain.hunt != i + 1) continue;
+                taken = sqrtf((x - o->x) * (x - o->x) + (z - o->z) * (z - o->z)) < d;
+            }
+            if (!taken) { bd = d; best = i; }
+        }
+        if (best != k) { b->dc_try = 0; b->hunt_t = 0.0f; }
+        k = best;
+        b->hunt = k + 1;
+        if (k >= 0) sonar_contact(s->team, k, &cx, &cz, &vx, &vz, &age);
+    }
+    if (k < 0) {
+        /* no contact: with no one else to fight, search where a submarine
+         * was last reported (as signals and sightings gave it) */
+        int u = have_target ? -1 : submerged_enemy(s);
+        if (u < 0) return false;
+        b->srch_t -= THINK_S;
+        if (b->srch_t <= 0.0f) {
+            b->srch_t = 60.0f;
+            b->srch_x = ships[u].x + srand1() * SEARCH_ERR;
+            b->srch_z = ships[u].z + srand1() * SEARCH_ERR;
+        }
+        float dx = b->srch_x - s->x, dz = b->srch_z - s->z, d = sqrtf(dx * dx + dz * dz);
+        if (d < 20.0f) b->srch_t = 0.0f;                         /* nothing here: ask again */
+        *want_h = atan2f(dx, dz);
+        b->want_tele = d < s->c->sonar_km * 120.0f ? telegraph_for(s, HUNT_KN) : 0;
+        return true;
+    }
+    const ship_t *u = &ships[k];
+    if (s->dc_queue == 0) s->dc_set = dc_setting(s, u);     /* not while the racks are still rolling */
+    b->want_tele = telegraph_for(s, HUNT_KN);
+    if (b->hunt_t > 0.0f) {                                       /* opening out after a pattern */
+        b->hunt_t -= THINK_S;
+        *want_h = s->h;
+        return true;
+    }
+    /* where she will be when charges dropped on arrival reach her depth */
+    float sink = s->c->dc->set_m[s->dc_set] / (s->c->dc->sink_mps * 4.0f);
+    float v = fmaxf(ship_speed_ups(s), 2.0f);
+    float dx = cx - s->x, dz = cz - s->z, d = sqrtf(dx * dx + dz * dz);
+    float tgo = age + d / v + sink;
+    float px = cx + vx * tgo, pz = cz + vz * tgo;
+    *want_h = atan2f(px - s->x, pz - s->z);
+    /* over the spot: the racks roll their charges from the stern one after
+     * another, so start when the spot is half the string's length astern
+     * of where the first will go */
+    float fx = sinf(s->h), fz = cosf(s->h), hl = s->c->length * 0.5f;
+    float ax = cx + vx * (age + sink) - (s->x - fx * hl), az = cz + vz * (age + sink) - (s->z - fz * hl);
+    float along = ax * fx + az * fz, across = fabsf(ax * fz - az * fx);
+    float half = (s->c->dc_per_rack > 1 ? (s->c->dc_per_rack - 1) * 0.75f : 0.0f) * v * 0.5f;
+    if (along <= half && along > -half - 4.0f && across < 4.0f) {
+        if (dc_pattern(si)) {
+            b->dc_try++;
+            b->hunt_t = 10.0f;                                    /* run on, then come round */
+        }
+    }
+    return true;
+}
+
+/* Ships that can't fight a submarine keep clear of one: a contact within
+ * AVOID_UNITS turns them away. Returns true with the course if so. */
+static bool avoid_subs(const ship_t *s, float *want_h)
+{
+    float bd = AVOID_UNITS, bx = 0.0f, bz = 0.0f;
+    bool any = false;
+    for (int i = 0; i < num_ships; i++) {
+        float x, z;
+        if (!sonar_contact(s->team, i, &x, &z, NULL, NULL, NULL)) continue;
+        float d = sqrtf((x - s->x) * (x - s->x) + (z - s->z) * (z - s->z));
+        if (d < bd) { bd = d; bx = x; bz = z; any = true; }
+    }
+    if (!any) return false;
+    float away = atan2f(s->x - bx, s->z - bz);
+    /* turn away only as far as needed: keep her at least 100 degrees off the bow */
+    float rel = wrap_angle(*want_h - away);
+    if (fabsf(rel) > DEG2RAD(80.0f)) *want_h = wrap_angle(away + (rel > 0.0f ? 1.0f : -1.0f) * DEG2RAD(80.0f));
+    return true;
+}
+
+/* ---------------------------------------------------------------- the submarine captain */
+
+#define SUB_DIVE_UNITS  2500.0f   /* dives when an enemy is within 25 km (her masts in sight) */
+#define SUB_SAFE_UNITS  1500.0f   /* surfaces to recharge with no one within 15 km */
+#define SUB_THREAT_UNITS 250.0f   /* goes deep with an escort that has her within 2.5 km */
+
+/* A submarine's target: the biggest prize she can reach, not another submarine if she can help it. */
+static int sub_target(const ship_t *s)
+{
+    int best = -1; float bv = -1e30f;
+    for (int i = 0; i < num_ships; i++) {
+        const ship_t *t = &ships[i];
+        if (t->team == s->team || !ship_alive(t) || !ship_targetable(s->team, t)) continue;
+        float v = t->c->hp / (1.0f + dist_to(s, t) / 1500.0f);
+        if (is_sub(t)) v *= 0.2f;
+        if (i == s->target) v *= 1.3f;
+        if (v > bv) { bv = v; best = i; }
+    }
+    return best;
+}
+
+static void sub_captain(int si, float dt)
+{
+    ship_t *s = &ships[si];
+    ai_state_t *b = &s->brain;
+    const shipclass_t *c = s->c;
+
+    b->retarget -= dt;
+    if (b->retarget <= 0.0f || !target_of(s) || !ship_targetable(s->team, target_of(s))) {
+        s->target = sub_target(s);
+        b->retarget = RETARGET_S + 0.1f * (si % 10);
+        if (s->target >= 0) b->want_range = c->maxr > 0.0f ? c->maxr * 0.6f : 0.0f;
+    }
+    ship_t *t = target_of(s);
+
+    b->think -= dt;
+    if (b->think <= 0.0f) {
+        b->think = THINK_S;
+        /* the situation: the nearest enemy, the nearest escort that has her on its sonar, charges in the water */
+        float dn = 1e9f, dthreat = 1e9f;
+        const ship_t *threat = NULL;
+        bool held = sonar_contact(1 - s->team, si, NULL, NULL, NULL, NULL, NULL);
+        for (int i = 0; i < num_ships; i++) {
+            const ship_t *o = &ships[i];
+            if (o->team == s->team || !ship_alive(o) || ship_submerged(o)) continue;
+            float d = dist_to(s, o);
+            if (d < dn) dn = d;
+            if (hunter(o) && d < dthreat) { dthreat = d; threat = o; }
+        }
+        bool charges = false;
+        for (int i = 0; i < MAX_DCS; i++)
+            if (dcs[i].active && ships[dcs[i].owner].team != s->team
+                && (dcs[i].x - s->x) * (dcs[i].x - s->x) + (dcs[i].z - s->z) * (dcs[i].z - s->z) < 30.0f * 30.0f) charges = true;
+
+        int cmd;
+        if (b->deep_t > 0.0f) {
+            b->deep_t -= THINK_S;
+            cmd = DEPTH_DEEP;
+            if (b->deep_t <= 0.0f && held && dthreat < SUB_THREAT_UNITS) b->deep_t = 20.0f;   /* still on top of her */
+        } else if ((held && dthreat < SUB_THREAT_UNITS) || charges) {
+            b->deep_t = 40.0f + 20.0f * frand();
+            cmd = DEPTH_DEEP;
+        } else if (dn > SUB_DIVE_UNITS || (s->battery < 0.5f && dn > SUB_SAFE_UNITS)) {
+            cmd = DEPTH_SURFACE;
+        } else {
+            cmd = DEPTH_PERISCOPE;
+        }
+        if (s->battery <= 0.0f && dn > SUB_THREAT_UNITS) cmd = DEPTH_SURFACE;   /* flat: no choice */
+        sub_order_depth(s, cmd);
+
+        float want_h = s->h;
+        b->want_tele = 0;
+        if (s->depth_cmd == DEPTH_DEEP && threat) {
+            /* deep: creep away from the escort, across her track */
+            float away = atan2f(s->x - threat->x, s->z - threat->z);
+            want_h = away + DEG2RAD(50.0f) * (si & 1 ? 1.0f : -1.0f);
+            b->want_tele = telegraph_for(s, c->batt_kn * 1.5f);
+        } else if (t) {
+            /* work ahead of the target: steer for where she will be */
+            float d = dist_to(s, t), myv = fmaxf(ship_top_knots(s) * KNOTS_TO_UPS, 0.5f);
+            float lead = fminf(d / myv, 90.0f);
+            float tv = ship_speed_ups(t);
+            float px = t->x + sinf(t->h) * tv * lead, pz = t->z + cosf(t->h) * tv * lead;
+            want_h = atan2f(px - s->x, pz - s->z);
+            /* husband the battery when the target is still far */
+            if (ship_submerged(s) && s->battery < 0.25f && d > 600.0f) b->want_tele = telegraph_for(s, c->batt_kn * 1.5f);
+        } else {
+            /* nothing on the surface to attack: make for where the enemy was last reported */
+            int u = submerged_enemy(s);
+            if (u >= 0) want_h = atan2f(ships[u].x - s->x, ships[u].z - s->z);
+        }
+        want_h = spread_out(s, want_h);
+        b->course = clear_course(s, want_h);
+    }
+
+    if (b->backing > 0.0f) {
+        b->backing -= dt;
+        s->telegraph = 0;
+        s->rudder = 0.0f;
+    } else {
+        if (fabsf(s->speed_kn) < 0.5f && s->telegraph > TELEGRAPH_STOP && ship_top_knots(s) > 0.0f) b->stuck += dt; else b->stuck = 0.0f;
+        if (b->stuck > 2.0f) { b->backing = 6.0f; b->stuck = 0.0f; }
+        s->rudder = clampf(-wrap_angle(b->course - s->h) * 2.5f, -1.0f, 1.0f);
+        s->telegraph = b->want_tele ? b->want_tele : 6;
+    }
+
+    /* the deck gun, on the surface */
+    if (t && !ship_submerged(s) && c->nguns > 0) {
+        b->aim_t -= dt;
+        if (b->aim_t <= 0.0f || (int)(t - ships) != b->last_target) {
+            if ((int)(t - ships) != b->last_target) track(s, t, THINK_S);
+            b->aim_ok = aim(s, t);
+            b->aim_t = 0.1f;
+        }
+        s->aim_rel = wrap_angle(b->aim_yaw - s->h);
+        if (b->aim_ok) gunnery(si, dt);
+    }
+    b->tt_t -= dt;
+    if (b->tt_t <= 0.0f) { b->tt_t = 1.0f; torpedoes(si); }
+}
+
 /* ---------------------------------------------------------------- the captain */
 
 void ai_update(int si, float dt)
@@ -383,10 +660,11 @@ void ai_update(int si, float dt)
     ship_t *s = &ships[si];
     ai_state_t *b = &s->brain;
     if (s->sinking) return;
+    if (is_sub(s)) { sub_captain(si, dt); return; }
 
     /* target */
     b->retarget -= dt;
-    if (b->retarget <= 0.0f || !target_of(s)) {
+    if (b->retarget <= 0.0f || !target_of(s) || !ship_targetable(s->team, target_of(s))) {
         int nt = pick_target(s);
         s->target = nt;
         b->retarget = RETARGET_S + 0.1f * (si % 10);     /* staggered between ships */
@@ -442,8 +720,15 @@ void ai_update(int si, float dt)
             }
             want_h += b->weave;
         } else {
-            want_h = s->h;
+            /* no enemy in sight (only submarines left, under water): keep
+             * to the middle of the sea area rather than steam off */
+            float dc = sqrtf(s->x * s->x + s->z * s->z);
+            want_h = dc > 500.0f ? atan2f(-s->x, -s->z) : s->h + DEG2RAD(30.0f);
         }
+        /* submarines: an escort hunts a contact (or searches, with no one
+         * else to fight); a ship without depth charges keeps clear */
+        b->want_tele = t ? 0 : 5;                          /* no enemy in sight: three-quarters speed */
+        if (!hunt(si, t != NULL, &want_h)) avoid_subs(s, &want_h);
         /* a torpedo track seen coming: comb it until it has passed */
         {
             float comb, eta;
@@ -463,7 +748,7 @@ void ai_update(int si, float dt)
         if (fabsf(s->speed_kn) < 1.0f && s->telegraph > TELEGRAPH_STOP) b->stuck += dt; else b->stuck = 0.0f;
         if (b->stuck > 2.0f) { b->backing = 6.0f; b->stuck = 0.0f; }
         s->rudder = clampf(-wrap_angle(b->course - s->h) * 2.5f, -1.0f, 1.0f);
-        s->telegraph = 6;
+        s->telegraph = b->want_tele ? b->want_tele : 6;
     }
 
     /* gunnery */
