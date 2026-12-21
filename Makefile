@@ -43,6 +43,11 @@ endif
 ifeq ($(PERFTEST),1)
   CFLAGS += -DPERFTEST
 endif
+# SIMCHECK=1 (with AUTOTEST=1 or PERFTEST=1): fixed time step and random seed; logs a
+# hash of the simulation each second, so a refactor can be checked against the old code
+ifeq ($(SIMCHECK),1)
+  CFLAGS += -DSIMCHECK
+endif
 # PROFILE=1 (with PERFTEST=1): per-section timings; waits for the RSP at each step, so FPS reads lower
 ifeq ($(PROFILE),1)
   CFLAGS += -DPROFILE

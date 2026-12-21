@@ -2603,6 +2603,45 @@ static void menu_update(void)
 
 /* ---------------------------------------------------------------- main */
 
+#ifdef SIMCHECK
+/* Regression check (SIMCHECK=1): with a fixed time step and random seed the
+ * simulation is deterministic, so a hash of every ship and shell, logged once
+ * per simulated second, must not change when code is only moved around. */
+static uint32_t sim_hash_f(uint32_t h, float f) { uint32_t u; memcpy(&u, &f, 4); return (h ^ u) * 16777619u; }
+static uint32_t sim_hash_i(uint32_t h, int v) { return (h ^ (uint32_t)v) * 16777619u; }
+static void sim_check(void)
+{
+    static int frame;
+    if (game_state == ST_TITLE) return;
+    if (++frame % 60) return;
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < num_ships; i++) {
+        const ship_t *s = &ships[i];
+        h = sim_hash_f(h, s->x); h = sim_hash_f(h, s->z); h = sim_hash_f(h, s->h);
+        h = sim_hash_f(h, s->speed_kn); h = sim_hash_f(h, s->rudder); h = sim_hash_f(h, s->hp);
+        h = sim_hash_f(h, s->aim_rel); h = sim_hash_f(h, s->aim_elev); h = sim_hash_f(h, s->cur_elev);
+        h = sim_hash_f(h, s->sec_reload); h = sim_hash_i(h, s->target); h = sim_hash_i(h, s->sinking);
+        h = sim_hash_i(h, s->telegraph); h = sim_hash_i(h, s->zoom); h = sim_hash_i(h, s->warn);
+        for (int t = 0; t < s->c->nturrets; t++) { h = sim_hash_f(h, s->tur[t].rel); h = sim_hash_f(h, s->tur[t].reload); }
+    }
+    int live = 0;
+    for (int i = 0; i < MAX_SHELLS; i++) if (shells[i].active) {
+        live++;
+        h = sim_hash_f(h, shells[i].x); h = sim_hash_f(h, shells[i].y); h = sim_hash_f(h, shells[i].z);
+    }
+    debugf("SIM t=%d state=%d ships=%d shells=%d hash=%08lx\n", frame / 60, game_state, num_ships, live, (unsigned long)h);
+    /* also kept in RAM for tools/simcheck.js (the emulator has no debug log):
+     * "SIMCHECK", entry count, then per second: state, ships, shells, hash */
+    static uint32_t sim_log[4 + 4 * 600] = { 0x53494D43, 0x4845434B };
+    volatile uint32_t *u = UncachedAddr(sim_log);
+    int n = u[2];
+    if (n < 600) {
+        u[4 + n * 4] = game_state; u[5 + n * 4] = num_ships; u[6 + n * 4] = live; u[7 + n * 4] = h;
+        u[2] = n + 1;
+    }
+}
+#endif
+
 int main(void)
 {
     debug_init_emulog();
@@ -2631,7 +2670,11 @@ int main(void)
     glFogi(GL_FOG_MODE, GL_LINEAR);
     net_set_game(NET_GAME_ID, NET_VERSION);
 
+#ifdef SIMCHECK
+    srand(1);
+#else
     srand((unsigned)get_ticks());
+#endif
     uint64_t last = get_ticks_us();
 
     while (1) {
@@ -2639,6 +2682,9 @@ int main(void)
         float raw_dt = (float)(now - last) / 1000000.0f;
         last = now;
         float dt = clampf(raw_dt, 0.001f, 0.1f);
+#ifdef SIMCHECK
+        raw_dt = dt = 1.0f / 60.0f;
+#endif
         net_frame_begin(dt);
 
         if (game_state == ST_TITLE) {
@@ -2735,6 +2781,9 @@ int main(void)
             update_shells(dt);
         }
         net_frame_end(dt);
+#ifdef SIMCHECK
+        sim_check();
+#endif
         uint64_t gfx_t0 = get_ticks_us();
         render_game();
         uint64_t gfx_t1 = get_ticks_us();
