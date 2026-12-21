@@ -122,7 +122,7 @@ bool island_hit(float x, float y, float z, int *which)
 
 void spawn_particle(int type, float x, float y, float z)
 {
-    static const float LIFE[] = { 1.6f, 0.9f, 1.0f, 0.25f, 0.8f, 1.2f };
+    static const float LIFE[] = { 2.6f, 1.4f, 1.6f, 0.25f, 1.2f, 1.2f };
     for (int i = 0; i < MAX_PARTICLES; i++) {
         if (!parts[i].active) {
             parts[i] = (particle_t){ .active = true, .type = type, .x = x, .y = y, .z = z, .t = 0.0f, .life = LIFE[type] };

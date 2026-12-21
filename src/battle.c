@@ -242,7 +242,11 @@ void new_game(int per_team)
     }
     ships[0].player = 0; player_ship[0] = 0; num_players = 1;
 #ifdef SHOWFIRE
-    for (int i = 0; i < num_ships; i++) { ships[i].fire_t = 1e9f; ships[i].fire_z = ships[i].c->length * 0.1f; }
+    for (int i = 0; i < num_ships; i++) {
+        ships[i].fire_t = 1e9f; ships[i].fire_z = ships[i].c->length * 0.1f;
+        ships[i].sect_dmg[HS_STERN] = ships[i].c->hp / NUM_SECTIONS * 0.8f;   /* and knocked about aft */
+        ships[i].sect_dmg[HS_BOW] = ships[i].c->hp / NUM_SECTIONS * 0.4f;
+    }
 #endif
 #endif
     winner = -1;

@@ -79,8 +79,8 @@ static void cube(float x, float y, float z, float hw, float h, float r, float g,
 /* World geometry recorded once into display lists (see ships.c). */
 #define SEA_SEG_MAX 12
 #define MAX_MAPS 8
-static GLuint dl_sea[SEA_SEG_MAX], dl_island[MAX_MAPS][MAX_ISLANDS], dl_island_far[MAX_MAPS][MAX_ISLANDS], dl_post;
-static void emit_island(const island_t *is, int seg);
+static GLuint dl_sea[SEA_SEG_MAX], dl_island[MAX_MAPS][MAX_ISLANDS], dl_island_far[MAX_MAPS][MAX_ISLANDS], dl_island_min[MAX_MAPS][MAX_ISLANDS], dl_post;
+static void emit_island(const island_t *is, int seg, int lod);
 
 /* Sea: rings of quads around the camera. Fog is computed per vertex, so
  * rings that get wider with distance give a smooth fog gradient with few
@@ -105,24 +105,31 @@ static void emit_sea(int k)
     glEnd();
 }
 
+/* A map's islands, in island-local units (placed with push_at), at three
+ * levels of detail; big islands get more sides. Built the first time the
+ * map is drawn, not at boot: there are a lot of them. */
+static bool land_built[MAX_MAPS];
+static void land_build(int m)
+{
+    const map_t *mp = map_get(m);
+    for (int k = 0; k < mp->n; k++) {
+        const island_t *is = &mp->isl[k];
+        int seg = is->r > 300.0f ? 20 : is->r > 120.0f ? 16 : is->r > 60.0f ? 12 : 10;
+        dl_island[m][k] = glGenLists(1);
+        glNewList(dl_island[m][k], GL_COMPILE); emit_island(is, seg, 0); glEndList();
+        dl_island_far[m][k] = glGenLists(1);
+        glNewList(dl_island_far[m][k], GL_COMPILE); emit_island(is, seg > 12 ? 10 : 8, 1); glEndList();
+        dl_island_min[m][k] = glGenLists(1);
+        glNewList(dl_island_min[m][k], GL_COMPILE); emit_island(is, 6, 2); glEndList();
+    }
+    land_built[m] = true;
+}
+
 void world_build_lists(void)
 {
     for (int k = 0; k < SEA_SEG; k++) {
         dl_sea[k] = glGenLists(1);
         glNewList(dl_sea[k], GL_COMPILE); emit_sea(k); glEndList();
-    }
-    /* islands of every map, in island-local units (placed with push_at);
-     * big islands get more sides */
-    for (int m = 0; m < NUM_MAPS && m < MAX_MAPS; m++) {
-        const map_t *mp = map_get(m);
-        for (int k = 0; k < mp->n; k++) {
-            const island_t *is = &mp->isl[k];
-            int seg = is->r > 120.0f ? 14 : (is->r > 60.0f ? 10 : 8);
-            dl_island[m][k] = glGenLists(1);
-            glNewList(dl_island[m][k], GL_COMPILE); emit_island(is, seg); glEndList();
-            dl_island_far[m][k] = glGenLists(1);
-            glNewList(dl_island_far[m][k], GL_COMPILE); emit_island(is, seg > 8 ? 7 : 5); glEndList();
-        }
     }
     dl_post = glGenLists(1);
     glNewList(dl_post, GL_COMPILE); cube(0.0f, 0.0f, 0.0f, 0.6f, 8.0f, 0.8f, 0.15f, 0.12f); glEndList();
@@ -157,6 +164,100 @@ static bool cull_visible(const cull_t *c, float x, float z, float r)
     return along / d >= c->cos_half - sin_r;
 }
 
+/* Haze for things drawn translucent, which can't use the GL fog (libdragon
+ * keeps the fog amount in the vertex alpha): each is faded by hand, by its
+ * distance from the eye, between this view's fog start and end. */
+static float g_fx_eye_x, g_fx_eye_y, g_fx_eye_z, g_fx_fs = 400.0f, g_fx_fe = 500.0f;
+static float g_haze;
+static int g_fx_skip = -1;
+static float g_fx_vh = 240.0f;      /* the view's height in pixels */          /* the ship whose mast the scope looks from: her own smoke would fill it */
+static void set_haze(float x, float z)
+{
+    float dx = x - g_fx_eye_x, dz = z - g_fx_eye_z;
+    g_haze = clampf((sqrtf(dx * dx + dz * dz) - g_fx_fs) / (g_fx_fe - g_fx_fs), 0.0f, 1.0f);
+}
+/* a translucent colour, hazed */
+static void hcol(float r, float g, float b, float a)
+{
+    float h = g_haze;
+    glColor4f(r + (SKY[0] - r) * h, g + (SKY[1] - g) * h, b + (SKY[2] - b) * h, a * (1.0f - h));
+}
+static void translucent_begin(void)
+{
+    glDisable(GL_FOG);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glShadeModel(GL_SMOOTH);
+}
+static void translucent_end(void)
+{
+    glShadeModel(GL_FLAT);
+    glDisable(GL_BLEND);
+    glEnable(GL_FOG);
+}
+
+/* Wakes, drawn over the sea: a ribbon of foam from the stern back along the
+ * ship's track, churned white at the stern and spreading and fading as it
+ * ages; a bow wave, a V of foam from the stem that grows with speed; and the
+ * foam thrown up along her sides. */
+static void draw_wakes(const cull_t *cull)
+{
+    translucent_begin();
+    for (int si = 0; si < num_ships; si++) {
+        const ship_t *sp = &ships[si];
+        if (!cull_visible(cull, sp->x, sp->z, 70.0f)) continue;
+        if (is_sub(sp) && ship_submerged(sp)) continue;      /* draw_submerged gives her feather */
+        set_haze(sp->x, sp->z);
+        if (g_haze >= 1.0f) continue;
+        float ex = sp->x - g_fx_eye_x, ez = sp->z - g_fx_eye_z;
+        float spx = sp->c->length / ((sqrtf(ex * ex + ez * ez) + 1.0f) * 2.0f * cull->tan_half) * g_fx_vh;
+        if (spx < 3.0f) continue;
+        int step = spx > 40.0f && g_fx_vh >= 200.0f ? 2 : 4;                       /* every other recorded point, or every fourth */
+        float hl = sp->c->length * 0.5f, hb = sp->c->beam * 0.5f;
+        float fx = sinf(sp->h), fz = cosf(sp->h);
+        float kn = fabsf(sp->speed_kn), v = fminf(kn / 30.0f, 1.0f);
+        float px = sp->x - fx * hl * 0.96f, pz = sp->z - fz * hl * 0.96f;
+        float dirx = fx, dirz = fz;
+        glBegin(GL_TRIANGLE_STRIP);
+        float w0 = hb * (0.7f + 0.3f * v);
+        hcol(0.95f, 0.97f, 1.0f, 0.35f + 0.55f * v);
+        wv(px - dirz * w0, 0.02f, pz + dirx * w0);
+        wv(px + dirz * w0, 0.02f, pz - dirx * w0);
+        for (int k = 1; k <= WAKE_POINTS; k += step) {
+            int idx = (sp->wake_head - k + WAKE_POINTS * 2) % WAKE_POINTS;
+            float a = sp->wake_age[idx];
+            if (a > 7.0f) break;
+            float wx = sp->wake_x[idx], wz = sp->wake_z[idx];
+            float dx = px - wx, dz = pz - wz, l = sqrtf(dx * dx + dz * dz);
+            if (l > 0.01f) { dirx = dx / l; dirz = dz / l; }
+            float w = w0 + a * 0.55f, f = a / 7.0f;
+            hcol(0.90f, 0.94f, 0.98f, (0.75f * (1.0f - f) * (1.0f - f)) * (0.4f + 0.6f * v));
+            wv(wx - dirz * w, 0.02f, wz + dirx * w);
+            wv(wx + dirz * w, 0.02f, wz - dirx * w);
+            px = wx; pz = wz;
+        }
+        glEnd();
+        if (kn < 2.0f || spx < 18.0f || g_fx_vh < 200.0f) continue;
+        /* the bow wave and the foam along her sides */
+        float sx = fz, sz = -fx;                              /* to starboard */
+        float bx = sp->x + fx * hl, bz = sp->z + fz * hl;
+        float L = hl * (0.35f + 0.5f * v), spread = 0.35f + 0.25f * v;
+        glBegin(GL_TRIANGLES);
+        for (int side = -1; side <= 1; side += 2) {
+            float ex = bx - fx * L + sx * side * (hb + L * spread), ez = bz - fz * L + sz * side * (hb + L * spread);
+            float mx = bx - fx * L * 1.2f + sx * side * hb * 0.9f, mz = bz - fz * L * 1.2f + sz * side * hb * 0.9f;
+            hcol(1.0f, 1.0f, 1.0f, 0.85f * v + 0.15f);
+            wv(bx, 0.03f, bz);
+            hcol(0.92f, 0.95f, 1.0f, 0.0f);
+            wv(ex, 0.03f, ez);
+            hcol(0.95f, 0.97f, 1.0f, 0.5f * v);
+            wv(mx, 0.03f, mz);
+        }
+        glEnd();
+    }
+    translucent_end();
+}
+
 static void draw_sea(float far, const cull_t *cull)
 {
     glDepthMask(GL_FALSE);
@@ -177,66 +278,87 @@ static void draw_sea(float far, const cull_t *cull)
     }
     glPopMatrix();
 
-    /* Wakes: one tapering ribbon per ship from the stern back through
-     * every other recorded point, only for ships whose trail can be seen. */
-    glColor3f(0.85f, 0.90f, 0.95f);
-    for (int si = 0; si < num_ships; si++) {
-        const ship_t *sp = &ships[si];
-        if (!cull_visible(cull, sp->x, sp->z, 70.0f)) continue;
-        float px = sp->x - sinf(sp->h) * sp->c->length * 0.5f;
-        float pz = sp->z - cosf(sp->h) * sp->c->length * 0.5f;
-        float dirx = sinf(sp->h), dirz = cosf(sp->h);
-        int n = 0;
-        glBegin(GL_TRIANGLE_STRIP);
-        wv(px - dirz * 0.8f, 0.0f, pz + dirx * 0.8f);
-        wv(px + dirz * 0.8f, 0.0f, pz - dirx * 0.8f);
-        for (int k = 1; k <= WAKE_POINTS; k += 2) {
-            int idx = (sp->wake_head - k + WAKE_POINTS * 2) % WAKE_POINTS;
-            float a = sp->wake_age[idx];
-            if (a > 7.0f) break;
-            float wx = sp->wake_x[idx], wz = sp->wake_z[idx];
-            float dx = px - wx, dz = pz - wz, l = sqrtf(dx * dx + dz * dz);
-            if (l > 0.01f) { dirx = dx / l; dirz = dz / l; }
-            float w = 0.8f + a * 0.6f;
-            wv(wx - dirz * w, 0.0f, wz + dirx * w);
-            wv(wx + dirz * w, 0.0f, wz - dirx * w);
-            px = wx; pz = wz; n++;
-        }
-        glEnd();
-        (void)n;
-    }
+    draw_wakes(cull);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
 }
 
-static void emit_island(const island_t *is, int SEG)
+/* An island: rings from the shallows up to the summit, their outlines and
+ * heights wobbled by a few sine waves (seeded by the island, so each has its
+ * own shape and every console draws the same one) and the summit pushed off
+ * centre. The waterline stays the island's circle (what ships ground on and
+ * the map shows); higher up it may wander. Colours run sand, grass, forest,
+ * then bare rock on the tall ones, each vertex shaded by how its slope faces
+ * the sun. Drawn with smooth shading. */
+#define ISL_RINGS 6
+static float isl_wobble(const float *ph, float a, float amp)
 {
-    {
-        float rr[3] = { is->r, is->r * 0.85f, is->r * 0.45f };
-        float yy[3] = { -0.5f, 1.2f, is->h * 0.7f };
-        glBegin(GL_QUADS);
-        for (int ring = 0; ring < 2; ring++) {
-            if (ring == 0) glColor3f(0.70f, 0.64f, 0.45f);
-            else           glColor3f(0.28f, 0.45f, 0.22f);
-            for (int i = 0; i < SEG; i++) {
-                float a0 = TWO_PI_F * i / SEG, a1 = TWO_PI_F * (i + 1) / SEG;
-                glVertex3f(sinf(a0) * rr[ring], yy[ring], cosf(a0) * rr[ring]);
-                glVertex3f(sinf(a1) * rr[ring], yy[ring], cosf(a1) * rr[ring]);
-                glVertex3f(sinf(a1) * rr[ring + 1], yy[ring + 1], cosf(a1) * rr[ring + 1]);
-                glVertex3f(sinf(a0) * rr[ring + 1], yy[ring + 1], cosf(a0) * rr[ring + 1]);
-            }
+    return amp * (0.55f * sinf(2.0f * a + ph[0]) + 0.3f * sinf(3.0f * a + ph[1]) + 0.25f * sinf(5.0f * a + ph[2]));
+}
+static void emit_island(const island_t *is, int SEG, int lod)
+{
+    uint32_t seed = (uint32_t)(is->x * 7.0f + is->z * 13.0f) * 2654435761u;
+    float ph[6];
+    for (int i = 0; i < 6; i++) { seed = seed * 1664525u + 1013904223u; ph[i] = (seed >> 8) * (TWO_PI_F / 16777216.0f); }
+    float H = is->h, R = is->r;
+    bool tall = H > 40.0f;
+    float cx = 0.18f * R * sinf(ph[3]), cz = 0.18f * R * cosf(ph[3]);   /* the summit, off centre */
+    /* ring: radius fraction, height (fraction of H, or units if negative), wobble, colour */
+    static const float RF[ISL_RINGS] = { 1.02f, 0.97f, 0.88f, 0.68f, 0.42f, 0.16f };
+    static const float HY[ISL_RINGS] = { -0.6f, -1.5f, -2.6f, 0.30f, 0.62f, 0.88f };   /* negative: -(units + 1.1) */
+    static const float WB[ISL_RINGS] = { 0.02f, 0.03f, 0.06f, 0.12f, 0.16f, 0.22f };
+    const float COL[ISL_RINGS][3] = {
+        { 0.58f, 0.60f, 0.52f },                       /* shallows */
+        { 0.80f, 0.74f, 0.54f },                       /* beach */
+        { 0.42f, 0.56f, 0.30f },                       /* grass */
+        { 0.27f, 0.42f, 0.21f },                       /* forest */
+        { tall ? 0.30f : 0.22f, tall ? 0.36f : 0.36f, tall ? 0.24f : 0.18f },   /* forest, or scrub and rock up high */
+        { tall ? 0.46f : 0.25f, tall ? 0.45f : 0.38f, tall ? 0.39f : 0.20f },
+    };
+    /* the rings each level of detail keeps */
+    static const int LOD_RINGS[3][ISL_RINGS] = { { 0, 1, 2, 3, 4, 5 }, { 0, 2, 4, 5 }, { 1, 3, 5 } };
+    static const int LOD_N[3] = { ISL_RINGS, 4, 3 };
+    const int *FAR_RINGS = LOD_RINGS[lod];
+    int nr = LOD_N[lod];
+    bool far = lod > 0;
+    float px[ISL_RINGS][24], py[ISL_RINGS][24], pz[ISL_RINGS][24], shade[24];
+    for (int i = 0; i < SEG; i++) {
+        float a = TWO_PI_F * i / SEG, sa = sinf(a), ca = cosf(a);
+        shade[i] = 0.72f + 0.28f * cosf(a - 0.7f);    /* lit from the north-east */
+        float wr = isl_wobble(ph, a, 1.0f), wh = isl_wobble(ph + 3, a, 0.08f);   /* the same for every ring */
+        for (int k = 0; k < nr; k++) {
+            int ring = far ? FAR_RINGS[k] : k;
+            float rf = RF[ring] + wr * WB[ring];
+            float y = HY[ring] < 0.0f ? -HY[ring] - 1.1f : H * (HY[ring] + wh);
+            float t = (1.0f - RF[ring]) / (1.0f - RF[ISL_RINGS - 1]);   /* 0 at the shore .. 1 at the summit ring */
+            if (t < 0.0f) t = 0.0f;
+            px[k][i] = cx * t + sa * R * rf;
+            pz[k][i] = cz * t + ca * R * rf;
+            py[k][i] = y;
         }
-        glEnd();
-        glBegin(GL_TRIANGLES);
-        glColor3f(0.22f, 0.36f, 0.18f);
-        for (int i = 0; i < SEG; i++) {
-            float a0 = TWO_PI_F * i / SEG, a1 = TWO_PI_F * (i + 1) / SEG;
-            glVertex3f(sinf(a0) * rr[2], yy[2], cosf(a0) * rr[2]);
-            glVertex3f(sinf(a1) * rr[2], yy[2], cosf(a1) * rr[2]);
-            glVertex3f(0.0f, is->h, 0.0f);
-        }
-        glEnd();
     }
+    glBegin(GL_QUADS);
+    for (int k = 0; k < nr - 1; k++) {
+        const float *c0 = COL[far ? FAR_RINGS[k] : k], *c1 = COL[far ? FAR_RINGS[k + 1] : k + 1];
+        for (int i = 0; i < SEG; i++) {
+            int j = (i + 1) % SEG;
+            glColor3f(c0[0] * shade[i], c0[1] * shade[i], c0[2] * shade[i]); glVertex3f(px[k][i], py[k][i], pz[k][i]);
+            glColor3f(c0[0] * shade[j], c0[1] * shade[j], c0[2] * shade[j]); glVertex3f(px[k][j], py[k][j], pz[k][j]);
+            glColor3f(c1[0] * shade[j], c1[1] * shade[j], c1[2] * shade[j]); glVertex3f(px[k + 1][j], py[k + 1][j], pz[k + 1][j]);
+            glColor3f(c1[0] * shade[i], c1[1] * shade[i], c1[2] * shade[i]); glVertex3f(px[k + 1][i], py[k + 1][i], pz[k + 1][i]);
+        }
+    }
+    glEnd();
+    glBegin(GL_TRIANGLES);                              /* the summit */
+    const float *ct = COL[ISL_RINGS - 1];
+    int top = nr - 1;
+    for (int i = 0; i < SEG; i++) {
+        int j = (i + 1) % SEG;
+        glColor3f(ct[0] * shade[i], ct[1] * shade[i], ct[2] * shade[i]); glVertex3f(px[top][i], py[top][i], pz[top][i]);
+        glColor3f(ct[0] * shade[j], ct[1] * shade[j], ct[2] * shade[j]); glVertex3f(px[top][j], py[top][j], pz[top][j]);
+        glColor3f(ct[0] * 1.05f, ct[1] * 1.05f, ct[2] * 1.05f);          glVertex3f(cx, H, cz);
+    }
+    glEnd();
 }
 
 static void bb_quad(float cx, float cy, float cz, float rx, float rz, float x0, float x1, float y0, float y1);
@@ -304,10 +426,168 @@ static void draw_flights(const float eye[3], const cull_t *cull, float rx, float
 
 /* Shells and particles are camera-facing quads, culled to the view. Shells
  * are only drawn where they'd be at least a pixel or so on screen. */
+/* A puff of smoke: a quad facing the camera, square or turned to a
+ * diamond (odd) so that a column of them doesn't look like stacked tiles. */
+static void puff(float x, float y, float z, float rx, float rz, float r, int odd)
+{
+    if (!odd) { bb_quad(x, y, z, rx, rz, -r, r, -r, r); return; }
+    float d = r * 1.3f;
+    wv(x - rx * d, y, z - rz * d); wv(x, y - d, z); wv(x + rx * d, y, z + rz * d); wv(x, y + d, z);
+}
+
+/* The wind, which carries smoke (units a second, to the north-east). */
+#define WIND_X 0.55f
+#define WIND_Z 0.35f
+
+/* A column of smoke from a point aboard ship s (lx, ly, lz in her own frame):
+ * n puffs, each living life seconds, born small at the source and growing
+ * from r0 to r1 as it rises, left behind as she steams on and carried off by
+ * the wind. Worked out from the time alone, not stored, so it costs no
+ * memory, needs no syncing and every console draws the same smoke. */
+typedef struct { float r, g, b, a; } smoke_col_t;
+static void smoke_column(const ship_t *s, float lx, float ly, float lz, int n, float life,
+                         float r0, float r1, float rise, smoke_col_t c0, smoke_col_t c1, float seed,
+                         float rx, float rz)
+{
+    float ch = cosf(s->h), sh = sinf(s->h);
+    float ox = s->x + lx * ch + lz * sh, oz = s->z - lx * sh + lz * ch;
+    float v = s->speed_kn * KNOTS_TO_UPS;
+    float vx = sh * v, vz = ch * v;
+    set_haze(ox, oz);
+    if (g_haze >= 1.0f) return;
+    float t0 = battle_time / life + seed;
+    for (int k = 0; k < n; k++) {
+        float f = t0 + (float)k / n;
+        f -= floorf(f);                                   /* 0 at birth .. 1 gone */
+        float age = f * life;
+        float wob = sinf((floorf(t0 + (float)k / n) + k) * 12.9898f) * 0.4f;
+        float x = ox + (WIND_X - vx) * age + rx * wob * f * r1;
+        float z = oz + (WIND_Z - vz) * age + rz * wob * f * r1;
+        float y = ly + rise * age * (1.0f - 0.35f * f);
+        float r = r0 + (r1 - r0) * sqrtf(f);
+        float a = (f < 0.08f ? f / 0.08f : 1.0f) * (1.0f - f);
+        float ex = x - g_fx_eye_x, ey = y - g_fx_eye_y, ez = z - g_fx_eye_z;
+        float de = sqrtf(ex * ex + ey * ey + ez * ez);
+        a *= clampf((de - r * 2.0f - 6.0f) / 18.0f, 0.0f, 1.0f);   /* thins out as the camera passes through it */
+        if (a <= 0.01f) continue;
+        hcol(c0.r + (c1.r - c0.r) * f, c0.g + (c1.g - c0.g) * f, c0.b + (c1.b - c0.b) * f, (c0.a + (c1.a - c0.a) * f) * a);
+        puff(x, y, z, rx, rz, r, k & 1);
+    }
+}
+
+/* Smoke and fire aboard each ship: from her funnels, more and darker the
+ * harder her boilers are driven; a thick black column over a fire with the
+ * flames under it; and a thinner haze, with the odd lick of flame, over
+ * each section badly knocked about, so damage shows where it is without
+ * the model having to change. */
+static void draw_ship_smoke(const float eye[3], const cull_t *cull, float rx, float rz)
+{
+    for (int i = 0; i < num_ships; i++) {
+        const ship_t *s = &ships[i];
+        if (!s->c->playable || s->sinking || i == g_fx_skip) continue;
+        if (is_sub(s) && ship_submerged(s)) continue;
+        if (!cull_visible(cull, s->x, s->z, s->c->length * 0.5f + 30.0f)) continue;
+        /* how many puffs: by how big she is on screen */
+        float dx = s->x - eye[0], dz = s->z - eye[2], d = sqrtf(dx * dx + dz * dz) + 1.0f;
+        float px = s->c->length / (d * 2.0f * cull->tan_half) * g_fx_vh;
+        if (px < 5.0f) continue;
+        int big = px > 60.0f ? 2 : px > 18.0f ? 1 : 0;
+        if (g_fx_vh < 200.0f && big > 1) big = 1;           /* split screen: small views, fewer puffs */
+        const shipclass_t *c = s->c;
+        /* funnel smoke */
+        float lx, ly, lz;
+        int nf = funnel_top(c, 0, &lx, &ly, &lz);
+        if (nf > 0) {
+            float load = fminf(fabsf(s->speed_kn) / fmaxf(ship_top_knots(s), 1.0f), 1.0f);
+            float eng = s->sect_dmg[HS_MID] / (c->hp / NUM_SECTIONS);
+            float dark = clampf(0.55f - load * 0.25f - eng * 0.2f, 0.18f, 0.6f);
+            float kk = fmaxf(c->k, 0.45f);
+            smoke_col_t c0 = { dark, dark, dark + 0.02f, 0.75f }, c1 = { dark + 0.2f, dark + 0.2f, dark + 0.23f, 0.35f + 0.25f * load };
+            for (int f = 0; f < nf; f++) {
+                funnel_top(c, f, &lx, &ly, &lz);
+                smoke_column(s, lx, ly, lz, big == 2 ? 5 : big ? 3 : 2, 4.0f + 2.0f * load, 0.45f * kk, (1.35f + 0.5f * load) * kk,
+                             0.9f + 0.5f * load, c0, c1, i * 0.37f + f * 0.21f, rx, rz);
+            }
+        }
+        /* damaged sections: smoke, and on the worst a few flames */
+        float share = c->hp / NUM_SECTIONS, hl = c->length * 0.5f;
+        static const float SECT_Z[NUM_SECTIONS] = { 0.8f, 0.38f, -0.07f, -0.5f, -0.85f };
+        for (int k = 0; k < NUM_SECTIONS; k++) {
+            float f = s->sect_dmg[k] / share;
+            if (f < 0.25f) continue;
+            float lzk = SECT_Z[k] * hl, sev = fminf(f, 1.2f);
+            if (s->fire_t > 0.0f && hull_section(s, s->fire_z) == k) continue;   /* the fire below has its own */
+            smoke_col_t c0 = { 0.24f, 0.23f, 0.22f, 0.3f + 0.3f * sev }, c1 = { 0.42f, 0.42f, 0.44f, 0.1f + 0.15f * sev };
+            if (!big) continue;
+            smoke_column(s, (k & 1 ? 0.3f : -0.3f) * c->beam * 0.5f, c->deck_y + 0.4f, lzk, big == 2 ? 4 : 2, 4.5f,
+                         (0.4f + 0.2f * sev) * fmaxf(c->k, 0.6f), (1.2f + 1.0f * sev) * fmaxf(c->k, 0.6f), 0.8f, c0, c1, i * 0.61f + k * 0.17f, rx, rz);
+        }
+        /* a fire: a column of thick black smoke */
+        if (s->fire_t > 0.0f) {
+            smoke_col_t c0 = { 0.10f, 0.09f, 0.08f, 0.85f }, c1 = { 0.32f, 0.31f, 0.31f, 0.35f };
+            smoke_column(s, 0.0f, c->deck_y + 2.4f * fmaxf(c->k, 0.6f), s->fire_z, big == 2 ? 5 : big ? 3 : 2, 5.0f,
+                         0.7f, 2.6f * fmaxf(c->k, 0.6f), 1.2f, c0, c1, i * 0.29f, rx, rz);
+        }
+    }
+}
+
+/* A tongue of flame: wide at its foot, tapering to a tip leaning by lean. */
+static void flame(float x, float y, float z, float rx, float rz, float w, float h, float lean)
+{
+    wv(x - rx * w, y, z - rz * w); wv(x + rx * w, y, z + rz * w);
+    wv(x + rx * (lean + w * 0.12f), y + h, z + rz * (lean + w * 0.12f));
+    wv(x + rx * (lean - w * 0.12f), y + h, z + rz * (lean - w * 0.12f));
+}
+
+/* Flames, opaque and fogged: over a fire, and licking up from the worst
+ * damaged sections. */
+static void draw_flames(const cull_t *cull, float rx, float rz)
+{
+    float share_k = 1.0f / NUM_SECTIONS;
+    static const float SECT_Z[NUM_SECTIONS] = { 0.8f, 0.38f, -0.07f, -0.5f, -0.85f };
+    for (int i = 0; i < num_ships; i++) {
+        const ship_t *s = &ships[i];
+        if (s->sinking || !s->c->playable || (is_sub(s) && ship_submerged(s))) continue;
+        float ch = cosf(s->h), sh = sinf(s->h);
+        float y = s->c->deck_y + 0.2f, K = fmaxf(s->c->k, 0.6f);
+        for (int k = -1; k < NUM_SECTIONS; k++) {
+            float lz, sz;
+            if (k < 0) {
+                if (s->fire_t <= 0.0f) continue;
+                lz = s->fire_z; sz = 1.0f;
+            } else {
+                float f = s->sect_dmg[k] / (s->c->hp * share_k);
+                if (f < 0.6f || (s->fire_t > 0.0f && hull_section(s, s->fire_z) == k)) continue;
+                lz = SECT_Z[k] * s->c->length * 0.5f; sz = 0.35f + 0.25f * fminf(f - 0.6f, 1.0f);
+            }
+            float fx = s->x + lz * sh, fz = s->z + lz * ch;
+            if (!cull_visible(cull, fx, fz, 6.0f)) continue;
+            {   /* on the side toward the camera, so they burn in front of her upperworks */
+                float ex = g_fx_eye_x - fx, ez = g_fx_eye_z - fz, side = (ex * ch - ez * sh) > 0.0f ? 1.0f : -1.0f;
+                float o = s->c->beam * 0.35f * side;
+                fx += ch * o; fz -= sh * o;
+            }
+            float ph = battle_time + i * 1.7f + k * 0.9f;
+            for (int j = 0; j < 3; j++) {                    /* three tongues, flickering out of step */
+                float fl = 0.75f + 0.25f * sinf(ph * (19.0f + j * 7.0f)) + 0.12f * sinf(ph * 41.0f + j);
+                float off = (j - 1) * 0.55f * sz * K;
+                float ox = fx + ch * off, oz = fz - sh * off;
+                float h = (j == 1 ? 2.6f : 1.8f) * fl * sz * K, w = 0.7f * sz * K * fl;
+                float lean = 0.25f * w * sinf(ph * 13.0f + j * 2.0f);   /* tips licking about */
+                glColor3f(1.0f, 0.40f + 0.12f * fl, 0.05f);
+                flame(ox, y, oz, rx, rz, w, h, lean);
+                glColor3f(1.0f, 0.82f, 0.30f);                 /* the hot core */
+                flame(ox, y, oz, rx, rz, w * 0.5f, h * 0.55f, lean * 0.5f);
+            }
+        }
+    }
+}
+
 static void draw_effects(const float eye[3], const cull_t *cull)
 {
     float rx = cull->fz, rz = -cull->fx;              /* camera right, in x/z */
     float shell_max = 60.0f / cull->tan_half;
+    /* opaque first, with the GL fog: shells, flashes, explosions, flames */
     glBegin(GL_QUADS);
     glColor3f(1.0f, 0.85f, 0.4f);
     for (int i = 0; i < MAX_SHELLS; i++) {
@@ -326,33 +606,18 @@ static void draw_effects(const float eye[3], const cull_t *cull)
         if (!p->active || !cull_visible(cull, p->x, p->z, 4.0f)) continue;
         float f = p->t / p->life;
         switch (p->type) {
-        case P_SPLASH_BIG:
-            glColor3f(0.92f, 0.95f, 1.0f);
-            bb_quad(p->x, 0.0f, p->z, rx, rz, -1.3f, 1.3f, 0.0f, 12.0f * sinf(f * PI_F));
-            break;
-        case P_SPLASH_SMALL:
-            glColor3f(0.92f, 0.95f, 1.0f);
-            bb_quad(p->x, 0.0f, p->z, rx, rz, -0.5f, 0.5f, 0.0f, 4.0f * sinf(f * PI_F));
-            break;
         case P_EXPLOSION: {
-            float s = 0.8f + f * 1.6f;
-            glColor3f(1.0f, 0.55f - f * 0.4f, 0.1f);
+            if (f > 0.5f) break;                          /* then only its smoke */
+            float s = 0.8f + f * 3.0f;
+            glColor3f(1.0f, 0.6f - f * 0.6f, 0.12f);
             bb_quad(p->x, p->y, p->z, rx, rz, -s, s, -s * 0.5f, s);
+            glColor3f(1.0f, 0.92f, 0.6f);
+            bb_quad(p->x, p->y, p->z, rx, rz, -s * 0.45f, s * 0.45f, -s * 0.2f, s * 0.5f);
             break; }
         case P_FLASH:
             glColor3f(1.0f, 0.9f, 0.5f);
             bb_quad(p->x, p->y, p->z, rx, rz, -1.5f, 1.5f, -1.0f, 1.0f);
             break;
-        case P_DUST: {
-            float s = 0.6f + f * 1.0f;
-            glColor3f(0.55f, 0.48f, 0.35f);
-            bb_quad(p->x, p->y, p->z, rx, rz, -s, s, -0.5f, 1.5f);
-            break; }
-        case P_FLAK: {      /* a shell bursting: a dark puff that spreads */
-            float s = 0.7f + f * 1.6f, g = 0.12f + f * 0.25f;
-            glColor3f(g, g, g);
-            bb_quad(p->x, p->y, p->z, rx, rz, -s, s, -s, s);
-            break; }
         }
     }
     /* torpedo tracks: the wake a steam torpedo leaves on the surface, a
@@ -369,24 +634,74 @@ static void draw_effects(const float eye[3], const cull_t *cull)
         wv(bx + sx * w * 2.5f, y, bz + sz * w * 2.5f); wv(bx - sx * w * 2.5f, y, bz - sz * w * 2.5f);
     }
     draw_flights(eye, cull, rx, rz);
-    /* fires aboard: flickering flames and a column of smoke leaning downwind */
-    for (int i = 0; i < num_ships; i++) {
-        const ship_t *s = &ships[i];
-        if (s->fire_t <= 0.0f || s->sinking) continue;
-        float fx = s->x + sinf(s->h) * s->fire_z, fz = s->z + cosf(s->h) * s->fire_z;
-        if (!cull_visible(cull, fx, fz, 12.0f)) continue;
-        float y = s->c->deck_y + 0.3f;
-        float fl = 0.8f + 0.25f * sinf(battle_time * 23.0f + i) + 0.15f * sinf(battle_time * 37.0f);
-        glColor3f(1.0f, 0.45f + 0.2f * fl, 0.08f);
-        bb_quad(fx, y, fz, rx, rz, -0.9f * fl, 0.9f * fl, 0.0f, 1.6f * fl);
-        for (int k = 0; k < 4; k++) {
-            float g = 0.16f + 0.05f * k;
-            glColor3f(g, g, g * 1.05f);
-            float sy = y + 1.2f + k * 2.2f, w = 0.9f + 0.45f * k, drift = k * 1.1f;
-            bb_quad(fx + drift, sy, fz + drift * 0.4f, rx, rz, -w, w, 0.0f, 2.4f);
+    draw_flames(cull, rx, rz);
+    glEnd();
+
+    /* then the translucent: spray, foam and smoke, hazed by hand, tested
+     * against depth but not written to it */
+    translucent_begin();
+    glDepthMask(GL_FALSE);
+    glBegin(GL_QUADS);
+    for (int i = 0; i < MAX_PARTICLES; i++) {
+        particle_t *p = &parts[i];
+        if (!p->active || !cull_visible(cull, p->x, p->z, 6.0f)) continue;
+        float f = p->t / p->life;
+        set_haze(p->x, p->z);
+        if (g_haze >= 1.0f) continue;
+        switch (p->type) {
+        case P_SPLASH_BIG:
+        case P_SPLASH_SMALL: {
+            /* a column of water thrown up and falling back (the first 60%
+             * of its life), spray blown out from its foot, and a ring of foam
+             * left on the water that spreads and fades */
+            bool big = p->type == P_SPLASH_BIG;
+            float H = big ? 13.0f : 4.2f, W = big ? 1.1f : 0.45f;
+            float fc = f / 0.6f;
+            if (fc < 1.0f) {
+                float h = H * sinf(fminf(fc * 1.6f, 1.0f) * PI_F * 0.5f) * (1.0f - fc * fc * 0.5f);
+                float top = fc < 0.5f ? h : h * (1.0f - (fc - 0.5f) * 0.6f);
+                float bot = fc < 0.55f ? 0.0f : h * (fc - 0.55f) * 1.6f;   /* collapsing from the bottom */
+                float w = W * (1.0f + fc * 0.8f);
+                float a = 0.95f * (1.0f - fc * fc);
+                hcol(0.88f, 0.92f, 0.96f, a);
+                wv(p->x - rx * w, bot, p->z - rz * w); wv(p->x + rx * w, bot, p->z + rz * w);
+                hcol(1.0f, 1.0f, 1.0f, a * 0.6f);
+                wv(p->x + rx * w * 0.35f, top, p->z + rz * w * 0.35f); wv(p->x - rx * w * 0.35f, top, p->z - rz * w * 0.35f);
+                if (g_fx_vh >= 200.0f) {   /* side spray, not in split screen */
+                    float sw = W * (1.4f + fc * 2.2f), sh2 = H * 0.32f * sinf(fminf(fc, 1.0f) * PI_F);
+                    hcol(0.95f, 0.97f, 1.0f, a * 0.7f);
+                    wv(p->x - rx * W * 0.5f, 0.0f, p->z - rz * W * 0.5f); wv(p->x + rx * W * 0.5f, 0.0f, p->z + rz * W * 0.5f);
+                    hcol(0.95f, 0.97f, 1.0f, 0.0f);
+                    wv(p->x + rx * sw, sh2, p->z + rz * sw); wv(p->x - rx * sw, sh2, p->z - rz * sw);
+                }
+            }
+            float fr = W * (1.6f + f * 2.5f), fa = 0.7f * (1.0f - f);
+            hcol(0.92f, 0.95f, 0.98f, fa);
+            wv(p->x, 0.03f, p->z - fr); wv(p->x + fr, 0.03f, p->z);
+            hcol(0.92f, 0.95f, 0.98f, fa * 0.5f);
+            wv(p->x, 0.03f, p->z + fr); wv(p->x - fr, 0.03f, p->z);
+            break; }
+        case P_EXPLOSION: {          /* its smoke */
+            float s = 1.0f + f * 2.6f, g = 0.15f + f * 0.2f;
+            hcol(g, g, g, 0.8f * (1.0f - f));
+            puff(p->x, p->y + f * 3.0f, p->z, rx, rz, s, i & 1);
+            break; }
+        case P_DUST: {
+            float s = 0.6f + f * 1.6f;
+            hcol(0.55f, 0.48f, 0.35f, 0.8f * (1.0f - f));
+            puff(p->x, p->y + f * 1.2f, p->z, rx, rz, s, i & 1);
+            break; }
+        case P_FLAK: {      /* a shell bursting: a dark puff that spreads */
+            float s = 0.7f + f * 1.6f, g = 0.12f + f * 0.25f;
+            hcol(g, g, g, 0.9f * (1.0f - f * f));
+            puff(p->x, p->y, p->z, rx, rz, s, i & 1);
+            break; }
         }
     }
+    draw_ship_smoke(eye, cull, rx, rz);
     glEnd();
+    glDepthMask(GL_TRUE);
+    translucent_end();
 }
 
 /* A submarine under water. Her own side sees a dark shape under the
@@ -676,6 +991,100 @@ void render_begin_3d(void)
     glShadeModel(GL_FLAT);
 }
 
+/* Land. Islands are big enough to see far beyond the haze that hides ships,
+ * so they have their own longer haze (LAND_FOG_END) and are drawn out to
+ * LAND_FAR, at a render scale of their own (libdragon keeps vertices and the
+ * fog distance in 16 bits, about 1000 render units). Those reaching beyond
+ * the view's far distance go first, far to near, without depth, so they sit
+ * on the horizon and come out of the haze as you close them. Those within it
+ * are drawn after, with depth, through a projection whose near and far
+ * planes are the view's own scaled by the same factor as the land: depth
+ * doesn't change when everything is scaled about the eye, so they hide the
+ * ships behind them exactly as if drawn in the view's own projection. */
+#define LAND_FAR     3600.0f
+#define LAND_FOG_END 3500.0f
+static GLuint land_list(int k, float px)
+{
+    return px >= 110.0f ? dl_island[g_map_index][k] : px >= 22.0f ? dl_island_far[g_map_index][k] : dl_island_min[g_map_index][k];
+}
+static void land_projection(const view_t *v, float aspect, float irs, float znear, float zfar)
+{
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    gluPerspective(v->fov, aspect, znear * irs, zfar * irs);
+    glMatrixMode(GL_MODELVIEW);
+}
+static void draw_land(const view_t *v, int vw, int vh, const cull_t *cull)
+{
+    if (NUM_ISLANDS == 0 || g_map_index < 0 || g_map_index >= MAX_MAPS) return;
+    if (!land_built[g_map_index]) land_build(g_map_index);
+    /* a quarter of the screen sees less far: islands there would be specks */
+    float range = vh < 200 ? 0.7f : 1.0f;
+    float far = v->bullet ? v->zfar : fmaxf(LAND_FAR * range, v->zfar);
+    float dist[MAX_ISLANDS], px[MAX_ISLANDS];
+    int order[MAX_ISLANDS], n = 0, near[MAX_ISLANDS], nn = 0;
+    cull_t far_cull = *cull;
+    far_cull.far = far;
+    for (int k = 0; k < NUM_ISLANDS; k++) {
+        float dx = ISLANDS[k].x - v->eye[0], dz = ISLANDS[k].z - v->eye[2];
+        dist[k] = sqrtf(dx * dx + dz * dz);
+        if (!cull_visible(&far_cull, ISLANDS[k].x, ISLANDS[k].z, ISLANDS[k].r)) continue;
+        px[k] = ISLANDS[k].r * 2.0f / ((dist[k] + 1.0f) * 2.0f * cull->tan_half) * vh;
+        if (px[k] < 1.5f) continue;                          /* under a couple of pixels */
+        if (dist[k] - ISLANDS[k].r < v->zfar) near[nn++] = k;
+        if (dist[k] + ISLANDS[k].r > v->zfar * 0.95f && !v->bullet) {
+            int j = n++;                                     /* far to near */
+            while (j > 0 && dist[order[j - 1]] < dist[k]) { order[j] = order[j - 1]; j--; }
+            order[j] = k;
+        }
+    }
+    if (n == 0 && nn == 0) return;
+
+    float irs = 950.0f / far, keep_irs = g_irs, aspect = (float)vw / (float)vh;
+    float fog_start = fmaxf(v->fog_start, 300.0f), fog_end = v->bullet ? v->fog_end : fmaxf(LAND_FOG_END * range, v->fog_end);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+    gluLookAt(0.0f, v->eye[1] * irs, 0.0f, (v->at[0] - g_ro_x) * irs, v->at[1] * irs, (v->at[2] - g_ro_z) * irs, 0.0f, 1.0f, 0.0f);
+    glFogf(GL_FOG_START, fog_start * irs);
+    glFogf(GL_FOG_END, fog_end * irs);
+    glShadeModel(GL_SMOOTH);
+    glScalef(irs, irs, irs);                                 /* once, not for every island */
+    g_irs = 1.0f;
+    if (n > 0) {
+        land_projection(v, aspect, irs, fmaxf(v->znear, 4.0f), far);
+        glDisable(GL_DEPTH_TEST);
+        glDepthMask(GL_FALSE);
+        for (int i = 0; i < n; i++) {
+            int k = order[i];
+            push_at(ISLANDS[k].x, 0.0f, ISLANDS[k].z);
+            glCallList(land_list(k, px[k]));
+            glPopMatrix();
+        }
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+    }
+    if (nn > 0) {
+        land_projection(v, aspect, irs, v->znear, v->zfar);
+        for (int i = 0; i < nn; i++) {
+            int k = near[i];
+            push_at(ISLANDS[k].x, 0.0f, ISLANDS[k].z);
+            glCallList(land_list(k, px[k]));
+            glPopMatrix();
+        }
+    }
+    g_irs = keep_irs;
+    glShadeModel(GL_FLAT);
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glPopMatrix();
+    glFogf(GL_FOG_START, v->fog_start * g_irs);
+    glFogf(GL_FOG_END, v->fog_end * g_irs);
+}
+
 void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t *out)
 {
     ship_t *s = &ships[viewer];
@@ -718,17 +1127,14 @@ void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t *out)
     float fz = v.scope ? v.at[2] : (v.bullet ? v.at[2] : s->z);
     cull_t cull = cull_setup(v.eye, v.at, v.fov, (float)vw / (float)vh, v.fog_end);
     prof_begin();
+    g_fx_eye_x = v.eye[0]; g_fx_eye_y = v.eye[1]; g_fx_eye_z = v.eye[2];
+    g_fx_fs = v.fog_start; g_fx_fe = v.fog_end;
+    g_fx_skip = v.scope ? viewer : -1;
+    g_fx_vh = (float)vh;
     draw_sea(v.zfar, &cull);
     (void)fx; (void)fz;
     prof_mark(PF_SEA);
-    for (int k = 0; k < NUM_ISLANDS; k++) {
-        if (!cull_visible(&cull, ISLANDS[k].x, ISLANDS[k].z, ISLANDS[k].r)) continue;
-        float dx = ISLANDS[k].x - v.eye[0], dz = ISLANDS[k].z - v.eye[2];
-        float px = ISLANDS[k].r * 2.0f / ((sqrtf(dx * dx + dz * dz) + 1.0f) * 2.0f * cull.tan_half) * vh;
-        push_at(ISLANDS[k].x, 0.0f, ISLANDS[k].z);
-        glCallList(px < 50.0f ? dl_island_far[g_map_index][k] : dl_island[g_map_index][k]);
-        glPopMatrix();
-    }
+    draw_land(&v, vw, vh, &cull);
     prof_mark(PF_ISL);
     int nposts = (int)(MAP_HALF / 400.0f);
     for (int i = -nposts; i <= nposts; i++) {   /* map-edge posts every 4 km */

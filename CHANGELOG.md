@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Graphics, second round:
+  - Islands: each has its own shape, with rings from the shallows up wobbled so no two are alike and the summit off centre, and runs from beach to grass, forest and, on tall ones, bare rock, lit from one side. They are drawn out to 36 km and come out of the haze as you close them, instead of popping up a few kilometres off as flat domes. Islands still hide ships behind them. Ships still ground on the same circle as before, and the maps are unchanged
+  - Shell splashes: a column of water that rises, collapses and falls back, spray blown from its foot and a ring of foam that spreads and fades. Explosions leave smoke
+  - Wakes: churned white at the stern and fading as they spread; a bow wave and foam along the sides that grow with speed
+  - Funnel smoke from every funnel (from Akagi's trunked funnel, over her side), darker and heavier the harder she steams or with her engine room damaged. It trails behind as she steams on and drifts with the wind
+  - Fires: tongues of flame on the side toward you, under a thick black column of smoke. A badly damaged section smokes, and the worst ones show flames, so you can see where a ship has been hurt. Nothing is added to the network packets: it is all worked out from what is already sent
+  - Ships: a dark boot-topping band at the waterline, sides that flare out to the deck edge, bridge windows and a yard on the mast
+  - Smoke, spray, foam and wakes are see-through, and fade into the haze by hand (libdragon's fog can't be used with see-through drawing)
+  - Each map's island shapes are built the first time it is played, not at boot, so the title screen still comes up as fast
+  - Speed, in the 5 vs 5 benchmark (one view, two, four): Open Atlantic 57.8 / 45.3 / 27.1 fps against 57.8 / 46.9 / 29.5 before; Archipelago 54.6 / 37.4 / 23.5 against 56.7 / 42.6 / 27.2; Coastal Strait 57.6 / 40.4 / 24.6 against 57.8 / 42.5 / 27.0. Split-screen views draw fewer smoke puffs, coarser wakes, and no bow waves or side spray
+  - Test builds: `SEA=n` starts on map n without the map demo. `SCENE=1` (with `AUTOTEST=1 SEA=1` or `2`) moves the demo ship between viewpoints every 4 s, near and far from land. `SHOWFIRE=1` now also damages the bow and stern
 - Fonts and graphics:
   - New HUD and menu font: Silkscreen, set on the same fixed 6-pixel grid as before so every layout still lines up, with a dark outline so it reads over sea and sky. Headings are in Saira Stencil One. Both are open-licensed (SIL OFL)
   - Title screen: a battleship firing at dusk, the name in stencil letters, the version, and the three modes on a plate

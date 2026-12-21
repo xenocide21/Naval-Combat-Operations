@@ -119,6 +119,32 @@ void scripted_pad(int si, float t, float dt)
     ship_t *s = &ships[si];
     ship_t *e = target_of(s);
     joypad_buttons_t pr = {0}, hd = {0};
+#ifdef AUTOTEST_SCENE
+    {   /* scenery: every 4 s the ship jumps to the next viewpoint (x, z, heading,
+         * zoom), stopped, guns ahead, to look at land from near and far */
+        static const float V[][4] = {
+#if START_MAP == 2
+            { -850.0f, -900.0f, -1.5708f, 1 }, { -1350.0f, -900.0f, -1.5708f, 1 }, { -1650.0f, -900.0f, -1.5708f, 1 },
+            { -1850.0f, -900.0f, -1.5708f, 1 }, { -1980.0f, -900.0f, -1.5708f, 2 }, { -1650.0f, -900.0f, -1.5708f, 6 },
+            { 1000.0f, 1000.0f, 1.5708f, 1 }, { 1600.0f, 1000.0f, 1.5708f, 1 }, { -600.0f, 3000.0f, -2.2f, 1 },
+#else
+            { 0.0f, -900.0f, 0.0f, 1 }, { 0.0f, -560.0f, 0.0f, 1 }, { 0.0f, -380.0f, 0.0f, 1 },
+            { 0.0f, -260.0f, 0.0f, 2 }, { 0.0f, -560.0f, 0.0f, 6 }, { 2500.0f, -2500.0f, -0.6f, 1 },
+            { -2300.0f, -1500.0f, 0.9f, 1 }, { -900.0f, 1900.0f, 2.6f, 1 }, { 900.0f, -2200.0f, -0.3f, 1 },
+#endif
+        };
+        int n = (int)(sizeof(V) / sizeof(V[0])), k = ((int)(t / 4.0f)) % n;
+        static int last = -1;
+        if (k != last) {
+            last = k;
+            s->x = V[k][0]; s->z = V[k][1]; s->h = V[k][2]; s->zoom = (int)V[k][3];
+            for (int i = 0; i < WAKE_POINTS; i++) s->wake_age[i] = 99.0f;
+        }
+        s->speed_kn = 0.0f; s->telegraph = 2; s->aim_rel = 0.0f; s->rudder = 0.0f;
+        apply_pad(si, pr, hd, (joypad_inputs_t){0}, dt);
+        return;
+    }
+#endif
 #ifdef AUTOTEST_MAP
     /* the map: open it at 2 s, run the cursor toward the enemy, zoom in at
      * 6 s, close it at 12 s (the HUD minimap and radar), open it again at 20 s */

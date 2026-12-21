@@ -24,7 +24,8 @@ endif
 ifeq ($(SHOWCLOSE),1)
   CFLAGS += -DSHOWCLOSE
 endif
-# SHOWFIRE=1 (with SHOWCASE): every ship on show is on fire, to check the flames and smoke
+# SHOWFIRE=1 (with SHOWCASE): every ship on show is on fire amidships and damaged fore and aft,
+# to check the flames and smoke
 ifeq ($(SHOWFIRE),1)
   CFLAGS += -DSHOWFIRE
 endif
@@ -36,6 +37,15 @@ endif
 # zooms in, closes it (the HUD minimap and radar) and opens it again
 ifneq ($(MAP),)
   CFLAGS += -DSTART_MAP=$(MAP)
+endif
+# SEA=n: start on map n, without MAP's demo of the map screen
+ifneq ($(SEA),)
+  CFLAGS += -DSTART_MAP=$(SEA)
+endif
+# SCENE=1 (with AUTOTEST=1, and SEA=1 or 2): player 1's ship jumps between viewpoints
+# every 4 s, stopped, to check how land looks from near and far
+ifeq ($(SCENE),1)
+  CFLAGS += -DAUTOTEST_SCENE
 endif
 # NETPLAYERS=n (with AUTOTEST=1): an online host starts the battle once n consoles are in
 ifneq ($(NETPLAYERS),)

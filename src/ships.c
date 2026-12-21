@@ -573,8 +573,16 @@ static void draw_hull(const shipclass_t *c, bool dazzle_band)
             if (c->dazzle && ((hull_zf[i] >= 0.22f && hull_zf[i] < 0.40f) || (hull_zf[i] <= -0.36f)))
                 col = (rgb_t){ 0.18f, 0.18f, 0.20f };
             float s = side > 0 ? 0.85f : 0.70f;
+            /* the sides flare out a little from the waterline to the deck
+             * edge, and carry a dark boot-topping band at the waterline */
+            float boot = 0.18f * K, ya = boot, fl = 0.90f;
+            glColor3f(0.16f * s + 0.02f, 0.16f * s + 0.02f, 0.17f * s + 0.02f);
+            glVertex3f(xa * fl, bot, za); glVertex3f(xb * fl, bot, zb);
+            glVertex3f(xb * (fl + (1.0f - fl) * (ya - bot) / (tb - bot)), ya, zb);
+            glVertex3f(xa * (fl + (1.0f - fl) * (ya - bot) / (ta - bot)), ya, za);
             glColor3f(col.r * s, col.g * s, col.b * s);
-            glVertex3f(xa, bot, za); glVertex3f(xb, bot, zb);
+            glVertex3f(xa * (fl + (1.0f - fl) * (ya - bot) / (ta - bot)), ya, za);
+            glVertex3f(xb * (fl + (1.0f - fl) * (ya - bot) / (tb - bot)), ya, zb);
             glVertex3f(xb, tb, zb);  glVertex3f(xa, ta, za);
         }
         glEnd();
@@ -622,8 +630,15 @@ static void emit_superstructure(const shipclass_t *c, bool detail)
         if (detail) box(-fw * 0.9f, DECK_Y + 3.2f * K, fz - fd * 0.9f, fw * 0.9f, DECK_Y + 3.4f * K, fz + fd * 0.9f, cap);
     }
     if (!detail) return;
+    /* the bridge: a dark band of windows across its face */
+    rgb_t glass = { 0.10f, 0.12f, 0.14f };
+    float wy = DECK_Y + c->super_h - 0.35f * K;
+    box(-hb * 0.43f, wy - 0.18f * K, c->super_z1 - 0.3f * K, hb * 0.43f, wy, c->super_z1 - 0.28f * K, glass);
     float mw = 0.12f * fmaxf(K, 0.5f);
     box(-mw, DECK_Y + c->super_h, c->super_z1 - 1.2f * K, mw, DECK_Y + c->super_h + 3.0f * K, c->super_z1 - 0.95f * K, c->superstructure);
+    /* a yard across the mast */
+    box(-hb * 0.45f, DECK_Y + c->super_h + 2.3f * K, c->super_z1 - 1.12f * K, hb * 0.45f, DECK_Y + c->super_h + 2.3f * K + mw * 0.8f,
+        c->super_z1 - 1.03f * K, c->superstructure);
     box(-hb * 0.5f, DECK_Y + h1, c->super_z0, hb * 0.5f, DECK_Y + 2.3f * K, c->super_z0 + 1.4f * K, c->superstructure);
 }
 
@@ -791,6 +806,21 @@ static void build_model(const shipclass_t *c)
         glEnd();
         glEndList();
     }
+}
+
+int funnel_top(const shipclass_t *c, int f, float *x, float *y, float *z)
+{
+    if (c->type == TYPE_SS) return 0;
+    float hb = c->beam * 0.5f;
+    *z = c->funnel_z[f < 2 ? f : 0];
+    if (c->type == TYPE_CV) {
+        if (c->funnels == 0) return 0;
+        if (c->funnels < 0) { *x = -hb * 1.16f; *y = DECK_Y + 0.6f; return 1; }   /* Akagi's, over the side */
+        *x = c->island_side * hb * 0.80f; *y = FD_Y + c->super_h * 0.95f;
+        return 1;
+    }
+    *x = 0.0f; *y = DECK_Y + 3.4f * K;
+    return c->funnels;
 }
 
 void ships_build_models(void)

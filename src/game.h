@@ -379,6 +379,9 @@ static inline float barrel_offset(const turret_def_t *td, int b)
 /* ships.c */
 void ships_build_models(void);
 void draw_ship(const ship_t *s, int lod);   /* 0 full, 1 low, 2 far */
+/* Where funnel f's smoke leaves it, in the ship's own frame (x to port,
+ * z forward), matching the model. Returns the class's number of funnels. */
+int funnel_top(const shipclass_t *c, int f, float *x, float *y, float *z);
 
 /* helpers */
 static inline float wrap_angle(float a) {

@@ -47,7 +47,7 @@ typedef struct {
 } particle_t;
 
 #define MAX_SHELLS    192       /* main and secondary shells in flight */
-#define MAX_PARTICLES 96
+#define MAX_PARTICLES 128
 
 extern ship_t ships[MAX_SHIPS];
 extern shell_t shells[MAX_SHELLS];
