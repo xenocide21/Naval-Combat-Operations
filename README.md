@@ -25,7 +25,7 @@ Without a NetCart plugged in, the NetCart menu says so and the other two modes p
 - Main battery: turrets train toward your gun bearing within their firing arcs, barrels elevate, shells fly real arcs with dispersion and flight time
 - Secondary battery: the medium guns along each side (not the main turrets, not AA). Fires from the side facing the enemy, aims itself with lead, reaches about 2.2 km, low damage per volley, 4-second reload
 - 10 zoom levels: levels 1 to 3 are chase views, 4 to 10 are a large round scope from the bridge that looks where your guns will land
-- Bullet cam: on the salvo predicted to sink the enemy, the camera rides the shell in, then holds about 300 m short of the target to show the impact
+- Bullet cam: on the shot predicted to sink the enemy, the camera rides the shell in, then holds about 300 m short of the target to show the impact
 - Collision warning: your course is projected 8 seconds ahead; a red arrow points toward a predicted collision with an island or ship (in the black area around the scope, or at the screen edge), with a countdown, blinking faster under 3 seconds
 - Rumble Pak: light pulses when a collision is under 3 seconds away; heavy rumble when you're hit, run aground or ram another ship
 - The main menu, the single-player setup and the pause screen show the controls on a controller diagram
@@ -39,16 +39,18 @@ Hold the control stick with your left hand and the C buttons with your right.
 | Control stick | Move the reticle: left/right swings it, up/down moves it out/in by range. It moves at a steady on-screen speed at every zoom level |
 | C-up / C-down | Engine telegraph up / down |
 | C-left / C-right | Rudder (hold to turn; eases back amidships when released) |
-| Z | Fire one salvo from the next loaded turret |
+| Z | Fire the next loaded gun of the main battery |
 | R | Fire secondary battery |
 | A / B | Zoom in / out |
 | Start | Start the battle; pause (not in NetCart games); in split screen, players 2-4 press Start to join |
 | D-pad (menus) | Choose; up/down picks your ship, left/right the map |
 | A / B (menus) | Select or confirm / back; B on the pause screen quits to the menu |
 
-**Gun bars:** each main turret has a bar. It empties when that turret fires and refills over the reload time. Green = loaded and on the reticle, yellow = loaded but still training, orange = reloading. A white tick marks the turret that fires next. Each press of Z fires the next loaded turret, so well-timed shots keep a steady stream of fire going: King George V has 3 turrets, Bismarck 4.
+**Firing, gun by gun:** each press of Z fires one gun, not a whole turret. The guns take turns across the turrets (first gun of A, B and Y, then the second of each, and so on), and each gun reloads on its own, so a ship gets as many shots per reload as it has guns: King George V 10, Bismarck 8, Belfast 12. Tap Z quickly for a full broadside, or space the shots out to keep a steady stream of fire and walk them onto the target.
 
-**Reticles:** a white cross on the water marks where your shells will land (in the scope, the crosshair centre does this). A small square marks where the next turret is actually pointing right now: green when it's on the reticle, yellow while it trains, orange while reloading. The reticle moves quickly; the turrets follow at their real, slower traverse speed.
+**Gun bars:** each main turret has a bar split into one segment per gun (King George V's quad turrets show four). A segment empties when its gun fires and refills over the reload time. Green = loaded and on the reticle, yellow = loaded but the turret is still training, orange = reloading. A white tick marks the gun the next press of Z fires.
+
+**Reticles:** a white cross on the water marks where your shells will land (in the scope, the crosshair centre does this). A small square marks where the turret of the gun that fires next is actually pointing right now: green when it's on the reticle, yellow while it trains, orange while reloading. The reticle moves quickly; the turrets follow at their real, slower traverse speed.
 
 The HUD also shows `BRG` gun bearing from the bow, `EL` elevation, `RNG` where shells will land, and `TGT` range to the enemy.
 

@@ -300,19 +300,9 @@ static void bb_quad(float cx, float cy, float cz, float rx, float rz, float x0, 
     wv(cx + rx * x0, cy + y1, cz + rz * x0);
 }
 
-/* The next turret to fire, for the "where the guns point" marker. */
-static int next_ready_turret(const ship_t *s)
-{
-    for (int k = 0; k < s->c->nturrets; k++) {
-        int i = (s->next_gun + k) % s->c->nturrets;
-        if (s->tur[i].reload <= 0.0f) return i;
-    }
-    return s->next_gun;
-}
-
 /* Aim reticle (white, where shells will land) and gun marker (where the next
- * turret actually points right now: green when it's on the reticle, yellow
- * while training or blocked, orange while every turret is reloading). Drawn
+ * gun's turret actually points right now: green when it's on the reticle,
+ * yellow while training or blocked, orange while every gun is reloading). Drawn
  * without fog or depth so they show at any range. In the scope the centre
  * crosshair is the reticle, so only the gun marker is drawn there. */
 static void draw_reticles(int viewer, const float eye[3], bool scope)
@@ -325,7 +315,8 @@ static void draw_reticles(int viewer, const float eye[3], bool scope)
     float D = range_for_elev(v, s->aim_elev);
     float ax = s->x + sinf(ayaw) * D, az = s->z + cosf(ayaw) * D;
 
-    int g = next_ready_turret(s);
+    int ng = next_gun_to_fire(s);
+    int g = s->c->gun_tur[ng];
     const turret_def_t *td = &s->c->tur[g];
     float gyaw = s->h + td->facing + s->tur[g].rel;
     float gD = range_for_elev(v, s->cur_elev);
@@ -361,7 +352,7 @@ static void draw_reticles(int viewer, const float eye[3], bool scope)
         float rx = cosf(yaw), rz = -sinf(yaw);
         float cy = scope ? sz * 0.6f : fmaxf(1.0f, d * 0.022f) * 0.6f;
         sz *= pull_in(eye, &gx, &cy, &gz);
-        bool loaded = s->tur[g].reload <= 0.0f;
+        bool loaded = s->tur[g].reload[s->c->gun_bar[ng]] <= 0.0f;
         if (!loaded)                       glColor3f(0.90f, 0.51f, 0.16f);
         else if (turret_on_target(s, g))   glColor3f(0.31f, 0.86f, 0.35f);
         else                               glColor3f(0.92f, 0.82f, 0.24f);

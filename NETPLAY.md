@@ -47,7 +47,7 @@ other modes play as usual.
 ## NetCart and ROM tag
 
 - **Game ID:** the game sets GAME_ID to 0x4E434F31 ("NCO1") and GAME_VER to
-  its network version (4). NetCart lists only lobbies with the same ID and
+  its network version (5). NetCart lists only lobbies with the same ID and
   refuses joins with a different version.
 - **Detection:** at boot the driver writes the unlock key and reads the ID
   register. Without a NetCart the bus floats and the ID never matches.
@@ -65,17 +65,17 @@ Byte 0 is the packet type. Numbers are big-endian, and `f32` is an IEEE float.
 
 | Type | Direction | Body |
 |---|---|---|
-| `G` START | host → all | version u8 (4), ships per team u8, peers mask u8, map u8, then one class index u8 per ship (Allied fleet first) |
+| `G` START | host → all | version u8 (5), ships per team u8, peers mask u8, map u8, then one class index u8 per ship (Allied fleet first) |
 | `P` PICK | guest → host, 4 per second in battle setup | class index u8, confirmed u8, setup round u8 |
 | `U` SETUP | host → all, 4 per second in battle setup | setup round u8, map u8, confirmed mask u8, then a class index u8 per seat |
 | `C` COMMAND | guest → host, every frame | telegraph u8, rudder f32, aim bearing f32, aim elevation f32, fire count u8, secondary count u8 |
-| `S` STATE | host → all, 15 per second | seq u16, game state u8, winner u8, ship count u8, then per ship: x, z, heading, speed, rudder, hp, sink time, gun elevation, aim bearing, aim elevation (f32 each), turret bearings and reloads (f32 per turret slot), secondary reload f32, telegraph u8, sinking u8, next gun u8, target u8 |
+| `S` STATE | host → all, 15 per second | seq u16, game state u8, winner u8, ship count u8, then per ship: x, z, heading, speed, rudder, hp, sink time, gun elevation, aim bearing, aim elevation (f32 each), turret bearings (f32 per turret slot, 5), each main gun's reload (u8 per gun of the ship's class, in 1/20 s), secondary reload f32, telegraph u8, sinking u8, next gun u8, target u8 |
 | `F` SHOTS | host → all, when guns fire | count u8, then per shell: owner u8, big u8, damage f32, position xyz f32, velocity xyz f32 |
 | `L` LOBBY | host → all, after the result screen: back to battle setup | (none) |
 
 **Fire counts.** A guest counts its Z and R presses (mod 256). The host fires
 once for each new count, up to 4 in one packet, so a press survives even when a
-packet arrives late. Commands repeat every frame.
+packet arrives late. Each Z press fires one main battery gun. Commands repeat every frame.
 
 **State.** On a guest, ships move with the local simulation. Each STATE then
 eases them 35% of the way toward the host's position, or snaps them if they are

@@ -204,7 +204,11 @@ static void net_send_state(void)
         pk_f32(&p, s->speed_kn); pk_f32(&p, s->rudder); pk_f32(&p, s->hp); pk_f32(&p, s->sink_t);
         pk_f32(&p, s->cur_elev); pk_f32(&p, s->aim_rel); pk_f32(&p, s->aim_elev);
         for (int t = 0; t < MAX_TURRETS; t++) pk_f32(&p, s->tur[t].rel);
-        for (int t = 0; t < MAX_TURRETS; t++) pk_f32(&p, s->tur[t].reload);
+        /* each gun's reload, in 1/20 s (the longest, Yamato's, is 10 s) */
+        for (int g = 0; g < s->c->nguns; g++) {
+            float rl = s->tur[s->c->gun_tur[g]].reload[s->c->gun_bar[g]];
+            pk_u8(&p, (unsigned)clampf(rl * 20.0f + 0.5f, 0.0f, 255.0f));
+        }
         pk_f32(&p, s->sec_reload);
         pk_u8(&p, s->telegraph); pk_u8(&p, s->sinking); pk_u8(&p, s->next_gun); pk_u8(&p, (uint8_t)(s->target & 0xFF));
     }
@@ -224,9 +228,9 @@ static void net_client_apply_state(rd_t *r)
         float x = rd_f32(r), z = rd_f32(r), h = rd_f32(r);
         float spd = rd_f32(r), rud = rd_f32(r), hp = rd_f32(r), sink_t = rd_f32(r);
         float elev = rd_f32(r), arel = rd_f32(r), aelev = rd_f32(r);
-        float trel[MAX_TURRETS], trl[MAX_TURRETS];
+        float trel[MAX_TURRETS], grl[MAX_GUNS];
         for (int t = 0; t < MAX_TURRETS; t++) trel[t] = rd_f32(r);
-        for (int t = 0; t < MAX_TURRETS; t++) trl[t] = rd_f32(r);
+        for (int g = 0; g < s->c->nguns; g++) grl[g] = rd_u8(r) / 20.0f;
         float sec = rd_f32(r);
         unsigned tele = rd_u8(r), sinking = rd_u8(r), ng = rd_u8(r), tgt = rd_u8(r);
         /* ease toward the host's position; jump if far off */
@@ -239,9 +243,10 @@ static void net_client_apply_state(rd_t *r)
         if (sinking && !s->sinking) s->sink_t = sink_t;
         s->sinking = sinking;
         s->cur_elev = elev;
-        for (int t = 0; t < MAX_TURRETS; t++) { s->tur[t].rel = trel[t]; s->tur[t].reload = trl[t]; }
+        for (int t = 0; t < MAX_TURRETS; t++) s->tur[t].rel = trel[t];
+        for (int g = 0; g < s->c->nguns; g++) s->tur[s->c->gun_tur[g]].reload[s->c->gun_bar[g]] = grl[g];
         s->sec_reload = sec;
-        s->next_gun = ng;
+        s->next_gun = ng < (unsigned)s->c->nguns ? (int)ng : 0;
         if (i != mine) {                      /* our own controls stay local */
             s->telegraph = tele < NUM_TELEGRAPH ? tele : s->telegraph;
             s->rudder = rud;

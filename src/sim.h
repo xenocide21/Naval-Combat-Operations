@@ -36,6 +36,7 @@ void choose_targets(void);
 void spawn_particle(int type, float x, float y, float z);
 bool turret_on_target(const ship_t *s, int i);
 void consider_bullet_cam(int si, int first_new, int last_new);
+int next_gun_to_fire(const ship_t *s);
 void fire_main(int si);
 bool secondary_in_range(const ship_t *s, const ship_t *t);
 void fire_secondary(int si);

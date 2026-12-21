@@ -204,44 +204,56 @@ void consider_bullet_cam(int si, int first_new, int last_new)
     }
 }
 
+/* The gun the next Z press fires: the next loaded gun in the rotation that is
+ * on target; failing that the next loaded gun (its turret still training);
+ * failing that the next in the rotation. */
+int next_gun_to_fire(const ship_t *s)
+{
+    const shipclass_t *c = s->c;
+    int loaded = -1;
+    for (int k = 0; k < c->nguns; k++) {
+        int g = (s->next_gun + k) % c->nguns;
+        if (s->tur[c->gun_tur[g]].reload[c->gun_bar[g]] > 0.0f) continue;
+        if (turret_on_target(s, c->gun_tur[g])) return g;
+        if (loaded < 0) loaded = g;
+    }
+    return loaded >= 0 ? loaded : s->next_gun;
+}
+
 void fire_main(int si)
 {
     ship_t *s = &ships[si];
     const shipclass_t *c = s->c;
-    int first_new = -1, last_new = -1;
-    bool fired = false;
 
-    /* One salvo per press: the next loaded turret in the rotation that is
-     * trained on the reticle fires; the others keep their loads. */
-    for (int k = 0; k < c->nturrets && !fired; k++) {
-        int i = (s->next_gun + k) % c->nturrets;
-        if (s->tur[i].reload > 0.0f || !turret_on_target(s, i)) continue;
-        s->next_gun = (i + 1) % c->nturrets;
+    /* One gun per press: the next loaded gun in the rotation whose turret is
+     * trained on the reticle fires; the other guns keep their loads. */
+    for (int k = 0; k < c->nguns; k++) {
+        int g = (s->next_gun + k) % c->nguns;
+        int i = c->gun_tur[g], b = c->gun_bar[g];
+        if (s->tur[i].reload[b] > 0.0f || !turret_on_target(s, i)) continue;
+        s->next_gun = (g + 1) % c->nguns;
         const turret_def_t *td = &c->tur[i];
         float tyaw = s->h + td->facing + s->tur[i].rel;
-        float tx = s->x + sinf(s->h) * td->z;
-        float tz = s->z + cosf(s->h) * td->z;
+        float side = barrel_offset(td, b);              /* across the turret, +X = port */
+        float tx = s->x + sinf(s->h) * td->z + cosf(tyaw) * side;
+        float tz = s->z + cosf(s->h) * td->z - sinf(tyaw) * side;
         float ty = 1.1f + td->y + 0.4f;
         float bx = tx + sinf(tyaw) * c->barrel_len;
         float bz = tz + cosf(tyaw) * c->barrel_len;
-        for (int b = 0; b < td->barrels; b++) {
-            /* dispersion: drawn one at a time, so the order is fixed (the
-             * order of evaluating function arguments is not) */
-            float d_yaw = srand1() * 0.006f;
-            float d_elev = srand1() * 0.004f;
-            float d_speed = srand1() * 0.008f;
-            int idx = spawn_shell(si, bx, ty + sinf(s->cur_elev) * c->barrel_len, bz,
-                                  tyaw + d_yaw, s->cur_elev + d_elev, c->shell_speed * (1.0f + d_speed),
-                                  c->main_damage, true);
-            if (idx >= 0) { if (first_new < 0) first_new = idx; last_new = idx; }
-        }
+        /* dispersion: drawn one at a time, so the order is fixed (the
+         * order of evaluating function arguments is not) */
+        float d_yaw = srand1() * 0.006f;
+        float d_elev = srand1() * 0.004f;
+        float d_speed = srand1() * 0.008f;
+        int idx = spawn_shell(si, bx, ty + sinf(s->cur_elev) * c->barrel_len, bz,
+                              tyaw + d_yaw, s->cur_elev + d_elev, c->shell_speed * (1.0f + d_speed),
+                              c->main_damage, true);
         spawn_particle(P_FLASH, bx, ty + 0.5f, bz);
-        s->tur[i].reload = c->main_reload;
-        fired = true;
+        s->tur[i].reload[b] = c->main_reload;
+        if (idx >= 0 && s->player >= 0) consider_bullet_cam(si, idx, idx);
+        if (s->ai) s->ai_err = srand1() * 0.035f;
+        return;
     }
-
-    if (fired && s->player >= 0 && first_new >= 0) consider_bullet_cam(si, first_new, last_new);
-    if (fired && s->ai) s->ai_err = srand1() * 0.035f;
 }
 
 bool secondary_in_range(const ship_t *s, const ship_t *t)
@@ -398,7 +410,8 @@ void update_ship(ship_t *s, float dt)
         float step = c->turret_rate * dt;
         float d = want - s->tur[i].rel;
         s->tur[i].rel += clampf(d, -step, step);
-        if (s->tur[i].reload > 0.0f) s->tur[i].reload -= dt;
+        for (int b = 0; b < c->tur[i].barrels; b++)
+            if (s->tur[i].reload[b] > 0.0f) s->tur[i].reload[b] -= dt;
     }
     float es = DEG2RAD(8.0f) * dt;
     s->cur_elev += clampf(s->aim_elev - s->cur_elev, -es, es);

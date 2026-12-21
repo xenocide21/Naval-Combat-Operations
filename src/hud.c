@@ -175,29 +175,40 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
                                 brg, RAD2DEG(s->aim_elev), rng_km);
     }
 
-    /* Gun bars: one per main turret. Each empties when that turret fires and
-     * refills over its reload. Green = loaded and on the reticle, yellow =
-     * loaded but still training (or blocked), orange = reloading. A white
-     * tick marks the turret that fires next. */
+    /* Gun bars: one per main turret, split into one segment per gun. Each
+     * segment empties when its gun fires and refills over its reload.
+     * Green = loaded and on the reticle, yellow = loaded but the turret is
+     * still training (or blocked), orange = reloading. A white tick marks
+     * the gun the next press of Z fires. */
     const int BAR_W = compact ? 14 : 26, BAR_H = compact ? 4 : 6, CELL = compact ? 24 : 38;
     const int BX0 = compact ? L : left + 38;
     int by0 = top + h - (compact ? 13 : 19);
+    int ng = next_gun_to_fire(s), next_tur = c->gun_tur[ng], next_bar = c->gun_bar[ng];
     for (int i = 0; i < c->nturrets; i++) {
-        int bx = BX0 + i * CELL + 9;
+        int bx = BX0 + i * CELL + 9, nb = c->tur[i].barrels;
+        int seg = (BAR_W - (nb - 1)) / nb;              /* segment width, 1-pixel gaps */
+        bool on = turret_on_target(s, i);
         rdpq_set_mode_fill(RGBA32(40, 40, 48, 255));
-        rdpq_fill_rectangle(bx, by0, bx + BAR_W, by0 + BAR_H);
-        float frac = 1.0f - clampf(s->tur[i].reload / c->main_reload, 0.0f, 1.0f);
-        color_t col = s->tur[i].reload > 0.0f ? RGBA32(230, 130, 40, 255)
-                    : turret_on_target(s, i) ? RGBA32(80, 220, 90, 255)
-                                             : RGBA32(235, 210, 60, 255);
-        int fw = (int)(frac * BAR_W + 0.5f);
-        if (fw > 0) {
-            rdpq_set_mode_fill(col);
-            rdpq_fill_rectangle(bx, by0, bx + fw, by0 + BAR_H);
+        for (int b = 0; b < nb; b++) {
+            int sx = bx + b * (seg + 1);
+            rdpq_fill_rectangle(sx, by0, sx + seg, by0 + BAR_H);
         }
-        if (i == s->next_gun) {
-            rdpq_set_mode_fill(RGBA32(255, 255, 255, 255));
-            rdpq_fill_rectangle(bx, by0 + BAR_H + 1, bx + BAR_W, by0 + BAR_H + 2);
+        for (int b = 0; b < nb; b++) {
+            int sx = bx + b * (seg + 1);
+            float rl = s->tur[i].reload[b];
+            float frac = 1.0f - clampf(rl / c->main_reload, 0.0f, 1.0f);
+            color_t col = rl > 0.0f ? RGBA32(230, 130, 40, 255)
+                        : on        ? RGBA32(80, 220, 90, 255)
+                                    : RGBA32(235, 210, 60, 255);
+            int fw = (int)(frac * seg + 0.5f);
+            if (fw > 0) {
+                rdpq_set_mode_fill(col);
+                rdpq_fill_rectangle(sx, by0, sx + fw, by0 + BAR_H);
+            }
+            if (i == next_tur && b == next_bar) {
+                rdpq_set_mode_fill(RGBA32(255, 255, 255, 255));
+                rdpq_fill_rectangle(sx, by0 + BAR_H + 1, sx + seg, by0 + BAR_H + 2);
+            }
         }
     }
     rdpq_set_mode_standard();

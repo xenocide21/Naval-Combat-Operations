@@ -280,6 +280,13 @@ void ships_init(void)
         c->sec_speed = 96.5f;
         c->sec_reload = 4.0f;
         c->sec_damage = c->type == TYPE_BB ? 0.35f : 0.25f;
+        /* firing rotation: A1 B1 X1 A2 B2 X2 ..., so turrets take turns */
+        c->nguns = 0;
+        for (int b = 0; b < MAX_BARRELS; b++)
+            for (int t = 0; t < c->nturrets; t++)
+                if (b < c->tur[t].barrels && c->nguns < MAX_GUNS) {
+                    c->gun_tur[c->nguns] = t; c->gun_bar[c->nguns] = b; c->nguns++;
+                }
         c->k = fminf(fmaxf(c->beam / 3.14f, 0.35f), 1.25f);
         c->deck_y = 0.45f + 0.65f * c->k;
         if (!c->hull_id) c->hull_id = "";
@@ -445,10 +452,9 @@ static void build_model(const shipclass_t *c)
 
         m->barrels[i] = glGenLists(1);
         glNewList(m->barrels[i], GL_COMPILE);
-        float spacing = td->w / (float)(td->barrels + 1);
         glBegin(GL_QUADS);
         for (int b = 0; b < td->barrels; b++) {
-            float bx = -td->w * 0.5f + spacing * (b + 1), L = c->barrel_len, r = fmaxf(0.09f * c->caliber_mm / 356.0f, 0.035f);
+            float bx = barrel_offset(td, b), L = c->barrel_len, r = fmaxf(0.09f * c->caliber_mm / 356.0f, 0.035f);
             glColor3f(bc.r, bc.g, bc.b);                               /* top */
             glVertex3f(bx - r, r, 0.0f); glVertex3f(bx + r, r, 0.0f); glVertex3f(bx + r, r, L); glVertex3f(bx - r, r, L);
             glColor3f(bc.r * 0.75f, bc.g * 0.75f, bc.b * 0.75f);       /* sides */

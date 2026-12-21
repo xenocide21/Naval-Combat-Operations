@@ -68,7 +68,10 @@ static void sim_check(void)
         h = sim_hash_f(h, s->aim_rel); h = sim_hash_f(h, s->aim_elev); h = sim_hash_f(h, s->cur_elev);
         h = sim_hash_f(h, s->sec_reload); h = sim_hash_i(h, s->target); h = sim_hash_i(h, s->sinking);
         h = sim_hash_i(h, s->telegraph); h = sim_hash_i(h, s->zoom); h = sim_hash_i(h, s->warn);
-        for (int t = 0; t < s->c->nturrets; t++) { h = sim_hash_f(h, s->tur[t].rel); h = sim_hash_f(h, s->tur[t].reload); }
+        for (int t = 0; t < s->c->nturrets; t++) {
+            h = sim_hash_f(h, s->tur[t].rel);
+            for (int b = 0; b < s->c->tur[t].barrels; b++) h = sim_hash_f(h, s->tur[t].reload[b]);
+        }
     }
     int live = 0;
     for (int i = 0; i < MAX_SHELLS; i++) if (shells[i].active) {

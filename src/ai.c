@@ -49,7 +49,7 @@ void ai_update(int si, float dt)
         s->ai_think -= dt;
         if (s->ai_think <= 0.0f) {
             fire_main(si);
-            s->ai_think = s->c->main_reload / s->c->nturrets * 0.9f;
+            s->ai_think = s->c->main_reload / s->c->nguns * 0.9f;
         }
         if (frand() < dt * 0.8f) fire_secondary(si);
     } else {

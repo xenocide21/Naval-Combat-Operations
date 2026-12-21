@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Main battery fires gun by gun: each press of Z fires one gun instead of a whole turret, and each gun reloads on its own, so a ship gets one shot per gun per reload (King George V 10, Belfast 12). Guns take turns across the turrets. Shells leave from their own barrel, not the turret centre
+- Gun bars are split into one segment per gun; the white tick and the reticle's gun marker show the gun that will really fire next (the next loaded gun on target)
+- AI ships fire gun by gun too, spacing their shots over the reload
+- Network version 5: STATE carries each gun's reload (one byte per gun, in 1/20 s) instead of one float per turret; a 4-console battle sends about 10% less data
 - Source split into modules: the 2,800-line `main.c` is now `battle.c`, `sim.c`, `ai.c`, `input.c`, `render.c`, `hud.c`, `menu.c` and `netplay.c`, each with a header, plus a short `main.c`. No change to gameplay: the simulation check below gives identical results before and after
 - New `SIMCHECK=1` test build and `tools/simcheck.js`: fixed time step and random seed, strict float maths, and a hash of the battle each simulated second, read from the emulator, so code changes can be checked against the previous build
 - Gun dispersion: the random bearing, elevation and speed spread of each shell are now drawn in a fixed order (they were drawn inside one function call, where C leaves the order to the compiler)

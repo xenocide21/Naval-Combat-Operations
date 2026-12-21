@@ -22,6 +22,8 @@
 #define KNOTS_TO_UPS  0.2f        /* knots -> units per second (4x time compression) */
 
 #define MAX_TURRETS   5
+#define MAX_BARRELS   4         /* guns per turret: King George V's quad turrets */
+#define MAX_GUNS      16        /* main battery guns per ship (Belfast has 12) */
 #define MAX_SHIPS     10        /* up to 5 per team */
 #define MAX_PLAYERS   4
 #define WAKE_POINTS   20
@@ -105,11 +107,15 @@ typedef struct {
     float sec_speed, sec_reload, sec_damage;
     float deck_y;                 /* freeboard, units */
     float k;                      /* model detail scale (1 = King George V) */
+    /* main battery firing rotation: one entry per gun, turrets taking turns
+     * (first gun of each turret, then the second of each, ...) */
+    int nguns;
+    uint8_t gun_tur[MAX_GUNS], gun_bar[MAX_GUNS];
 } shipclass_t;
 
 typedef struct {
-    float rel;        /* current angle relative to its facing, radians */
-    float reload;     /* seconds left */
+    float rel;                    /* current angle relative to its facing, radians */
+    float reload[MAX_BARRELS];    /* each gun's reload, seconds left */
 } turret_t;
 
 typedef struct {
@@ -138,7 +144,7 @@ typedef struct {
     int zoom;                  /* 1..10 */
     bool ai;
     float ai_think, ai_err;
-    int   next_gun;            /* next turret in the firing rotation */
+    int   next_gun;            /* next gun in the firing rotation (index into c->gun_tur) */
     /* bullet cam: follow a shell predicted to hit, then hold on the impact */
     /* collision warning: predicted contact with an island or ship */
     bool  warn;
@@ -156,6 +162,12 @@ extern shipclass_t SHIPS[NUM_CLASSES];
 void ships_init(void);
 extern const char *const NATION_NAME[NUM_NATIONS];
 extern const char *const TYPE_NAME[NUM_TYPES];
+
+/* Sideways position of barrel b in a turret, in turret space (+X = port). */
+static inline float barrel_offset(const turret_def_t *td, int b)
+{
+    return -td->w * 0.5f + td->w / (float)(td->barrels + 1) * (b + 1);
+}
 
 /* ships.c */
 void ships_build_models(void);
