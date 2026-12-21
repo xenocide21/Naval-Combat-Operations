@@ -151,6 +151,27 @@ typedef struct {
     float reload[MAX_BARRELS];    /* each gun's reload, seconds left */
 } turret_t;
 
+/* A computer-controlled ship's state (src/ai.c). */
+typedef struct {
+    float think;               /* seconds to the next navigation check */
+    float retarget;            /* seconds to the next choice of target */
+    float course;              /* heading chosen by the last navigation check */
+    float want_range;          /* engagement range for the current target, units */
+    int   side;                /* +1 keeps the target to port, -1 to starboard */
+    float sol;                 /* fire-control solution, 0 (none) .. 1 (ranged in) */
+    float bias_r, bias_b;      /* the solution's error in range and bearing, -1..1 */
+    float jit;                 /* this salvo's own scatter in range, -1..1 */
+    int   last_target;
+    float t_h, t_kn, own_h;    /* target's course and speed, own course, at the last check */
+    float salvo_wait;          /* seconds some guns have been ready while waiting for the rest */
+    float weave, weave_t;      /* zigzag: course offset and seconds left on this leg */
+    float under_fire;          /* seconds since enemy heavy shells last fell close */
+    float stuck, backing;      /* seconds stopped against something, seconds left going astern */
+    float sec_t;               /* seconds to the next secondary battery check */
+    float aim_t, aim_yaw;      /* seconds to the next firing solution; its bearing (world) */
+    bool  aim_ok;              /* the target is in range */
+} ai_state_t;
+
 typedef struct {
     const shipclass_t *c;
     int team;                  /* 0 = Allies, 1 = Axis */
@@ -176,7 +197,7 @@ typedef struct {
     float wake_timer;
     int zoom;                  /* 1..10 */
     bool ai;
-    float ai_think, ai_err;
+    ai_state_t brain;
     int   next_gun;            /* next gun in the firing rotation (index into c->gun_tur) */
     /* bullet cam: follow a shell predicted to hit, then hold on the impact */
     /* collision warning: predicted contact with an island or ship */

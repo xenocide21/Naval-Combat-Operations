@@ -130,9 +130,7 @@ static int spawn_shell(int owner, float x, float y, float z, float yaw, float el
 static float armour_factor(const shell_t *sh, const ship_t *target)
 {
     float dx = sh->x - sh->ox, dz = sh->z - sh->oz;
-    float f = sqrtf(dx * dx + dz * dz) / fmaxf(sh->maxr, 1.0f);
-    float pen = sh->pen0 * (1.0f - 0.4f * clampf(f, 0.0f, 1.0f));
-    return pen >= target->c->belt_mm ? 1.0f : 0.25f;
+    return pen_at(sh->pen0, sqrtf(dx * dx + dz * dz), sh->maxr) >= target->c->belt_mm ? 1.0f : 0.25f;
 }
 
 /* Fly a copy of the shell forward against the target's current course and
@@ -157,13 +155,17 @@ static bool predict_hit(const shell_t *sh, const ship_t *target)
     return false;
 }
 
-/* Targets: AI ships engage the nearest enemy. A player's target is the enemy
+/* Targets: AI ships pick their own in ai.c, or else engage the nearest enemy. A player's target is the enemy
  * nearest to where their reticle lands, so aiming at a ship selects it. */
 void choose_targets(void)
 {
     for (int i = 0; i < num_ships; i++) {
         ship_t *s = &ships[i];
-        if (s->player < 0) { s->target = nearest_enemy(s, s->x, s->z); continue; }
+        if (s->player < 0) {
+            /* computer ships choose their own (ai.c); this is the fallback */
+            if (!(s->ai && target_of(s))) s->target = nearest_enemy(s, s->x, s->z);
+            continue;
+        }
         float yaw = s->h + s->aim_rel;
         float D = range_for_elev(s->c->shell_speed, s->aim_elev);
         s->target = nearest_enemy(s, s->x + sinf(yaw) * D, s->z + cosf(yaw) * D);
@@ -254,7 +256,6 @@ void fire_main(int si)
         sfx_gun(si, bx, bz, c->caliber_mm, true);
         s->tur[i].reload[b] = c->main_reload;
         if (idx >= 0 && s->player >= 0) consider_bullet_cam(si, idx, idx);
-        if (s->ai) s->ai_err = srand1() * 0.035f;
         return;
     }
 }

@@ -24,6 +24,12 @@ static inline float elev_for_range(float v, float d)
     if (s > 1.0f) return -1.0f;
     return 0.5f * asinf(s);
 }
+/* Belt penetration (mm) of a shell at range d: falls from pen0 at point
+ * blank to 60% at the gun's maximum range. */
+static inline float pen_at(float pen0, float d, float maxr)
+{
+    return pen0 * (1.0f - 0.4f * clampf(d / fmaxf(maxr, 1.0f), 0.0f, 1.0f));
+}
 static inline float ship_speed_ups(const ship_t *s) { return s->speed_kn * KNOTS_TO_UPS; }
 float solve_lead(const ship_t *from, const ship_t *to, float v, float *px, float *pz);
 

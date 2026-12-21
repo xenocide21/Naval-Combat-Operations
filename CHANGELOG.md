@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- AI rework. Each computer ship now:
+  - chooses its target by what it can do to it (can its shells get through her belt at this range?), how damaged she is, and whether she is shooting at it, and sticks with it unless a much better one turns up
+  - chooses a range to fight at from both ships' guns and armour: a ship that outguns its target closes in, a weaker one keeps its distance
+  - holds the range with its guns bearing: broadside at the chosen range, turning in or away to close or open it, pointing in hard to catch a ship running away
+  - zigzags when enemy heavy shells fall close
+  - looks ahead along its real turning circle for islands, the map edge and other ships, spreads out from its own ships, and goes astern if it does get stuck
+  - ranges in like a WWII gunnery officer: the first salvos miss by up to 4% of the range and walk in salvo by salvo; it fires half salvos (one gun per turret) while ranging and full broadsides once on target. A target's change of course or speed spoils the solution, so evasive steering pays off
+  - fires its secondaries whenever an enemy is in their reach (before, it rarely got close enough)
+- In mirror matches (same ships both sides) the new AI beats the old one in 78-100% of battles. It also uses less of the N64's time per frame: about 0.4 ms for 10 ships, against 0.5 ms
+- New tool: `tools/aisim`, the game's simulation and AI built for a PC, plays out hundreds of AI battles in seconds and reports win rates, hit rates, ranges, groundings and collisions
 - Sound, using libdragon's mixer: gunfire in three calibres plus distant gunfire, shell whistle for enemy heavy shells landing near you, big and small splashes, hits, dust on islands, sinking, two engine loops cross-faded with the telegraph, sea, menu move/select/back/alert sounds and an original menu theme. Sounds are panned by bearing in single view, quieter with distance, and arrive at the speed of sound. Everything is synthesised by `tools/gen_audio.py` and converted at build time to VADPCM in the ROM filesystem; effects are preloaded (about 1.5 MB RAM), the theme streams. Sound uses its own random numbers, so battles play out exactly as before (SIMCHECK unchanged)
 - Historically accurate armament: every ship carries the secondary guns, light AA and torpedo tubes it had at its most famous battle (Bismarck at the Denmark Strait, Yamato off Samar, King George V on 27 May 1941 and so on). SHIPS.md lists each fit with its sources
 - Secondary battery rebuilt: each mount is modelled where it was on the real ship (Iowa's ten twin 5-in, Bismarck's 15 cm and 10.5 cm turrets, Yamato's two remaining 15.5 cm triples) and fires on its own reload. Range, damage, penetration and rate come from each gun's real figures, like the main battery: Iowa's 5-in reach 15.9 km, King George V's 5.25-in 22 km

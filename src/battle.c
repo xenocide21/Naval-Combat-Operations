@@ -54,6 +54,12 @@ static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float
     s->target = -1;
     s->cam_target = -1;
     for (int i = 0; i < WAKE_POINTS; i++) s->wake_age[i] = 99.0f;
+    /* AI: no target yet, and ships take turns to think (not all on one frame) */
+    int idx = (int)(s - ships);
+    s->brain.last_target = -1;
+    s->brain.think = 0.05f * (idx % 10);
+    s->brain.sec_t = 0.025f * (idx % 10);
+    s->brain.aim_t = 0.01f * (idx % 10);
 }
 
 /* Spawn two teams facing each other. Royal Navy ships (King George V class)
