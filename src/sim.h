@@ -34,6 +34,10 @@ static inline float ship_speed_ups(const ship_t *s) { return s->speed_kn * KNOTS
 float solve_lead(const ship_t *from, const ship_t *to, float v, float *px, float *pz);
 
 /* ---- targets and geometry ---- */
+void ship_local(const ship_t *s, float wx, float wz, float *lx, float *lz);
+/* Is a world point inside the ship's hull, deckhouse, bridge, funnels or turrets? */
+bool ship_contains(const ship_t *s, float wx, float wy, float wz);
+bool island_hit(float x, float y, float z, int *which);
 ship_t *target_of(ship_t *s);
 int nearest_enemy(const ship_t *s, float x, float z);
 void choose_targets(void);

@@ -41,6 +41,16 @@
 #define G_JP_12CM    SECGUN("12 cm/45 10th Year Type", 120.0f, 20.6f, 16.0f, 11.0f)
 #define G_JP_20CM    SECGUN("20 cm/50 3rd Year Type No. 1", 200.0f, 110.0f, 22.6f, 4.0f)
 
+/* Torpedoes, from NavWeaps (speed settings, fastest first, with their ranges;
+ * warhead). See SHIPS.md. */
+#define TT(zz, xx, yy, n)  { .z = zz, .x = xx, .y = yy, .tubes = n }
+static const torptype_t T_US_MK15 = { "Mark 15 Mod 0", 224.0f, 3, { 45.0f, 33.5f, 26.5f }, { 5500.0f, 9150.0f, 13700.0f }, false };
+static const torptype_t T_UK_MK9 = { "Mark IX", 340.0f, 2, { 36.0f, 30.0f }, { 9600.0f, 12350.0f }, false };
+static const torptype_t T_UK_MK9SS = { "Mark IX**", 327.0f, 2, { 41.0f, 35.0f }, { 10050.0f, 13700.0f }, false };
+/* G7a: the 44-knot setting overloaded the engine and was not used early in the war */
+static const torptype_t T_DE_G7A = { "G7a (T1)", 280.0f, 2, { 40.0f, 30.0f }, { 8000.0f, 14000.0f }, false };
+static const torptype_t T_JP_T93 = { "Type 93 Mod 1", 490.0f, 3, { 49.0f, 41.0f, 37.0f }, { 20000.0f, 32000.0f, 40000.0f }, true };
+
 const char *const NATION_NAME[NUM_NATIONS] = { "UNITED STATES", "UNITED KINGDOM", "GERMANY", "JAPAN" };
 const char *const TYPE_NAME[NUM_TYPES] = { "BATTLESHIP", "CRUISER", "DESTROYER", "CARRIER", "SUBMARINE" };
 
@@ -113,6 +123,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .fit = "Naval Battle of Guadalcanal, 13 November 1942",
         .aa = { AAG(2, 2, 40.0f, "40 mm Bofors"), AAG(6, 1, 20.0f, "20 mm Oerlikon") },
         .tt_tubes = 10, .tt_mounts = 2, .tt_caliber_mm = 533.0f,
+        .torp = &T_US_MK15, .tt = { TT(0.4f, 0.0f, 0.53f, 5), TT(-1.05f, 0.0f, 0.0f, 5) },
     },
     [NAT_US * 5 + TYPE_CV] = {
         .name = "USS ESSEX", .short_name = "ESSEX", .hull_id = "CV-9", .guns = "12 x 5-in/38",
@@ -173,6 +184,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .sec_def = { PAIR(0.3f, 0.5f, 0.86f, 0, 2), PAIR(-0.4f, 0.5f, 0.86f, 0, 2), PAIR(-2.1f, 0.5f, 0.86f, 0, 2) },
         .aa = { AAG(16, 8, 40.0f, "2-pdr pom-pom"), AAG(10, 2, 20.0f, "20 mm Oerlikon twin"), AAG(8, 1, 20.0f, "20 mm Oerlikon") },
         .tt_tubes = 6, .tt_mounts = 2, .tt_caliber_mm = 533.0f,
+        .torp = &T_UK_MK9SS, .tt = { TT(-1.4f, 0.82f, 0.0f, 3), TT(-1.4f, -0.82f, 0.0f, 3) },
     },
     [NAT_UK * 5 + TYPE_DD] = {
         .name = "HMS TARTAR", .short_name = "TARTAR", .hull_id = "F43", .guns = "6 x 4.7-in/45 QF Mark XII",
@@ -189,6 +201,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .sec_def = { TRAIN(-2.6f, 0.0f, 0.4f, AFT, 0, 2) },
         .aa = { AAG(4, 4, 40.0f, "2-pdr pom-pom"), AAG(8, 4, 12.7f, "0.5-in Vickers MG") },
         .tt_tubes = 4, .tt_mounts = 1, .tt_caliber_mm = 533.0f,
+        .torp = &T_UK_MK9, .tt = { TT(-1.5f, 0.0f, 0.0f, 4) },
     },
     [NAT_UK * 5 + TYPE_CV] = {
         .name = "HMS ARK ROYAL", .short_name = "ARK ROYAL", .hull_id = "91", .guns = "16 x 4.5-in",
@@ -250,6 +263,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .sec_def = { PAIR(1.1f, 0.6f, 0.97f, 0, 2), PAIR(-0.4f, 0.6f, 0.97f, 0, 2), PAIR(-1.6f, 0.6f, 0.97f, 0, 2) },
         .aa = { AAG(12, 2, 37.0f, "3.7 cm SK C/30"), AAG(8, 1, 20.0f, "2 cm C/30") },
         .tt_tubes = 12, .tt_mounts = 4, .tt_caliber_mm = 533.0f,
+        .torp = &T_DE_G7A, .tt = { TT(-1.0f, 0.92f, 0.0f, 3), TT(-1.0f, -0.92f, 0.0f, 3), TT(-2.6f, 0.92f, 0.0f, 3), TT(-2.6f, -0.92f, 0.0f, 3) },
     },
     [NAT_DE * 5 + TYPE_DD] = {
         .name = "Z1 LEBERECHT MAASS", .short_name = "Z1 MAASS", .hull_id = "", .guns = "5 x 12.7 cm SK C/34",
@@ -265,6 +279,8 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .fit = "Operation Wikinger, February 1940",
         .aa = { AAG(4, 2, 37.0f, "3.7 cm SK C/30"), AAG(6, 1, 20.0f, "2 cm C/30") },
         .tt_tubes = 8, .tt_mounts = 2, .tt_caliber_mm = 533.0f,
+        .torp = &T_DE_G7A, .tt = { TT(0.1f, 0.0f, 0.5f, 4), TT(-1.55f, 0.0f, 0.0f, 4) },
+        .tt_spare = 4, .tt_reload_min = 18.0f,        /* a pair of reloads per mount */
     },
     [NAT_DE * 5 + TYPE_CV] = {
         .name = "GRAF ZEPPELIN", .short_name = "G.ZEPPELIN", .hull_id = "", .guns = "16 x 15 cm SK C/28",
@@ -327,6 +343,8 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .sec_def = { PAIR(0.6f, 0.62f, 0.92f, 0, 2), PAIR(-1.3f, 0.62f, 0.92f, 0, 2) },
         .aa = { AAG(8, 2, 25.0f, "25 mm Type 96"), AAG(4, 2, 13.2f, "13.2 mm Type 93") },
         .tt_tubes = 12, .tt_mounts = 4, .tt_caliber_mm = 610.0f,
+        .torp = &T_JP_T93, .tt = { TT(-2.4f, 0.85f, 0.0f, 3), TT(-2.4f, -0.85f, 0.0f, 3), TT(-3.2f, 0.85f, 0.0f, 3), TT(-3.2f, -0.85f, 0.0f, 3) },
+        .tt_spare = 12, .tt_reload_min = 18.0f,
     },
     [NAT_JP * 5 + TYPE_DD] = {
         .name = "YUKIKAZE", .short_name = "YUKIKAZE", .hull_id = "", .guns = "6 x 12.7 cm/50 Type 3",
@@ -341,6 +359,8 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .fit = "Naval Battle of Guadalcanal, November 1942",
         .aa = { AAG(4, 2, 25.0f, "25 mm Type 96") },
         .tt_tubes = 8, .tt_mounts = 2, .tt_caliber_mm = 610.0f,
+        .torp = &T_JP_T93, .tt = { TT(0.25f, 0.0f, 0.49f, 4), TT(-1.05f, 0.0f, 0.49f, 4) },
+        .tt_spare = 8, .tt_reload_min = 18.0f,        /* one reload per tube; 18 minutes at Guadalcanal */
     },
     [NAT_JP * 5 + TYPE_CV] = {
         .name = "AKAGI", .short_name = "AKAGI", .hull_id = "", .guns = "6 x 20 cm/50, 12 x 12 cm/45",
@@ -543,6 +563,24 @@ static void emit_secondaries(const shipclass_t *c, bool barrels)
     }
 }
 
+/* Torpedo launchers: a turntable and its tubes, stowed fore and aft. */
+static void emit_torpedo_mounts(const shipclass_t *c)
+{
+    if (!c->torp) return;
+    float r = 0.035f * (c->tt_caliber_mm / 533.0f), L = 0.33f;
+    rgb_t base = { c->turret.r * 0.85f, c->turret.g * 0.85f, c->turret.b * 0.85f };
+    rgb_t tc = { c->turret.r * 1.05f, c->turret.g * 1.05f, c->turret.b * 1.05f };
+    for (int m = 0; m < c->tt_mounts; m++) {
+        const ttmount_t *t = &c->tt[m];
+        float w = t->tubes * r * 2.6f * 0.5f, y0 = DECK_Y + t->y;
+        box(t->x - w, y0, t->z - 0.14f, t->x + w, y0 + 0.06f, t->z + 0.14f, base);
+        for (int k = 0; k < t->tubes; k++) {
+            float tx = t->x - w + w * 2.0f / t->tubes * (k + 0.5f);
+            box(tx - r, y0 + 0.06f, t->z - L, tx + r, y0 + 0.06f + r * 2.0f, t->z + L, tc);
+        }
+    }
+}
+
 static void build_model(const shipclass_t *c)
 {
     ship_model_t *m = &models[num_models++];
@@ -552,6 +590,7 @@ static void build_model(const shipclass_t *c)
     draw_hull(c, c->dazzle);
     emit_superstructure(c, true);
     emit_secondaries(c, true);
+    emit_torpedo_mounts(c);
     glEndList();
 
     m->low = glGenLists(1);

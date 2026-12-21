@@ -8,6 +8,7 @@
 #include "netplay.h"
 #include "audio.h"
 #include "damage.h"
+#include "torpedo.h"
 
 /* ---------------------------------------------------------------- targets */
 
@@ -55,7 +56,7 @@ float solve_lead(const ship_t *from, const ship_t *to, float v, float *px, float
 
 /* ---------------------------------------------------------------- geometry */
 
-static void ship_local(const ship_t *s, float wx, float wz, float *lx, float *lz)
+void ship_local(const ship_t *s, float wx, float wz, float *lx, float *lz)
 {
     float dx = wx - s->x, dz = wz - s->z;
     float c = cosf(s->h), sn = sinf(s->h);
@@ -67,7 +68,7 @@ static void ship_local(const ship_t *s, float wx, float wz, float *lx, float *lz
  * and bridge tower, the funnels or a main turret? The same shapes as her
  * model (ships.c), so a shell on a flat trajectory that would pass over the
  * deck misses, as it would have. */
-static bool ship_contains(const ship_t *s, float wx, float wy, float wz)
+bool ship_contains(const ship_t *s, float wx, float wy, float wz)
 {
     if (s->sinking && s->sink_t > 4.0f) return false;
     const shipclass_t *c = s->c;
@@ -97,7 +98,7 @@ static bool ship_contains(const ship_t *s, float wx, float wy, float wz)
     return false;
 }
 
-static bool island_hit(float x, float y, float z, int *which)
+bool island_hit(float x, float y, float z, int *which)
 {
     for (int i = 0; i < NUM_ISLANDS; i++) {
         const island_t *is = &ISLANDS[i];
@@ -434,10 +435,13 @@ void update_ship(ship_t *s, float dt)
     }
 
     damage_update(s, dt);
+    torp_ship_update(s, dt);
     if (s->jam_t > 0.0f) s->rudder = s->jam_rudder;      /* steering gear jammed */
     float v = ship_speed_ups(s);
     float ox = s->x, oz = s->z;
     s->h = wrap_angle(s->h - s->rudder * v / c->turn_radius * dt);
+    if (fabsf(wrap_angle(s->h - s->steady_h)) > DEG2RAD(5.0f)) { s->steady_h = s->h; s->steady_t = 0.0f; }
+    else s->steady_t += dt;
     s->x += sinf(s->h) * v * dt;
     s->z += cosf(s->h) * v * dt;
 
@@ -598,6 +602,7 @@ void update_shells(float dt)
             }
         }
     }
+    update_torpedoes(dt);
     for (int i = 0; i < MAX_PARTICLES; i++) {
         if (!parts[i].active) continue;
         parts[i].t += dt;

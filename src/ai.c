@@ -17,13 +17,79 @@
  *    its own turning, spoils the solution. Ranging salvos use one gun per
  *    turret; once ranged in it fires full broadsides
  *  - fires its secondaries whenever an enemy is in their reach
+ *  - launches torpedoes at a target its fish can catch, aimed ahead of her
+ *    on her present course and speed, at the fastest setting that still
+ *    reaches, never across its own ships' path; destroyers and cruisers
+ *    with torpedoes close bigger ships to torpedo range
+ *  - turns to comb a torpedo track it sees coming
  */
 #include <math.h>
 #include "ai.h"
 #include "sim.h"
+#include "torpedo.h"
 
 #define THINK_S       0.5f       /* navigation check interval */
 #define RETARGET_S    4.0f       /* target choice interval */
+#ifndef NO_EVADE
+#define NO_EVADE 0
+#endif
+#ifndef TT_STEADY
+#define TT_STEADY     8.0f       /* seconds a target must have held her course */
+#endif
+#ifndef TT_MAX_RUN
+#define TT_MAX_RUN    60.0f      /* longest torpedo run the AI will try, game seconds (4 minutes) */
+#endif
+
+/* ---------------------------------------------------------------- torpedoes */
+
+/* Would a torpedo run from (x, z) on yaw for dist units pass close to one
+ * of her own side's ships? */
+static bool track_fouls_friend(const ship_t *s, float x, float z, float yaw, float dist)
+{
+    float fx = sinf(yaw), fz = cosf(yaw);
+    for (int i = 0; i < num_ships; i++) {
+        const ship_t *o = &ships[i];
+        if (o == s || o->team != s->team || o->sinking) continue;
+        float dx = o->x - x, dz = o->z - z;
+        float along = dx * fx + dz * fz;
+        if (along < 0.0f || along > dist * 1.2f) continue;
+        float across = fabsf(dx * fz - dz * fx);
+        if (across < o->c->length * 0.5f + 6.0f) return true;
+    }
+    return false;
+}
+
+/* Once a second: a spread at the target, or the nearest enemy, if one of the
+ * settings can catch her, a loaded launcher bears, and the track is clear. */
+static void torpedoes(int si)
+{
+    ship_t *s = &ships[si];
+    const shipclass_t *c = s->c;
+    if (!c->torp || torp_loaded(s) == 0) return;
+    int cand[2] = { s->target, nearest_enemy(s, s->x, s->z) };
+    for (int k = 0; k < 2; k++) {
+        if (cand[k] < 0 || (k == 1 && cand[1] == cand[0])) continue;
+        const ship_t *t = &ships[cand[k]];
+        if (t->sinking) continue;
+        /* wait for her to hold a course, and to show her side: bows on she
+         * is a narrow target and soon turns */
+        if (t->steady_t < TT_STEADY) continue;
+        float aob = fabsf(wrap_angle(atan2f(s->x - t->x, s->z - t->z) - t->h));
+        if (aob < DEG2RAD(30.0f) || aob > DEG2RAD(150.0f)) continue;
+        for (int set = 0; set < c->torp->nset; set++) {
+            float v = torp_speed(c, set), yaw, dist;
+            if (!torp_intercept(s, t, v, &yaw, &dist)) continue;
+            if (dist > torp_range(c, set) * 0.85f || dist < TORP_ARM_RUN + 5.0f) continue;
+            if (dist / v > TT_MAX_RUN) continue;                /* too long a run: she will have turned */
+            yaw += DEG2RAD(2.0f) * srand1();                  /* her course and speed, estimated */
+            if (torp_ready_mount(s, wrap_angle(yaw - s->h)) < 0) break;
+            if (track_fouls_friend(s, s->x, s->z, yaw, dist)) break;
+            s->tt_set = (uint8_t)set;
+            launch_torpedoes(si, yaw);
+            return;
+        }
+    }
+}
 
 /* ---------------------------------------------------------------- estimates */
 
@@ -324,7 +390,16 @@ void ai_update(int si, float dt)
         int nt = pick_target(s);
         s->target = nt;
         b->retarget = RETARGET_S + 0.1f * (si % 10);     /* staggered between ships */
-        if (nt >= 0) b->want_range = best_range(s, &ships[nt]);
+        if (nt >= 0) {
+            b->want_range = best_range(s, &ships[nt]);
+            /* torpedoes loaded and a bigger ship to use them on: close to
+             * about two thirds of the middle setting's range */
+            const shipclass_t *c = s->c;
+            if (c->torp && torp_loaded(s) > 0 && ships[nt].c->hp > c->hp * 2.0f) {
+                int mid = c->torp->nset > 1 ? 1 : 0;
+                b->want_range = fminf(b->want_range, torp_range(c, mid) * 0.65f);
+            }
+        }
     }
     ship_t *t = target_of(s);
 
@@ -369,6 +444,12 @@ void ai_update(int si, float dt)
         } else {
             want_h = s->h;
         }
+        /* a torpedo track seen coming: comb it until it has passed */
+        {
+            float comb, eta;
+            if (!NO_EVADE && torp_threat(s, &comb, &eta) && eta < 60.0f) { b->evade_t = eta + 5.0f; b->evade_h = comb; }
+            if (b->evade_t > 0.0f) { b->evade_t -= THINK_S; want_h = b->evade_h; }
+        }
         want_h = spread_out(s, want_h);
         b->course = clear_course(s, want_h);
     }
@@ -399,6 +480,8 @@ void ai_update(int si, float dt)
     } else {
         s->aim_elev = DEG2RAD(20.0f);
     }
+    b->tt_t -= dt;
+    if (b->tt_t <= 0.0f) { b->tt_t = 1.0f; torpedoes(si); }
     /* secondaries fire themselves at the nearest enemy in reach, mount by
      * mount; checked four times a second (their reloads are a second or more) */
     b->sec_t -= dt;

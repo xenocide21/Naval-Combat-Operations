@@ -7,6 +7,7 @@
 #include "sim.h"
 #include "perf.h"
 #include "damage.h"
+#include "torpedo.h"
 
 /* ---------------------------------------------------------------- tables */
 
@@ -56,12 +57,14 @@ static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float
     s->cam_target = -1;
     for (int i = 0; i < WAKE_POINTS; i++) s->wake_age[i] = 99.0f;
     damage_reset(s);
+    torp_reset(s);
     /* AI: no target yet, and ships take turns to think (not all on one frame) */
     int idx = (int)(s - ships);
     s->brain.last_target = -1;
     s->brain.think = 0.05f * (idx % 10);
     s->brain.sec_t = 0.025f * (idx % 10);
     s->brain.aim_t = 0.01f * (idx % 10);
+    s->brain.tt_t = 1.0f + 0.1f * (idx % 10);
 }
 
 /* Spawn two teams facing each other. Royal Navy ships (King George V class)
@@ -74,8 +77,11 @@ static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float
  * ships fill each fleet: an AI ship facing a human gets that ship's
  * counterpart (same type, the opposing navy: US against Japan, UK against
  * Germany); others go battleship, cruiser, destroyer, cruiser, destroyer. */
+#ifndef AUTOTEST_PCLASS
+#define AUTOTEST_PCLASS (NAT_UK * NUM_TYPES + TYPE_BB)
+#endif
 int player_class[MAX_PLAYERS] = {
-    NAT_UK * NUM_TYPES + TYPE_BB, NAT_DE * NUM_TYPES + TYPE_BB,     /* KGV, Bismarck */
+    AUTOTEST_PCLASS, NAT_DE * NUM_TYPES + TYPE_BB,                  /* KGV (unless a test build says otherwise), Bismarck */
     NAT_US * NUM_TYPES + TYPE_BB, NAT_JP * NUM_TYPES + TYPE_BB,     /* Iowa, Yamato  */
 };
 int fleet_class[MAX_SHIPS];
@@ -132,6 +138,7 @@ void start_battle(int per_team)
     battle_time = 0.0f;
     memset(shells, 0, sizeof(shells));
     memset(parts, 0, sizeof(parts));
+    memset(torps, 0, sizeof(torps));
     num_players = 0;
     num_ships = per_team * 2;
     for (int team = 0; team < 2; team++) {

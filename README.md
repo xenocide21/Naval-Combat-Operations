@@ -24,6 +24,7 @@ Without a NetCart plugged in, the NetCart menu says so and the other two modes p
 - Engine telegraph from Full Astern to Full Ahead, rudder, island grounding
 - Main battery: turrets train toward your gun bearing within their firing arcs, barrels elevate, shells fly real arcs with dispersion and flight time
 - Secondary battery: the ship's real secondary guns (not the main turrets, not AA), mounted where they were on the real ship. R fires every loaded mount that bears on the nearest enemy; each gun aims itself with lead and has its real range and rate of fire. Ships that had no secondaries (destroyers) have none
+- Torpedoes: destroyers and cruisers carry the tubes and torpedoes they really had (Fletcher's ten Mark 15s, Yukikaze's and Mogami's Type 93 "Long Lance" with reloads, Prinz Eugen's G7a...), each with its real speed settings, ranges and warhead. Hold R to aim: a line of dots shows the track to the setting's range (yellow when a launcher bears, red when none does) and a diamond marks where to aim to meet the target. R+Z fires a spread from every loaded launcher that bears; R+C-up/C-down changes the speed setting. Steam torpedoes leave a wake you can see coming; the Type 93's is almost invisible. A track coming at you is called out (TORPEDO TRACK 140 STBD), and computer ships turn to comb the ones they see. See [SHIPS.md](SHIPS.md)
 - 10 zoom levels: levels 1 to 3 are chase views, 4 to 10 are a large round scope from the bridge that looks where your guns will land
 - Bullet cam: on the shot predicted to sink the enemy, the camera rides the shell in, then holds about 300 m short of the target to show the impact
 - Collision warning: your course is projected 8 seconds ahead; a red arrow points toward a predicted collision with an island or ship (in the black area around the scope, or at the screen edge), with a countdown, blinking faster under 3 seconds
@@ -31,8 +32,8 @@ Without a NetCart plugged in, the NetCart menu says so and the other two modes p
 - Ship Select: press A on the setup screen. One tab per ship type (battleship, cruiser, destroyer, carrier, submarine), switched with L and R; the D-pad left/right goes through your side's ships of that type. The chosen ship is shown close up in the water, the camera circling it (the stick turns it), with its nation, tonnage, speed, main and secondary guns, gun range, belt armour, reload, torpedo tubes and the battle its armament is taken from. A chooses, B goes back. Carriers and submarines are shown but marked NOT YET IN SERVICE
 - The main menu, the single-player setup and the pause screen show the controls on a controller diagram
 - Damage where the shell lands: hits are placed on the bow, forward turrets, midships, after turrets or stern, and a shell that gets through the belt can knock out a turret (wrecked if hit again before the crew repair it), damage the engines (lost speed), jam the steering gear or let the sea in; hits above the deck and shells that burst on the armour start fires. The crew put out fires, stop flooding and repair turrets and steering over time. Ships are hit only where their model is: the hull up to the deck, deckhouse, bridge, funnels and turrets
-- Battle feedback: a hit marker for your hits (HIT, or HIT - NO PENETRATION when the belt held), damage reports for your ship and your targets (B TURRET KNOCKED OUT, BISMARCK: ON FIRE...), a damage diagram of your hull by section, knocked-out turrets in red on the gun bars, flames and smoke on burning ships, and an after-battle report: each ship's hull left, main and secondary hits out of rounds fired, damage done and ships sunk, and how long the battle lasted
-- Computer-controlled ships fight like their captains would: each picks a target it can hurt, and a range from both ships' guns and armour (a stronger ship closes in, a weaker one keeps its distance). It steers to keep its guns bearing, zigzags when shells fall close, and keeps clear of islands, the map edge and its own ships. Its gunnery ranges in: the first salvos fall off target and walk in, with half salvos while ranging and full broadsides once on. Change course or speed and its solution is spoiled, so evasive steering pays off. It fires its secondaries whenever an enemy is in their reach
+- Battle feedback: a hit marker for your hits (HIT, or HIT - NO PENETRATION when the belt held), damage reports for your ship and your targets (B TURRET KNOCKED OUT, BISMARCK: ON FIRE...), a damage diagram of your hull by section, knocked-out turrets in red on the gun bars, flames and smoke on burning ships, and an after-battle report: each ship's hull left, main, secondary and torpedo hits out of rounds fired, damage done and ships sunk, and how long the battle lasted
+- Computer-controlled ships fight like their captains would: each picks a target it can hurt, and a range from both ships' guns and armour (a stronger ship closes in, a weaker one keeps its distance). It steers to keep its guns bearing, zigzags when shells fall close, and keeps clear of islands, the map edge and its own ships. Its gunnery ranges in: the first salvos fall off target and walk in, with half salvos while ranging and full broadsides once on. Change course or speed and its solution is spoiled, so evasive steering pays off. It fires its secondaries whenever an enemy is in their reach, and launches torpedoes at a target that holds its course inside their range, keeping clear of its own ships' path; a weaker ship with torpedoes closes in to use them
 - Sound: gunfire by calibre (distant guns rumble), shell whistle for enemy shells about to land near you, splashes, hits, sinking, engine and sea, menu sounds and an original menu theme. Sounds are placed by distance and bearing (panned in single view) and arrive late from far away, at the speed of sound. All sounds are made by `tools/gen_audio.py`
 
 ## Controls
@@ -45,7 +46,9 @@ Hold the control stick with your left hand and the C buttons with your right.
 | C-up / C-down | Engine telegraph up / down |
 | C-left / C-right | Rudder (hold to turn; eases back amidships when released) |
 | Z | Fire the next loaded gun of the main battery |
-| R | Fire secondary battery |
+| R (tap) | Fire secondary battery (on release) |
+| R (hold) + Z | Fire torpedoes along the gun bearing |
+| R (hold) + C-up / C-down | Torpedo speed setting: faster / slower and longer-ranged |
 | A / B | Zoom in / out |
 | Start | Start the battle; pause (not in NetCart games); in split screen, players 2-4 press Start to join |
 | D-pad (menus) | Choose; left/right picks the map, up/down steps to the next ship |
@@ -59,6 +62,8 @@ Hold the control stick with your left hand and the C buttons with your right.
 **Reticles:** a white cross on the water marks where your shells will land (in the scope, the crosshair centre does this). A small square marks where the turret of the gun that fires next is actually pointing right now: green when it's on the reticle, yellow while it trains, orange while reloading. The reticle moves quickly; the turrets follow at their real, slower traverse speed.
 
 The HUD also shows `BRG` gun bearing from the bow, `EL` elevation, `RNG` where shells will land, and `TGT` range to the enemy.
+
+**Torpedoes:** on ships with tubes, a line above the gun readout shows the torpedoes loaded, the speed setting and its range, and the time left on a reload with the spares still aboard. It turns yellow while R is held.
 
 ## Performance
 
@@ -79,7 +84,7 @@ Results in Ares, alpha 0.5, 10 ships in combat (measured on the N64's own clock;
 ## Not in yet
 
 - AA guns (will fire automatically at aircraft once carriers and planes are added, with upgrades)
-- Torpedoes (cruisers, submarines and carrier torpedo runs; destroyers and battleships won't carry them)
+- Submarine and aircraft torpedoes (they come with submarines and carriers)
 - The 8 locked ships of the roster (carriers and submarines), credits and upgrades
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each build.
@@ -103,7 +108,8 @@ Recommended for testing: Ares, or real hardware via a flash cart. libdragon's Op
 | `src/battle.c` | Battle state (ships, shells, players) and setting up a battle |
 | `src/sim.c` | Ballistics, gunnery, hits and armour, ship movement, collisions, bullet cam |
 | `src/damage.c` | Hit locations, turrets, engines, steering, fires, flooding, repairs, battle statistics and damage reports |
-| `src/ai.c` | Computer-controlled ships: targets, range, steering, fire control |
+| `src/ai.c` | Computer-controlled ships: targets, range, steering, fire control, torpedo attacks |
+| `src/torpedo.c` | Torpedoes: launchers, spreads, running, hits, reloads, warnings |
 | `src/input.c` | Controller input, the AUTOTEST demo player, Rumble Pak |
 | `src/render.c` | 3D drawing and cameras |
 | `src/hud.c` | 2D overlay (HUD, scope, warnings, controls diagram) and the whole battle frame |

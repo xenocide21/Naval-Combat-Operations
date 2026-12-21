@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Torpedoes:
+  - Fletcher, Belfast, Tartar, Prinz Eugen, Z1, Mogami and Yukikaze fire the torpedoes they really carried (Mark 15, Mark IX or IX**, G7a, Type 93), from launchers where the real ones were, with each torpedo's real speed settings, ranges and warhead. Z1, Mogami and Yukikaze carry their reloads (18 minutes to reload, real time). SHIPS.md lists the figures and sources
+  - Hold R to aim: dots along the track to the setting's range (yellow if a launcher bears, red if not) and a diamond where to aim to meet the target. R+Z fires a spread from every loaded launcher that bears; R+C-up/C-down changes the speed setting. A tap of R still fires the secondaries (now on release)
+  - Torpedo HUD line (loaded, setting, range, reload); TORPEDO HIT hit marker and damage reports; a warning with bearing and side for a track coming at you; wakes on the water (barely visible for the Type 93); torpedo explosion sound
+  - A hit floods the ship and may damage the engines or jam the steering; battleships' torpedo protection takes a quarter off the damage
+  - Computer ships launch at targets holding a steady course inside range, keep clear of their own ships, close in to use torpedoes against stronger ships, and comb the tracks they see
+  - The battle report has a TT column: torpedo hits out of torpedoes fired
+  - Network version 8: the TORPEDOES packet, a torpedo count and speed setting in COMMAND, each ship's tubes, reload and setting in STATE, and torpedo figures in the battle report
+  - Test builds: `PCLASS=n` (with `AUTOTEST=1`) picks the demo player's ship; the demo player fires torpedoes. `tools/aisim` reports torpedoes launched and hits
 - Ship Select: A on the single-player, split-screen and NetCart setup screens opens a window with one tab per ship type (battleship, cruiser, destroyer, carrier, submarine). L and R change the tab, the D-pad left/right the ship. The ship is shown close up in open water, the camera circling it (the stick turns it), with its particulars: nation, tonnage, speed, main and secondary guns, gun range, belt, reload, torpedo tubes and the battle it is fitted for. Carriers and submarines can be looked at but not chosen yet. In split screen each player opens their own in turn; in NetCart games choosing a ship also confirms it. The D-pad up/down on the setup screens still steps through the ships
 - Menu text is centred for the HUD font's real width (6 pixels, not 8)
 - Battle feedback and damage:

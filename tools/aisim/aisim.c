@@ -39,6 +39,7 @@ extern int aisim_events[EV_SUNK + 1];
 /* ---- what the simulation needs from the parts left out ---- */
 int net_role = NET_OFF;
 void net_queue_shot(int i) { (void)i; }
+void net_queue_torp(int i) { (void)i; }
 float g_ro_x, g_ro_z, g_irs = 1.0f;
 bool show_perf;
 float perf_fps, perf_sim_ms, perf_gfx_ms;
@@ -137,6 +138,7 @@ int main(int argc, char **argv)
     int wins[3] = { 0, 0, 0 }, timeouts = 0;
     double sum_t = 0, sum_minr = 0, sum_secs = 0, sum_ground = 0, sum_edge = 0, sum_ram = 0;
     long tot_shots = 0, tot_hits = 0, tot_sec = 0, tot_sech = 0;
+    long tot_torps[2] = { 0, 0 }, tot_torph[2] = { 0, 0 };
     float bin_time[8] = { 0 };       /* time spent with the nearest enemy in each 5 km band */
 
     for (int b = 0; b < battles; b++) {
@@ -237,6 +239,7 @@ int main(int argc, char **argv)
         for (int i = 0; i < num_ships; i++) { shots += st_main_shots[i]; sec += st_sec_shots[i]; }
         int hits = st_main_hits[0] + st_main_hits[1], sech = st_sec_hits[0] + st_sec_hits[1];
         tot_shots += shots; tot_hits += hits; tot_sec += sec; tot_sech += sech;
+        for (int i = 0; i < num_ships; i++) { tot_torps[ships[i].team] += ships[i].st.torps; tot_torph[ships[i].team] += ships[i].st.torp_hits; }
         sum_t += t; sum_minr += minr; sum_ground += groundings; sum_edge += edges; sum_ram += rams;
         sum_secs += sec;
         if (lines)
@@ -253,10 +256,13 @@ int main(int argc, char **argv)
     printf("main battery: %ld shots, %ld hits (%.1f%%) | secondaries: %ld rounds, %ld hits (%.1f%%)\n",
            tot_shots, tot_hits, tot_shots ? 100.0 * tot_hits / tot_shots : 0.0,
            tot_sec, tot_sech, tot_sec ? 100.0 * tot_sech / tot_sec : 0.0);
+    printf("torpedoes: Allies %ld launched, %ld hits (%.1f%%) | Axis %ld launched, %ld hits (%.1f%%)\n",
+           tot_torps[0], tot_torph[0], tot_torps[0] ? 100.0 * tot_torph[0] / tot_torps[0] : 0.0,
+           tot_torps[1], tot_torph[1], tot_torps[1] ? 100.0 * tot_torph[1] / tot_torps[1] : 0.0);
     printf("per battle: groundings %.2f, map edge %.2f, ship contacts %.2f\n",
            sum_ground / battles, sum_edge / battles, sum_ram / battles);
     static const char *EVN[] = { "turret out", "turret wrecked", "turret back", "fire", "fire out", "flooding",
-                                 "flooding stopped", "engine hit", "steering jammed", "steering fixed", "sunk" };
+                                 "flooding stopped", "engine hit", "steering jammed", "steering fixed", "torpedo hit", "sunk" };
     printf("damage reports per battle:");
     for (int e = 0; e <= EV_SUNK; e++) printf("%s %s %.1f", e ? "," : "", EVN[e], aisim_events[e] / (float)battles);
     printf("\n");

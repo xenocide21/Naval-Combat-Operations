@@ -11,6 +11,7 @@
 #include "render.h"
 #include "damage.h"
 #include "sim.h"
+#include "torpedo.h"
 #include "perf.h"
 
 /* Third-person zoom levels 1-3: camera distance back and height. */
@@ -286,6 +287,19 @@ static void draw_effects(const float eye[3], const cull_t *cull)
             break; }
         }
     }
+    /* torpedo tracks: the wake a steam torpedo leaves on the surface, a
+     * pale streak behind it; a Type 93 (oxygen) leaves only a faint short one */
+    for (int i = 0; i < MAX_TORPS; i++) {
+        const torp_t *tp = &torps[i];
+        if (!tp->active || !cull_visible(cull, tp->x, tp->z, 30.0f)) continue;
+        float fx = sinf(tp->h), fz = cosf(tp->h), sx = fz, sz = -fx;
+        float L = tp->wakeless ? fminf(tp->run, 4.0f) : fminf(tp->run, 30.0f);
+        float w = tp->wakeless ? 0.12f : 0.22f, y = 0.06f;
+        float bx = tp->x - fx * L, bz = tp->z - fz * L;
+        if (tp->wakeless) glColor3f(0.55f, 0.66f, 0.76f); else glColor3f(0.86f, 0.92f, 0.96f);
+        wv(tp->x - sx * w, y, tp->z - sz * w); wv(tp->x + sx * w, y, tp->z + sz * w);
+        wv(bx + sx * w * 2.5f, y, bz + sz * w * 2.5f); wv(bx - sx * w * 2.5f, y, bz - sz * w * 2.5f);
+    }
     /* fires aboard: flickering flames and a column of smoke leaning downwind */
     for (int i = 0; i < num_ships; i++) {
         const ship_t *s = &ships[i];
@@ -375,6 +389,42 @@ static void draw_reticles(int viewer, const float eye[3], bool scope)
         else if (turret_on_target(s, g))   glColor3f(0.31f, 0.86f, 0.35f);
         else                               glColor3f(0.92f, 0.82f, 0.24f);
         bb_quad(gx, cy, gz, rx, rz, -sz * 0.5f, sz * 0.5f, -sz * 0.5f, sz * 0.5f);
+    }
+    /* R held on a ship with torpedoes: the torpedoes' run along the reticle's
+     * bearing, as dots to the end of their range (yellow if a loaded launcher
+     * bears, red if none does), and a diamond where they would meet the
+     * target on her present course and speed */
+    if (s->r_held && s->c->torp) {
+        const shipclass_t *c = s->c;
+        int set = s->tt_set < c->torp->nset ? s->tt_set : 0;
+        float range = torp_range(c, set);
+        bool ok = torp_ready_mount(s, s->aim_rel) >= 0;
+        if (ok) glColor3f(0.95f, 0.85f, 0.25f); else glColor3f(0.9f, 0.25f, 0.2f);
+        for (int k = 1; k <= 24; k++) {
+            float d = range * k / 24.0f;
+            float px = s->x + sinf(ayaw) * d, pz = s->z + cosf(ayaw) * d;
+            float dx = px - eye[0], dz = pz - eye[2], dd = sqrtf(dx * dx + dz * dz);
+            float sz = fmaxf(0.3f, dd * 0.007f) * g_mark_k, cy = sz;
+            float yaw = atan2f(dx, dz), rx = cosf(yaw), rz = -sinf(yaw);
+            sz *= pull_in(eye, &px, &cy, &pz);
+            bb_quad(px, cy, pz, rx, rz, -sz * 0.5f, sz * 0.5f, -sz * 0.5f, sz * 0.5f);
+        }
+        const ship_t *t = target_of((ship_t *)s);
+        float iy, idist;
+        if (t && torp_intercept(s, t, torp_speed(c, set), &iy, &idist) && idist < range * 1.3f) {
+            float px = s->x + sinf(iy) * idist, pz = s->z + cosf(iy) * idist;
+            float dx = px - eye[0], dz = pz - eye[2], dd = sqrtf(dx * dx + dz * dz);
+            float sz = fmaxf(0.8f, dd * 0.02f) * g_mark_k, cy = sz * 0.8f;
+            float yaw = atan2f(dx, dz), rx = cosf(yaw), rz = -sinf(yaw);
+            sz *= pull_in(eye, &px, &cy, &pz);
+            glColor3f(1.0f, 0.95f, 0.4f);
+            glEnd();
+            glBegin(GL_TRIANGLES);
+            wv(px, cy + sz * 0.7f, pz); wv(px - rx * sz * 0.5f, cy, pz - rz * sz * 0.5f); wv(px + rx * sz * 0.5f, cy, pz + rz * sz * 0.5f);
+            wv(px, cy - sz * 0.7f, pz); wv(px + rx * sz * 0.5f, cy, pz + rz * sz * 0.5f); wv(px - rx * sz * 0.5f, cy, pz - rz * sz * 0.5f);
+            glEnd();
+            glBegin(GL_QUADS);
+        }
     }
     glEnd();
     glEnable(GL_DEPTH_TEST);

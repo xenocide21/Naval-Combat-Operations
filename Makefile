@@ -43,6 +43,10 @@ endif
 ifeq ($(CLOSE),1)
   CFLAGS += -DAUTOTEST_CLOSE
 endif
+# PCLASS=n (with AUTOTEST=1): player 1's ship is class n (nation*5+type, e.g. 2 Fletcher), to test torpedoes
+ifneq ($(PCLASS),)
+  CFLAGS += -DAUTOTEST_PCLASS=$(PCLASS)
+endif
 # KILLCAM=1 (with AUTOTEST=1): Bismarck starts nearly sunk, to test the kill-shot bullet cam
 ifeq ($(KILLCAM),1)
   CFLAGS += -DAUTOTEST_KILLCAM

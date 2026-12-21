@@ -6,7 +6,7 @@ The game reads every ship from `src/ships.c`, so adding or changing a ship needs
 
 **Playable now:** the 12 gun ships (battleships, cruisers, destroyers).
 
-**In the table but locked:** carriers (they need aircraft) and submarines (they need diving and torpedoes). They show as "later" in the Playable column.
+**In the table but locked:** carriers (they need aircraft) and submarines (they need diving). They show as "later" in the Playable column.
 
 ## Real figures
 
@@ -114,7 +114,45 @@ Secondary guns in game terms (same rules as the main battery: range at 45 degree
 | 12 cm/45 10th Year Type (JP) | 20.6 kg | 16.0 km | 11 rpm | 1.4 s | 0.21 |
 | 20 cm/50 3rd Year Type No. 1 (JP, Akagi casemates) | 110 kg | 22.6 km | 4 rpm | 3.75 s | 1.10 |
 
-AA guns and torpedo tubes are in the table for when aircraft and torpedoes arrive; they don't fire yet.
+AA guns are in the table for when aircraft arrive; they don't fire yet.
+
+### Torpedoes
+
+Ships with tubes in the table above fire their real torpedoes from launchers where the real ones were. Centreline launchers train to either beam; Belfast's, Prinz Eugen's and Mogami's are one a side and fire only to their own side. A launcher fires from 30 to 150 degrees off the bow.
+
+| Torpedo | Ships | Speed settings: knots / range | Warhead | Game damage | Wake |
+|---|---|---|---|---|---|
+| Mark 15 Mod 0 (21-in) | Fletcher | 45 / 5.5 km, 33.5 / 9.15 km, 26.5 / 13.7 km | 224 kg TNT | 12.4 | yes |
+| Mark IX (21-in) | Tartar (1941) | 36 / 9.6 km, 30 / 12.35 km | 340 kg | 18.9 | yes |
+| Mark IX** (21-in) | Belfast (1943) | 41 / 10.05 km, 35 / 13.7 km | 327 kg | 18.2 | yes |
+| G7a (T1) (53.3 cm) | Prinz Eugen, Z1 | 40 / 8 km, 30 / 14 km | 280 kg | 15.6 | yes |
+| Type 93 Mod 1 (61 cm) | Mogami, Yukikaze | 49 / 20 km, 41 / 32 km, 37 / 40 km | 490 kg | 27.2 | almost none (oxygen) |
+
+| Ship | Launchers | Reloads |
+|---|---|---|
+| USS Fletcher | 2 quintuple, centreline | none |
+| HMS Belfast | 2 triple, one a side | none |
+| HMS Tartar | 1 quadruple, centreline | none |
+| Prinz Eugen | 4 triple, two a side | none |
+| Z1 Leberecht Maass | 2 quadruple, centreline | 4 (one pair per launcher); 18 min to reload (assumed, see below) |
+| Mogami | 4 triple, two a side | 12; 18 min to reload (assumed, see below) |
+| Yukikaze | 2 quadruple, centreline | 8 (one per tube); 18 min to reload |
+
+How they work in the game:
+
+- **Run:** a torpedo runs straight at its setting's real speed (times 4, like everything else) until it has gone its real range. It arms after 250 m; a hit closer than that is a dud.
+- **Damage:** warhead kg / 18 (a game figure: a Fletcher, 9 hull points, is sunk by one hit of any type; a cruiser loses a quarter to most of her hull points to one hit). Battleships take 75% of it for their torpedo protection (a game figure). A torpedo hit always floods, and can damage the engines (amidships or aft) or jam the steering (at the stern).
+- **Spread:** one launch fires every loaded launcher that bears, as a fan around the aim bearing wide enough to cover the target's possible change of course during the run, at least 1 degree between torpedoes.
+- **Seeing them coming:** a wake is seen 250 m off; a Type 93's almost invisible track only at 80 m (game figures). Computer ships turn to comb the tracks they see.
+- **Computer ships** launch only at a target that has held its course for 8 s, 30-150 degrees off its bow, inside 85% of the setting's range, and only if the run is under a minute (game time) and no friendly ship is in the way. Real wartime hit rates were low; in AI battles it is about 1%.
+
+Notes on the torpedo sources (NavWeaps and Wikipedia, read 21 December 2026):
+
+- **Mark 15:** the Mod 0 warhead (224 kg) is used for November 1942; the 363 kg warhead is the later Mod 3.
+- **Mark IX / IX\*\*:** Tartar (May 1941) gets the Mark IX, Belfast (December 1943) the faster Mark IX\*\*. Which mark each ship actually carried on that date isn't stated in the sources read; they are chosen by year.
+- **G7a:** its 44-knot setting is left out, as it wasn't used early in the war; the 40 and 30 knot settings are used. Ranges early in the war were about 20% less than the figures above, which are used as given.
+- **Type 93:** the ranges are for 48-50, 40-42 and 36-38 knots; the middle of each band is used.
+- **Reloads:** "In just 18 minutes, the torpedo tubes on all four destroyers were fully reloaded" (Japanese destroyers at Guadalcanal). The same 18 minutes is assumed for Z1's and Mogami's reloads, which have no figure in the sources read.
 
 Notes on the sources (Wikipedia and NavWeaps, read 21 December 2026). Most pages give class or undated figures, so where no figure exists for the battle date the nearest dated one is used:
 

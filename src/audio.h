@@ -11,7 +11,7 @@
  */
 
 enum { UI_MOVE, UI_SELECT, UI_BACK, UI_ALERT };
-enum { IMPACT_SPLASH, IMPACT_HIT, IMPACT_DUST };
+enum { IMPACT_SPLASH, IMPACT_HIT, IMPACT_DUST, IMPACT_TORPEDO };   /* a torpedo hit sounds as a heavy hit */
 
 void audio_start(void);
 /* once per frame, menus and battle alike: feeds the mixer, runs the engine,

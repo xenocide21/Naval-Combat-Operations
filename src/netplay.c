@@ -12,9 +12,10 @@
 #include "audio.h"
 #include "damage.h"
 #include "shipsel.h"
+#include "torpedo.h"
 
 int net_role = NET_OFF;
-uint8_t net_fire_count, net_sec_count;
+uint8_t net_fire_count, net_sec_count, net_torp_count;
 
 /* ---------------------------------------------------------------- network play
  * Orion NetCart sessions: up to 4 consoles, one player each, one screen each.
@@ -25,7 +26,7 @@ uint8_t net_fire_count, net_sec_count;
  * itself and eases them toward the host's figures, so motion stays smooth
  * with internet latency. Packet layouts: NETPLAY.md. */
 enum { PK_START = 'G', PK_CMD = 'C', PK_PICK = 'P', PK_SETUP = 'U',
-       PK_STATE = 'S', PK_SHOTS = 'F', PK_LOBBY = 'L' };
+       PK_STATE = 'S', PK_SHOTS = 'F', PK_TORPS = 'T', PK_LOBBY = 'L' };
 
 int setup_class[NET_MAX_NODES];
 unsigned setup_conf;
@@ -40,7 +41,7 @@ static float net_state_timer;
 float net_msg_timer;
 static uint16_t net_state_seq, net_last_seq;
 static bool net_have_seq;
-static uint8_t host_last_fire[NET_MAX_NODES], host_last_sec[NET_MAX_NODES];
+static uint8_t host_last_fire[NET_MAX_NODES], host_last_sec[NET_MAX_NODES], host_last_torp[NET_MAX_NODES];
 char net_msg[40];
 
 typedef struct { uint8_t b[NET_MTU]; int n; } pk_t;
@@ -108,6 +109,39 @@ static void net_client_spawn_shots(rd_t *r)
     if (first >= 0) consider_bullet_cam(mine, first, last);
 }
 
+/* ---- torpedoes launched on the host, forwarded to clients ---- */
+static torp_t torp_q[16];
+static int torp_qn;
+
+void net_queue_torp(int idx)
+{
+    if (torp_qn < 16) torp_q[torp_qn++] = torps[idx];
+}
+
+static void net_flush_torps(void)
+{
+    if (!torp_qn) return;
+    pk_t p = { .n = 0 };
+    pk_u8(&p, PK_TORPS); pk_u8(&p, torp_qn);
+    for (int i = 0; i < torp_qn; i++) {
+        const torp_t *t = &torp_q[i];
+        pk_u8(&p, t->owner); pk_u8(&p, t->wakeless);
+        pk_f32(&p, t->x); pk_f32(&p, t->z); pk_f32(&p, t->h); pk_f32(&p, t->v); pk_f32(&p, t->left); pk_f32(&p, t->dmg);
+    }
+    net_send(NET_BROADCAST, p.b, p.n);
+    torp_qn = 0;
+}
+
+static void net_client_spawn_torps(rd_t *r)
+{
+    int n = rd_u8(r);
+    for (int k = 0; k < n; k++) {
+        unsigned owner = rd_u8(r), wakeless = rd_u8(r);
+        float x = rd_f32(r), z = rd_f32(r), h = rd_f32(r), v = rd_f32(r), left = rd_f32(r), dmg = rd_f32(r);
+        if (owner < (unsigned)num_ships) torp_spawn((int)owner, x, z, h, v, left, dmg, wakeless != 0);
+    }
+}
+
 /* ---- starting a session battle ---- */
 static int node_class[NET_MAX_NODES] = { -1, -1, -1, -1 };   /* host: each console's ship pick */
 
@@ -125,16 +159,17 @@ static void new_game_net(int per_team, unsigned peers)
         node_ship[n] = idx;
         ships[idx].ai = false;                     /* a person commands it */
         ships[idx].player = -1;
-        host_last_fire[n] = host_last_sec[n] = 0;
+        host_last_fire[n] = host_last_sec[n] = host_last_torp[n] = 0;
     }
     num_players = 1;
     player_ship[0] = node_ship[my_node] >= 0 ? node_ship[my_node] : 0;
     ships[player_ship[0]].player = 0;
     net_session_peers = peers;
-    net_fire_count = net_sec_count = 0;
+    net_fire_count = net_sec_count = net_torp_count = 0;
     net_state_timer = 0.0f;
     net_have_seq = false;
     shot_qn = 0;
+    torp_qn = 0;
 }
 
 void net_host_start(void)
@@ -175,6 +210,8 @@ static void net_send_cmd(void)
     pk_f32(&p, s->aim_elev);
     pk_u8(&p, net_fire_count);
     pk_u8(&p, net_sec_count);
+    pk_u8(&p, net_torp_count);
+    pk_u8(&p, s->tt_set);
     net_send(host_node, p.b, p.n);
 }
 
@@ -185,7 +222,7 @@ static void net_host_apply_cmd(int node, rd_t *r)
     ship_t *s = &ships[si];
     unsigned tele = rd_u8(r);
     float rud = rd_f32(r), arel = rd_f32(r), aelev = rd_f32(r);
-    uint8_t fire = rd_u8(r), sec = rd_u8(r);
+    uint8_t fire = rd_u8(r), sec = rd_u8(r), torp = rd_u8(r), set = rd_u8(r);
     if (s->sinking || s->ai) return;
     if (tele < NUM_TELEGRAPH) s->telegraph = tele;
     s->rudder = clampf(rud, -1.0f, 1.0f);
@@ -195,6 +232,9 @@ static void net_host_apply_cmd(int node, rd_t *r)
     host_last_fire[node] = fire;
     for (int k = 0; k < 4 && host_last_sec[node] != sec; k++) { host_last_sec[node]++; fire_secondary(si); }
     host_last_sec[node] = sec;
+    if (s->c->torp && set < s->c->torp->nset) s->tt_set = set;
+    for (int k = 0; k < 4 && host_last_torp[node] != torp; k++) { host_last_torp[node]++; launch_torpedoes(si, s->h + s->aim_rel); }
+    host_last_torp[node] = torp;
 }
 
 /* ---- host -> clients: state ---- */
@@ -232,6 +272,11 @@ static void net_send_state(void)
         for (int k = 0; k < NUM_SECTIONS; k++)
             pk_u8(&p, (unsigned)clampf(s->sect_dmg[k] / (s->c->hp / NUM_SECTIONS) * 100.0f + 0.5f, 0.0f, 255.0f));
         pk_u8(&p, (uint8_t)(s->last_hit_by & 0xFF));
+        if (s->c->torp) {                         /* torpedoes: tubes loaded, reload (2 s units), spares, setting */
+            pk_u8(&p, s->tt_n[0] | s->tt_n[1] << 4); pk_u8(&p, s->tt_n[2] | s->tt_n[3] << 4);
+            pk_u8(&p, (unsigned)clampf(s->tt_reload_t * 0.5f + 0.99f, 0.0f, 255.0f));
+            pk_u8(&p, s->tt_spare); pk_u8(&p, s->tt_set);
+        }
     }
     pk_f32(&p, battle_time);
     if (game_state == ST_OVER) {                  /* the battle report's figures */
@@ -239,6 +284,7 @@ static void net_send_state(void)
             const battle_stats_t *st = &ships[i].st;
             pk_u16(&p, st->shots); pk_u16(&p, st->hits); pk_u16(&p, st->sec_shots); pk_u16(&p, st->sec_hits);
             pk_f32(&p, st->dealt); pk_f32(&p, st->taken); pk_u8(&p, st->kills);
+            pk_u8(&p, st->torps); pk_u8(&p, st->torp_hits);
         }
     }
     net_send(NET_BROADCAST, p.b, p.n);
@@ -272,6 +318,14 @@ static void net_client_apply_state(rd_t *r)
         float sect[NUM_SECTIONS];
         for (int k = 0; k < NUM_SECTIONS; k++) sect[k] = rd_u8(r) / 100.0f * (s->c->hp / NUM_SECTIONS);
         unsigned lhb = rd_u8(r);
+        if (s->c->torp) {
+            unsigned a = rd_u8(r), b = rd_u8(r);
+            s->tt_n[0] = a & 15; s->tt_n[1] = a >> 4; s->tt_n[2] = b & 15; s->tt_n[3] = b >> 4;
+            s->tt_reload_t = rd_u8(r) * 2.0f;
+            s->tt_spare = (uint8_t)rd_u8(r);
+            unsigned set = rd_u8(r);
+            if (i != mine && set < (unsigned)s->c->torp->nset) s->tt_set = (uint8_t)set;
+        }
         /* damage: take the host's figures and report what changed */
         s->last_hit_by = lhb < (unsigned)num_ships ? (int)lhb : -1;
         for (int t = 0; t < MAX_TURRETS; t++) {
@@ -324,6 +378,7 @@ static void net_client_apply_state(rd_t *r)
             battle_stats_t *st = &ships[i].st;
             st->shots = rd_u16(r); st->hits = rd_u16(r); st->sec_shots = rd_u16(r); st->sec_hits = rd_u16(r);
             st->dealt = rd_f32(r); st->taken = rd_f32(r); st->kills = rd_u8(r);
+            st->torps = (uint8_t)rd_u8(r); st->torp_hits = (uint8_t)rd_u8(r);
         }
     }
     if (gs == ST_OVER && game_state == ST_PLAY) { game_state = ST_OVER; winner = win; }
@@ -379,6 +434,9 @@ static void net_poll(void)
             break;
         case PK_SHOTS:
             if (net_role == NET_CLIENT && game_state != ST_TITLE) net_client_spawn_shots(&r);
+            break;
+        case PK_TORPS:
+            if (net_role == NET_CLIENT && game_state != ST_TITLE) net_client_spawn_torps(&r);
             break;
         case PK_LOBBY:                          /* host ended the result screen */
             if (net_role == NET_CLIENT) { game_state = ST_TITLE; menu = M_NC_SETUP; setup_mine_conf = false; }
@@ -489,6 +547,7 @@ void net_frame_end(float dt)
         return;
     }
     net_flush_shots();
+    net_flush_torps();
     net_state_timer -= dt;
     if (net_state_timer <= 0.0f) { net_send_state(); net_state_timer = 1.0f / 15.0f; }
 }

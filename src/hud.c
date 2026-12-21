@@ -14,6 +14,7 @@
 #include "netplay.h"
 #include "perf.h"
 #include "damage.h"
+#include "torpedo.h"
 
 /* ---------------------------------------------------------------- 2D overlay */
 
@@ -129,7 +130,7 @@ void draw_controls_panel(int ox, int oy)
     int ly = oy + 106;
     rdpq_text_printf(NULL, FONT_HUD, 20,  ly,      "STICK AIM GUNS");
     rdpq_text_printf(NULL, FONT_HUD, 20,  ly + 10, "Z     FIRE SALVO");
-    rdpq_text_printf(NULL, FONT_HUD, 20,  ly + 20, "R     SECONDARY");
+    rdpq_text_printf(NULL, FONT_HUD, 20,  ly + 20, "R SEC  R+Z TORPS");
     rdpq_text_printf(NULL, FONT_HUD, 168, ly,      "C UP/DN ENGINE");
     rdpq_text_printf(NULL, FONT_HUD, 168, ly + 10, "C LT/RT RUDDER");
     rdpq_text_printf(NULL, FONT_HUD, 168, ly + 20, "A/B ZOOM IN/OUT");
@@ -240,11 +241,34 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
         }
         /* hit marker: our shells striking home */
         if (s->hitmark_t > 0.0f && !v->bullet) {
-            const char *hm = s->hitmark == 1 ? "^01HIT" : s->hitmark == 2 ? "HIT - NO PENETRATION" : "SEC HIT";
-            int len = s->hitmark == 1 ? 3 : (int)strlen(hm);
+            const char *hm = s->hitmark == 1 ? "^01HIT" : s->hitmark == 2 ? "HIT - NO PENETRATION"
+                           : s->hitmark == 4 ? "^01TORPEDO HIT" : "SEC HIT";
+            int len = s->hitmark == 1 ? 3 : s->hitmark == 4 ? 11 : (int)strlen(hm);
             if (compact && s->hitmark == 2) { hm = "HIT NO PEN"; len = 10; }
-            rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - len * 4, top + h / 2 + (v->scope ? 22 : 30), "%s", hm);
+            rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - len * 3, top + h / 2 + (v->scope ? 22 : 30), "%s", hm);
         }
+        /* a torpedo track seen coming: its bearing, port or starboard */
+        if (s->torp_warn_t > 0.0f && !s->sinking) {
+            int deg = (int)(fabsf(RAD2DEG(s->torp_warn_rel)) + 0.5f);
+            bool blink = ((int)(battle_time * 4.0f) & 1) == 0;
+            if (compact) rdpq_text_printf(NULL, FONT_HUD, L, top + 52, "%sTORPEDO %s", blink ? "^02" : "", s->torp_warn_rel > 0.0f ? "PORT" : "STBD");
+            else rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 63, top + 62, "%sTORPEDO TRACK %03d %s",
+                                  blink ? "^02" : "", deg, s->torp_warn_rel > 0.0f ? "PORT" : "STBD");
+        }
+    }
+    /* torpedoes: tubes loaded, the speed setting and its range, reloads;
+     * yellow while R is held (the torpedo shift) */
+    if (c->torp && !s->sinking) {
+        int set = s->tt_set < c->torp->nset ? s->tt_set : 0;
+        int n = torp_loaded(s);
+        char rl[20] = "";
+        if (s->tt_reload_t > 0.0f) snprintf(rl, sizeof(rl), "  RELOAD %d", (int)(s->tt_reload_t + 0.99f));
+        else if (s->tt_spare) snprintf(rl, sizeof(rl), "  +%d", s->tt_spare);
+        const char *hl = s->r_held ? "^01" : "";
+        if (compact) rdpq_text_printf(NULL, FONT_HUD, L, top + h - 30, "%sT%d %2.0fK %.0fKM", hl, n,
+                                      c->torp->kn[set], c->torp->range_m[set] * 0.001f);
+        else rdpq_text_printf(NULL, FONT_HUD, L, top + h - 34, "%sTORP %d  %2.0fKN %.1fKM%s%s", hl, n, c->torp->kn[set],
+                              c->torp->range_m[set] * 0.001f, rl, s->r_held ? "  C UP/DN SPEED" : "");
     }
 
     /* Gun bars: one per main turret, split into one segment per gun. Each
@@ -330,7 +354,7 @@ static void draw_battle_report(void)
     rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(msg) * 3, 38, "^01%s", msg);
     int mins = (int)(battle_time * 4.0f / 60.0f + 0.5f);       /* time runs 4x */
     rdpq_text_printf(NULL, FONT_HUD, 160 - 51, 50, "BATTLE %d MINUTES", mins);
-    rdpq_text_printf(NULL, FONT_HUD, 14, 66, "SHIP       HULL  MAIN    SEC    DMG  K");
+    rdpq_text_printf(NULL, FONT_HUD, 14, 66, "SHIP       HULL  MAIN    SEC     TT  DMG K");
     int y = 76;
     for (int team = 0; team < 2; team++) {
         rdpq_text_printf(NULL, FONT_HUD, 14, y, "^01%s", team ? "AXIS" : "ALLIES");
@@ -343,9 +367,11 @@ static void draw_battle_report(void)
             else snprintf(hull, sizeof(hull), "%3d%%", (int)(100.0f * s->hp / s->c->hp + 0.5f));
             bool you = false;
             for (int p = 0; p < num_players; p++) if (player_ship[p] == i) you = true;
-            rdpq_text_printf(NULL, FONT_HUD, 14, y, "%s%-10.10s %4s %3d/%-4d%3d/%-4d%4d %d",
+            char tt[8] = "  -  ";
+            if (s->c->torp) snprintf(tt, sizeof(tt), "%2d/%-2d", s->st.torp_hits, s->st.torps);
+            rdpq_text_printf(NULL, FONT_HUD, 14, y, "%s%-10.10s %4s %3d/%-4d%3d/%-4d%s%4d %d",
                              you ? "^01" : "", s->c->short_name, hull,
-                             s->st.hits, s->st.shots, s->st.sec_hits, s->st.sec_shots,
+                             s->st.hits, s->st.shots, s->st.sec_hits, s->st.sec_shots, tt,
                              (int)(s->st.dealt * 10.0f + 0.5f), s->st.kills);
             y += 10;
         }

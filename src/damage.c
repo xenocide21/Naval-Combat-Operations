@@ -74,6 +74,7 @@ void damage_event(int si, int ev, int param)
                          snprintf(foe, 36, "^01%s: ENGINES HIT", s->c->short_name); break;
     case EV_JAM:         snprintf(own, 36, "^02STEERING GEAR JAMMED");      snprintf(foe, 36, "^01%s: STEERING JAMMED", s->c->short_name); break;
     case EV_JAM_OK:      snprintf(own, 36, "STEERING REPAIRED"); break;
+    case EV_TORP:        snprintf(own, 36, "^02TORPEDO HIT");               snprintf(foe, 36, "^01%s: TORPEDO HIT", s->c->short_name); break;
     case EV_SUNK:        snprintf(foe, 36, "^01%s SUNK", s->c->short_name); break;
     }
     if (own[0]) say(s, own);
@@ -171,6 +172,33 @@ void damage_hit(int ti, const shell_t *sh, float lz)
     }
     if ((sh->y > c->deck_y || !pen) && frand() < (sh->big ? 0.3f : 0.1f))
         start_fire(ti, lz);
+}
+
+/* A torpedo strikes below the belt, where a shell seldom does: its damage
+ * is the warhead's (a Type 93's 490 kg does about what two 16-inch shells through the belt do), the sea
+ * comes in, and a hit amidships can stop engines, one aft jam the steering,
+ * as one did Bismarck's. Battleships' torpedo protection (bulges and layered
+ * bulkheads) takes a quarter of it; that share is a game figure. */
+void damage_torpedo(int ti, int by, float warhead_kg, float lz)
+{
+    ship_t *t = &ships[ti];
+    if (t->sinking) return;
+    int section = hull_section(t, lz);
+    if (by >= 0 && by < num_ships) ships[by].st.torp_hits++;
+    float dmg = warhead_kg / 18.0f * (t->c->type == TYPE_BB ? 0.75f : 1.0f);
+    take_damage(ti, dmg, section);
+    if (t->sinking) return;
+    bool was = t->flood_t > 0.0f;
+    t->flood_t = fminf(t->flood_t + FLOOD_S * (1.0f + 0.5f * frand()), FLOOD_S * 3.0f);
+    if (!was) damage_event(ti, EV_FLOOD, 0);
+    if ((section == HS_MID || section == HS_AFT) && frand() < 0.5f && t->speed_max > 0.41f) {
+        t->speed_max = fmaxf(t->speed_max - 0.2f, 0.4f);
+        damage_event(ti, EV_ENGINE, (int)(t->speed_max * 100.0f + 0.5f));
+    }
+    if (section == HS_STERN && frand() < 0.7f) {
+        if (t->jam_t <= 0.0f) { t->jam_rudder = t->rudder; damage_event(ti, EV_JAM, 0); }
+        t->jam_t = fmaxf(t->jam_t, JAM_S * 2.0f * (0.8f + 0.4f * frand()));
+    }
 }
 
 /* ---------------------------------------------------------------- over time */

@@ -80,6 +80,23 @@ typedef struct { float z, x, y; float facing; uint8_t gun, barrels, kind; } secm
 /* A mount on the ship. arc: +1 fires to port, -1 to starboard, 0 trains. */
 typedef struct { float z, x, y, facing; uint8_t gun, barrels; int8_t arc; } secmount_t;
 
+/* Torpedoes (src/torpedo.c). A torpedo type: its speed settings and the
+ * range at each, from NavWeaps, and its warhead. Type 93 burned oxygen and
+ * left almost no wake. */
+#define MAX_TT_SETS   3
+#define MAX_TT_MOUNTS 4
+typedef struct {
+    const char *name;             /* e.g. "Mark 15 Mod 0" */
+    float warhead_kg;
+    int   nset;
+    float kn[MAX_TT_SETS], range_m[MAX_TT_SETS];   /* fastest setting first */
+    bool  wakeless;
+} torptype_t;
+/* A launcher, in ship units (z along the hull, +x to port, y above the deck).
+ * x = 0: on the centreline, trains to either beam; otherwise on the beam,
+ * firing to its own side. */
+typedef struct { float z, x, y; uint8_t tubes; } ttmount_t;
+
 /* Light anti-aircraft guns (not yet in action: they need aircraft). */
 #define MAX_AA_GROUPS 4
 typedef struct { uint16_t guns; uint8_t per_mount; float caliber_mm; const char *name; } aagroup_t;
@@ -122,6 +139,10 @@ typedef struct {
     aagroup_t aa[MAX_AA_GROUPS];
     int   tt_tubes, tt_mounts;    /* torpedo tubes, and the launchers they are in */
     float tt_caliber_mm;
+    const torptype_t *torp;       /* surface ships' torpedoes, NULL if none */
+    ttmount_t tt[MAX_TT_MOUNTS];  /* the launchers, tt_mounts of them */
+    int   tt_spare;               /* reload torpedoes carried */
+    float tt_reload_min;          /* minutes (real) to reload the launchers, 0 = no reloads */
     float super_z0, super_z1, super_h;
     int   funnels;
     float funnel_z[2];
@@ -157,6 +178,7 @@ enum { TUR_OK, TUR_OUT, TUR_WRECKED };    /* a main turret: in action, knocked o
 typedef struct {
     uint16_t shots, hits;          /* main battery shells fired, and hits */
     uint16_t sec_shots, sec_hits;  /* secondary rounds fired, and hits */
+    uint8_t torps, torp_hits;      /* torpedoes launched, and hits */
     float dealt, taken;            /* damage done to enemies, and taken */
     uint8_t kills;                 /* enemy ships sunk (the last ship to hit her) */
 } battle_stats_t;
@@ -179,6 +201,8 @@ typedef struct {
     float stuck, backing;      /* seconds stopped against something, seconds left going astern */
     float sec_t;               /* seconds to the next secondary battery check */
     float aim_t, aim_yaw;      /* seconds to the next firing solution; its bearing (world) */
+    float tt_t;                /* seconds to the next torpedo check */
+    float evade_t, evade_h;    /* combing a torpedo's track: seconds left, and the heading */
     bool  aim_ok;              /* the target is in range */
 } ai_state_t;
 
@@ -199,6 +223,15 @@ typedef struct {
     float cur_elev;            /* actual barrel elevation */
     turret_t tur[MAX_TURRETS];
     float sec_reload[MAX_SEC_MOUNTS];   /* each secondary mount, seconds left */
+    /* torpedoes (torpedo.c) */
+    uint8_t tt_n[MAX_TT_MOUNTS];        /* torpedoes in each launcher's tubes */
+    float tt_reload_t;                  /* seconds until the empty launchers are reloaded, 0 = not reloading */
+    uint8_t tt_spare;                   /* reload torpedoes left */
+    uint8_t tt_set;                     /* speed setting chosen (index into torp->kn) */
+    bool  r_held, r_used;               /* R: held now; used with Z or the C buttons while held */
+    float torp_warn_t;                  /* a torpedo track seen heading for her: seconds it shows */
+    float torp_warn_rel;                /* its bearing from the bow */
+    float steady_t, steady_h;           /* seconds she has held her course (within 5 degrees), and that course */
     float hp;
     bool sinking;
     float sink_t;

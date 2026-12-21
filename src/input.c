@@ -8,6 +8,7 @@
 #include "render.h"
 #include "sim.h"
 #include "netplay.h"
+#include "torpedo.h"
 
 /* ---------------------------------------------------------------- input */
 
@@ -19,9 +20,22 @@ static void apply_pad(int si, joypad_buttons_t pr, joypad_buttons_t hd, joypad_i
 
     if (s->sinking) return;
 
-    /* Engine telegraph: C-up / C-down */
-    if (pr.c_up && s->telegraph < NUM_TELEGRAPH - 1) s->telegraph++;
-    if (pr.c_down && s->telegraph > 0) s->telegraph--;
+    /* R is also the torpedo shift: held with Z it launches torpedoes, with
+     * C-up / C-down it sets their speed. R pressed and let go on its own
+     * fires the secondaries. */
+    bool r_now = hd.r || pr.r, r_release = s->r_held && !r_now;
+    if (r_now && !s->r_held) s->r_used = false;
+    s->r_held = r_now;
+
+    if (r_now && s->c->torp) {
+        int ns = s->c->torp->nset;
+        if (pr.c_up && s->tt_set > 0)       { s->tt_set--; s->r_used = true; }   /* faster */
+        if (pr.c_down && s->tt_set < ns - 1) { s->tt_set++; s->r_used = true; }  /* slower, longer */
+    } else {
+        /* Engine telegraph: C-up / C-down */
+        if (pr.c_up && s->telegraph < NUM_TELEGRAPH - 1) s->telegraph++;
+        if (pr.c_down && s->telegraph > 0) s->telegraph--;
+    }
 
     /* Rudder: hold C-left / C-right; it eases back amidships when released.
      * Rudder +1 is starboard (right). */
@@ -58,12 +72,16 @@ static void apply_pad(int si, joypad_buttons_t pr, joypad_buttons_t hd, joypad_i
     if (pr.a && s->zoom < ZOOM_LEVELS) { s->zoom++; cancel_bullet_cam(s); }
     if (pr.b && s->zoom > 1)           { s->zoom--; cancel_bullet_cam(s); }
 
+    bool torp = pr.z && r_now, main = pr.z && !r_now, sec = r_release && !s->r_used;
+    if (torp) s->r_used = true;
     if (net_role == NET_CLIENT) {           /* the host fires for us */
-        if (pr.z) net_fire_count++;
-        if (pr.r) net_sec_count++;
+        if (main) net_fire_count++;
+        if (sec) net_sec_count++;
+        if (torp) net_torp_count++;
     } else {
-        if (pr.z) fire_main(si);
-        if (pr.r) fire_secondary(si);
+        if (main) fire_main(si);
+        if (sec) fire_secondary(si);
+        if (torp) launch_torpedoes(si, s->h + s->aim_rel);
     }
 }
 
@@ -93,8 +111,17 @@ void scripted_pad(int si, float t, float dt)
     if (tele_presses < 2 && t > 1.0f + tele_presses) { pr.c_up = 1; tele_presses++; }
 #endif
 
-    /* rudder: steer to keep the enemy about 70 degrees off the bow */
-    float brg = atan2f(e->x - s->x, e->z - s->z);
+    /* torpedoes: for 27 s in every 40 (early, before the enemy's own
+     * spread can arrive), hold R and swing the reticle onto the torpedo
+     * intercept, then press Z */
+    float tyaw, tdist;
+    int tset = 0;                                   /* fastest setting: least lead */
+    bool torp_phase = s->c->torp && torp_loaded(s) > 0 && fmodf(t, 40.0f) > 3.0f && fmodf(t, 40.0f) < 30.0f
+                      && torp_intercept(s, e, torp_speed(s->c, tset), &tyaw, &tdist) && tdist < torp_range(s->c, tset);
+
+    /* rudder: steer to keep the enemy (in the torpedo phase, the torpedo
+     * intercept, so the tubes bear) about 70 degrees off the bow */
+    float brg = torp_phase ? tyaw : atan2f(e->x - s->x, e->z - s->z);
     float side = wrap_angle(s->h - brg) >= 0.0f ? 1.0f : -1.0f;
     float want = wrap_angle(brg + side * 1.2f - s->h);
     {
@@ -113,16 +140,23 @@ void scripted_pad(int si, float t, float dt)
     float el = solve_lead(s, e, s->c->shell_speed, &px, &pz);
     float rel = wrap_angle(atan2f(px - s->x, pz - s->z) - s->h);
     float want_r = sqrtf((px - s->x) * (px - s->x) + (pz - s->z) * (pz - s->z));
+    if (torp_phase) { rel = wrap_angle(tyaw - s->h); want_r = s->aim_range; hd.r = 1; }
     float dx = wrap_angle(rel - s->aim_rel), dy = want_r - s->aim_range;
     in.stick_x = (int8_t)clampf(-dx * 300.0f, -80.0f, 80.0f);
     in.stick_y = (int8_t)clampf(dy * 0.6f, -80.0f, 80.0f);
 
     /* fire: Z every 1.5 s once roughly on target */
-    if (el >= 0.0f && fabsf(dx) < 0.03f && t - last_z > 1.5f) { pr.z = 1; last_z = t; }
-    if (fmodf(t, 9.0f) < dt) pr.r = 1;
+    if (torp_phase) {
+        if (s->tt_set > tset && fmodf(t, 1.0f) < dt) pr.c_up = 1;        /* R + C-up: faster setting */
+        else if (s->tt_set < tset && fmodf(t, 1.0f) < dt) pr.c_down = 1;
+        if (fabsf(dx) < 0.04f && fmodf(t, 40.0f) > 8.0f) pr.z = 1;
+    } else {
+        if (el >= 0.0f && fabsf(dx) < 0.03f && t - last_z > 1.5f) { pr.z = 1; last_z = t; }
+        if (fmodf(t, 9.0f) < dt) pr.r = 1;
+    }
 
     /* zoom: A steps in to level 7, then B steps back out, repeating */
-    if (s->cam_shell < 0 && s->cam_hold <= 0.0f && t - last_zoom > 1.2f) {
+    if (!torp_phase && s->cam_shell < 0 && s->cam_hold <= 0.0f && t - last_zoom > 1.2f) {
         float cyc = fmodf(t, 40.0f);
         if (cyc > 8.0f && cyc < 25.0f && s->zoom < 7) { pr.a = 1; last_zoom = t; }
         else if (cyc > 32.0f && s->zoom > 1)         { pr.b = 1; last_zoom = t; }

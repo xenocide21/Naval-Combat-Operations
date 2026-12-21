@@ -27,6 +27,17 @@ typedef struct {
     bool heard;        /* its incoming whistle has played (sound only) */
 } shell_t;
 
+typedef struct {
+    bool active;
+    uint8_t owner;
+    bool wakeless;
+    float x, z, h;     /* position and heading */
+    float v;           /* units/s */
+    float run, left;   /* distance run, and still to run, units */
+    float dmg;         /* warhead, kg */
+} torp_t;
+#define MAX_TORPS 48
+
 enum { P_SPLASH_BIG, P_SPLASH_SMALL, P_EXPLOSION, P_FLASH, P_DUST };
 typedef struct {
     bool active;
@@ -40,6 +51,7 @@ typedef struct {
 extern ship_t ships[MAX_SHIPS];
 extern shell_t shells[MAX_SHELLS];
 extern particle_t parts[MAX_PARTICLES];
+extern torp_t torps[MAX_TORPS];
 extern int num_ships;
 
 enum { ST_TITLE, ST_PLAY, ST_OVER };
