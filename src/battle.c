@@ -6,6 +6,7 @@
 #include "battle.h"
 #include "sim.h"
 #include "perf.h"
+#include "damage.h"
 
 /* ---------------------------------------------------------------- tables */
 
@@ -54,6 +55,7 @@ static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float
     s->target = -1;
     s->cam_target = -1;
     for (int i = 0; i < WAKE_POINTS; i++) s->wake_age[i] = 99.0f;
+    damage_reset(s);
     /* AI: no target yet, and ships take turns to think (not all on one frame) */
     int idx = (int)(s - ships);
     s->brain.last_target = -1;
@@ -114,6 +116,7 @@ void plan_fleets(int per_team, const int *human)
 /* Set up a battle from fleet_class. */
 void start_battle(int per_team)
 {
+    battle_time = 0.0f;
     memset(shells, 0, sizeof(shells));
     memset(parts, 0, sizeof(parts));
     num_players = 0;
@@ -182,6 +185,9 @@ void new_game(int per_team)
         ships[i].telegraph = TELEGRAPH_STOP; ships[i].speed_kn = 0.0f; ships[i].player = -1;
     }
     ships[0].player = 0; player_ship[0] = 0; num_players = 1;
+#ifdef SHOWFIRE
+    for (int i = 0; i < num_ships; i++) { ships[i].fire_t = 1e9f; ships[i].fire_z = ships[i].c->length * 0.1f; }
+#endif
 #endif
     winner = -1;
     paused = false;

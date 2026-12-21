@@ -7,6 +7,7 @@
 #include "sim.h"
 #include "netplay.h"
 #include "audio.h"
+#include "damage.h"
 
 /* ---------------------------------------------------------------- targets */
 
@@ -62,20 +63,38 @@ static void ship_local(const ship_t *s, float wx, float wz, float *lx, float *lz
     *lz = dx * sn + dz * c;
 }
 
-/* Is a world point inside a ship's hull/superstructure volume? */
+/* Is a world point inside the ship: her hull up to the deck, the deckhouse
+ * and bridge tower, the funnels or a main turret? The same shapes as her
+ * model (ships.c), so a shell on a flat trajectory that would pass over the
+ * deck misses, as it would have. */
 static bool ship_contains(const ship_t *s, float wx, float wy, float wz)
 {
     if (s->sinking && s->sink_t > 4.0f) return false;
-    if (wy > 6.0f || wy < -0.8f) return false;
-    float qx = wx - s->x, qz = wz - s->z, hl0 = s->c->length * 0.5f;
-    if (qx * qx + qz * qz > hl0 * hl0) return false;      /* quick reject */
+    const shipclass_t *c = s->c;
+    float top = c->deck_y + fmaxf(c->super_h, 3.4f * c->k);
+    if (wy > top || wy < -0.8f) return false;
+    float qx = wx - s->x, qz = wz - s->z, hl = c->length * 0.5f;
+    if (qx * qx + qz * qz > hl * hl) return false;      /* quick reject */
     float lx, lz;
     ship_local(s, wx, wz, &lx, &lz);
-    float hl = s->c->length * 0.5f;
     if (lz < -hl || lz > hl) return false;
-    float taper = lz > hl * 0.4f ? (hl - lz) / (hl * 0.6f) : 1.0f;
-    if (fabsf(lx) > s->c->beam * 0.5f * taper + 0.2f) return false;
-    return wy > -0.8f && wy < 6.0f;
+    float ax = fabsf(lx), hb = c->beam * 0.5f;
+    if (wy < c->deck_y) {                                 /* the hull, narrowing to the bow */
+        float taper = lz > hl * 0.4f ? (hl - lz) / (hl * 0.6f) : 1.0f;
+        return ax <= hb * taper + 0.2f;
+    }
+    float k = c->k, h1 = 1.4f * k, up = wy - c->deck_y;
+    if (lz >= c->super_z0 && lz <= c->super_z1 && ax <= hb * 0.7f && up < h1) return true;            /* deckhouse */
+    if (lz >= c->super_z1 - 1.8f * k && lz <= c->super_z1 - 0.3f * k && ax <= hb * 0.45f && up < c->super_h)
+        return true;                                                                                       /* bridge tower */
+    float fw = 0.55f * fmaxf(k, 0.6f), fd = 0.6f * fmaxf(k, 0.6f);
+    for (int f = 0; f < c->funnels; f++)
+        if (fabsf(lz - c->funnel_z[f]) <= fd && ax <= fw && up < 3.2f * k) return true;
+    for (int i = 0; i < c->nturrets; i++) {
+        const turret_def_t *td = &c->tur[i];
+        if (fabsf(lz - td->z) <= td->d * 0.5f && ax <= td->w * 0.5f && up < td->y + 0.75f * fmaxf(k, 0.5f)) return true;
+    }
+    return false;
 }
 
 static bool island_hit(float x, float y, float z, int *which)
@@ -127,7 +146,7 @@ static int spawn_shell(int owner, float x, float y, float z, float yaw, float el
 /* Armour: penetration falls from its point-blank value to 60% at the gun's
  * maximum range. A shell that can't get through the target's belt still
  * wrecks superstructure and does a quarter of its damage. */
-static float armour_factor(const shell_t *sh, const ship_t *target)
+float armour_factor(const shell_t *sh, const ship_t *target)
 {
     float dx = sh->x - sh->ox, dz = sh->z - sh->oz;
     return pen_at(sh->pen0, sqrtf(dx * dx + dz * dz), sh->maxr) >= target->c->belt_mm ? 1.0f : 0.25f;
@@ -176,6 +195,7 @@ void choose_targets(void)
 
 bool turret_on_target(const ship_t *s, int i)
 {
+    if (s->tur_state[i] != TUR_OK) return false;     /* knocked out or wrecked */
     const turret_def_t *td = &s->c->tur[i];
     float want = wrap_angle(s->aim_rel - td->facing);
     if (fabsf(want) > 2.6f) return false;          /* blocked by own superstructure */
@@ -217,7 +237,7 @@ int next_gun_to_fire(const ship_t *s)
     int loaded = -1;
     for (int k = 0; k < c->nguns; k++) {
         int g = (s->next_gun + k) % c->nguns;
-        if (s->tur[c->gun_tur[g]].reload[c->gun_bar[g]] > 0.0f) continue;
+        if (s->tur[c->gun_tur[g]].reload[c->gun_bar[g]] > 0.0f || s->tur_state[c->gun_tur[g]] != TUR_OK) continue;
         if (turret_on_target(s, c->gun_tur[g])) return g;
         if (loaded < 0) loaded = g;
     }
@@ -255,6 +275,7 @@ void fire_main(int si)
         spawn_particle(P_FLASH, bx, ty + 0.5f, bz);
         sfx_gun(si, bx, bz, c->caliber_mm, true);
         s->tur[i].reload[b] = c->main_reload;
+        s->st.shots++;
         if (idx >= 0 && s->player >= 0) consider_bullet_cam(si, idx, idx);
         return;
     }
@@ -304,6 +325,10 @@ void fire_secondary(int si)
         yaw[g] = atan2f(px - s->x, pz - s->z);
     }
     float sh = sinf(s->h), ch = cosf(s->h), y = c->deck_y + 0.6f;
+    /* Each mount's director has its own error: secondaries had simple fire
+     * control, and spread wider the longer the range. Drawn per mount, so a
+     * mount's shells fall together. Range errors become elevation errors
+     * (d(range)/range = 2 d(elev) / tan(2 elev), about d(elev)/elev). */
     for (int m = 0; m < c->nsec; m++) {
         const secmount_t *mt = &c->sec[m];
         const secgun_t *g = &c->sec_gun[mt->gun];
@@ -311,12 +336,16 @@ void fire_secondary(int si)
         if (!sec_bears(mt, wrap_angle(yaw[mt->gun] - s->h))) continue;
         float mx = s->x + ch * mt->x + sh * mt->z;      /* mount position, +x = port */
         float mz = s->z - sh * mt->x + ch * mt->z;
+        float rerr = srand1() * (0.015f + 0.06f * dist / g->maxr);     /* share of the range */
+        float m_elev = el[mt->gun] * (1.0f + rerr);
+        float m_yaw = yaw[mt->gun] + srand1() * (0.004f + 0.006f * dist / g->maxr);
         for (int b = 0; b < mt->barrels; b++) {
             float d_yaw = srand1() * 0.012f;
             float d_elev = srand1() * 0.006f;
-            spawn_shell(si, mx, y, mz, yaw[mt->gun] + d_yaw, el[mt->gun] + d_elev, g->speed, g->damage, false,
+            spawn_shell(si, mx, y, mz, m_yaw + d_yaw, m_elev + d_elev, g->speed, g->damage, false,
                         g->pen0, g->maxr);
         }
+        s->st.sec_shots += mt->barrels;
         s->sec_reload[m] = g->reload;
         sfx_gun(si, mx, mz, g->caliber_mm, false);
 #ifdef SIMCHECK
@@ -398,12 +427,14 @@ void update_ship(ship_t *s, float dt)
         s->sink_t += dt;
         s->speed_kn *= (1.0f - clampf(dt * 0.5f, 0.0f, 1.0f));
     } else {
-        float target = c->max_knots * TELEGRAPH_FRAC[s->telegraph];
+        float target = c->max_knots * TELEGRAPH_FRAC[s->telegraph] * s->speed_max * (s->flood_t > 0.0f ? 0.9f : 1.0f);
         float acc = 1.3f * dt;
         if (s->speed_kn < target) s->speed_kn = fminf(s->speed_kn + acc, target);
         else                      s->speed_kn = fmaxf(s->speed_kn - acc * 1.4f, target);
     }
 
+    damage_update(s, dt);
+    if (s->jam_t > 0.0f) s->rudder = s->jam_rudder;      /* steering gear jammed */
     float v = ship_speed_ups(s);
     float ox = s->x, oz = s->z;
     s->h = wrap_angle(s->h - s->rudder * v / c->turn_radius * dt);
@@ -443,12 +474,13 @@ void update_ship(ship_t *s, float dt)
 
     /* Turrets traverse toward the commanded bearing within their arcs. */
     for (int i = 0; i < c->nturrets; i++) {
+        for (int b = 0; b < c->tur[i].barrels; b++)
+            if (s->tur[i].reload[b] > 0.0f) s->tur[i].reload[b] -= dt;
+        if (s->tur_state[i] != TUR_OK) continue;      /* out of action: doesn't train */
         float want = clampf(wrap_angle(s->aim_rel - c->tur[i].facing), -2.6f, 2.6f);
         float step = c->turret_rate * dt;
         float d = want - s->tur[i].rel;
         s->tur[i].rel += clampf(d, -step, step);
-        for (int b = 0; b < c->tur[i].barrels; b++)
-            if (s->tur[i].reload[b] > 0.0f) s->tur[i].reload[b] -= dt;
     }
     float es = DEG2RAD(8.0f) * dt;
     s->cur_elev += clampf(s->aim_elev - s->cur_elev, -es, es);
@@ -533,10 +565,14 @@ void update_shells(float dt)
                 if (t == sh->owner || ships[t].team == ships[sh->owner].team) continue;
                 ship_t *target = &ships[t];
                 if (ship_contains(target, sh->x, sh->y, sh->z)) {
-                    if (!target->sinking && net_role != NET_CLIENT) {
-                        target->rumble_heavy = fmaxf(target->rumble_heavy, sh->big ? 0.45f : 0.2f);
-                        target->hp -= sh->dmg * armour_factor(sh, target);
-                        if (target->hp <= 0.0f) { target->hp = 0.0f; target->sinking = true; target->sink_t = 0.0f; }
+                    if (!target->sinking) {
+                        hit_feedback(t, sh);
+                        if (net_role != NET_CLIENT) {
+                            target->rumble_heavy = fmaxf(target->rumble_heavy, sh->big ? 0.45f : 0.2f);
+                            float lx, lz;
+                            ship_local(target, sh->x, sh->z, &lx, &lz);
+                            damage_hit(t, sh, lz);
+                        }
                     }
                     spawn_particle(P_EXPLOSION, sh->x, sh->y, sh->z);
                     sfx_impact(IMPACT_HIT, sh->x, sh->z, sh->big);

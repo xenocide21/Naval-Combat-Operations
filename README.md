@@ -29,6 +29,8 @@ Without a NetCart plugged in, the NetCart menu says so and the other two modes p
 - Collision warning: your course is projected 8 seconds ahead; a red arrow points toward a predicted collision with an island or ship (in the black area around the scope, or at the screen edge), with a countdown, blinking faster under 3 seconds
 - Rumble Pak: light pulses when a collision is under 3 seconds away; heavy rumble when you're hit, run aground or ram another ship
 - The main menu, the single-player setup and the pause screen show the controls on a controller diagram
+- Damage where the shell lands: hits are placed on the bow, forward turrets, midships, after turrets or stern, and a shell that gets through the belt can knock out a turret (wrecked if hit again before the crew repair it), damage the engines (lost speed), jam the steering gear or let the sea in; hits above the deck and shells that burst on the armour start fires. The crew put out fires, stop flooding and repair turrets and steering over time. Ships are hit only where their model is: the hull up to the deck, deckhouse, bridge, funnels and turrets
+- Battle feedback: a hit marker for your hits (HIT, or HIT - NO PENETRATION when the belt held), damage reports for your ship and your targets (B TURRET KNOCKED OUT, BISMARCK: ON FIRE...), a damage diagram of your hull by section, knocked-out turrets in red on the gun bars, flames and smoke on burning ships, and an after-battle report: each ship's hull left, main and secondary hits out of rounds fired, damage done and ships sunk, and how long the battle lasted
 - Computer-controlled ships fight like their captains would: each picks a target it can hurt, and a range from both ships' guns and armour (a stronger ship closes in, a weaker one keeps its distance). It steers to keep its guns bearing, zigzags when shells fall close, and keeps clear of islands, the map edge and its own ships. Its gunnery ranges in: the first salvos fall off target and walk in, with half salvos while ranging and full broadsides once on. Change course or speed and its solution is spoiled, so evasive steering pays off. It fires its secondaries whenever an enemy is in their reach
 - Sound: gunfire by calibre (distant guns rumble), shell whistle for enemy shells about to land near you, splashes, hits, sinking, engine and sea, menu sounds and an original menu theme. Sounds are placed by distance and bearing (panned in single view) and arrive late from far away, at the speed of sound. All sounds are made by `tools/gen_audio.py`
 
@@ -98,6 +100,7 @@ Recommended for testing: Ares, or real hardware via a flash cart. libdragon's Op
 | `src/main.c` | Start-up and the frame loop |
 | `src/battle.c` | Battle state (ships, shells, players) and setting up a battle |
 | `src/sim.c` | Ballistics, gunnery, hits and armour, ship movement, collisions, bullet cam |
+| `src/damage.c` | Hit locations, turrets, engines, steering, fires, flooding, repairs, battle statistics and damage reports |
 | `src/ai.c` | Computer-controlled ships: targets, range, steering, fire control |
 | `src/input.c` | Controller input, the AUTOTEST demo player, Rumble Pak |
 | `src/render.c` | 3D drawing and cameras |

@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include "netcart.h"
 
-#define NET_VERSION 6
+#define NET_VERSION 7
 #define NET_GAME_ID 0x4E434F31u     /* "NCO1": NetCart lists only lobbies of this game */
 
 /* The host runs the battle; guests send commands and show the host's state.

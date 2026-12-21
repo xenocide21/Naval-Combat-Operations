@@ -7,11 +7,13 @@
 #include <GL/gl_integration.h>
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include "hud.h"
 #include "render.h"
 #include "sim.h"
 #include "netplay.h"
 #include "perf.h"
+#include "damage.h"
 
 /* ---------------------------------------------------------------- 2D overlay */
 
@@ -81,7 +83,7 @@ static void draw_collision_warning(const ship_t *s, int left, int top, int w, in
     rdpq_set_prim_color(RGBA32(255, 40, 30, 255));
     rdpq_triangle(&TRIFMT_FILL, tip, b1, b2);
     rdpq_set_mode_standard();
-    rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - (w <= 160 ? 36 : 52), top + 52, w <= 160 ? "^02COLL %.1fs" : "^02COLLISION %.1fs", s->warn_t);
+    rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - (w <= 160 ? 36 : 52), top + (w <= 160 ? 52 : 62), w <= 160 ? "^02COLL %.1fs" : "^02COLLISION %.1fs", s->warn_t);
 }
 
 static void fill_circle(int cx, int cy, int r)
@@ -133,6 +135,56 @@ void draw_controls_panel(int ox, int oy)
     rdpq_text_printf(NULL, FONT_HUD, 168, ly + 20, "A/B ZOOM IN/OUT");
 }
 
+/* Damage diagram: the hull seen from the side, stern to bow (bow on the
+ * right), one block per section coloured by the damage it has taken; an
+ * orange mark over a fire, a blue line under flooding. 62 x 9 px at (x, y). */
+static void draw_damage_diagram(const ship_t *s, int x, int y)
+{
+    static const int W[NUM_SECTIONS] = { 10, 13, 14, 13, 10 };    /* bow .. stern */
+    float share = s->c->hp / NUM_SECTIONS;
+    int bx = x + 62;                                  /* drawn from the bow, leftward */
+    for (int k = 0; k < NUM_SECTIONS; k++) {
+        int w = W[k], x1 = bx, x0 = bx - w;
+        float f = s->sect_dmg[k] / share;
+        color_t c = f <= 0.01f ? RGBA32(70, 150, 80, 255) : f < 0.5f ? RGBA32(225, 205, 60, 255)
+                  : f < 1.0f   ? RGBA32(235, 130, 40, 255) : RGBA32(220, 45, 35, 255);
+        rdpq_set_mode_fill(c);
+        if (k == HS_BOW) {                            /* a pointed bow */
+            rdpq_fill_rectangle(x0, y + 2, x1 - 4, y + 7);
+            rdpq_fill_rectangle(x1 - 4, y + 3, x1 - 1, y + 7);
+        } else if (k == HS_STERN) {
+            rdpq_fill_rectangle(x0 + 1, y + 2, x1, y + 7);
+        } else {
+            rdpq_fill_rectangle(x0, y + 2, x1, y + 7);
+        }
+        bx = x0 - 1;
+    }
+    uint32_t ms = (uint32_t)(get_ticks_us() / 1000);
+    if (s->fire_t > 0.0f && ((ms / 150) & 1)) {
+        int sec = hull_section(s, s->fire_z), px = x + 62;
+        for (int k = 0; k < sec; k++) px -= W[k] + 1;
+        px -= W[sec] / 2;
+        rdpq_set_mode_fill(RGBA32(255, 140, 20, 255));
+        rdpq_fill_rectangle(px - 2, y, px + 2, y + 2);
+    }
+    if (s->flood_t > 0.0f) {
+        rdpq_set_mode_fill(RGBA32(60, 120, 255, 255));
+        rdpq_fill_rectangle(x + 8, y + 8, x + 54, y + 9);
+    }
+}
+
+/* Damage states that are still going on, as one short line. */
+static void damage_flags(const ship_t *s, char *out, int n, bool compact)
+{
+    int k = 0;
+    out[0] = 0;
+    if (s->fire_t > 0.0f)        k += snprintf(out + k, n - k, compact ? "FIRE " : "FIRE  ");
+    if (s->flood_t > 0.0f)       k += snprintf(out + k, n - k, compact ? "FLD " : "FLOODING  ");
+    if (s->jam_t > 0.0f)         k += snprintf(out + k, n - k, compact ? "JAM " : "RUDDER JAMMED  ");
+    if (s->speed_max < 0.99f && k < n)
+        snprintf(out + k, n - k, compact ? "E%d" : "ENGINES %d%%", (int)(s->speed_max * 100.0f + 0.5f));
+}
+
 static const char *TELEGRAPH_SHORT[NUM_TELEGRAPH] = {
     "FULL AST", "HALF AST", "STOP", "SLOW", "HALF", "STD", "FULL"
 };
@@ -175,6 +227,26 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
                                 brg, RAD2DEG(s->aim_elev), rng_km);
     }
 
+    /* damage: diagram, what is still burning/flooding/jammed, the latest report */
+    {
+        char flags[48];
+        damage_flags(s, flags, sizeof(flags), compact);
+        if (!compact) draw_damage_diagram(s, left + w - 76, top + 18);
+        rdpq_set_mode_standard();
+        if (flags[0]) rdpq_text_printf(NULL, FONT_HUD, L, top + (compact ? 32 : 36), "^02%s", flags);
+        if (s->ev_t > 0.0f && s->ev_text[0]) {
+            if (compact) rdpq_text_printf(NULL, FONT_HUD, L, top + 42, "%.22s", s->ev_text);
+            else         rdpq_text_printf(NULL, FONT_HUD, L, top + 48, "%s", s->ev_text);
+        }
+        /* hit marker: our shells striking home */
+        if (s->hitmark_t > 0.0f && !v->bullet) {
+            const char *hm = s->hitmark == 1 ? "^01HIT" : s->hitmark == 2 ? "HIT - NO PENETRATION" : "SEC HIT";
+            int len = s->hitmark == 1 ? 3 : (int)strlen(hm);
+            if (compact && s->hitmark == 2) { hm = "HIT NO PEN"; len = 10; }
+            rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - len * 4, top + h / 2 + (v->scope ? 22 : 30), "%s", hm);
+        }
+    }
+
     /* Gun bars: one per main turret, split into one segment per gun. Each
      * segment empties when its gun fires and refills over its reload.
      * Green = loaded and on the reticle, yellow = loaded but the turret is
@@ -192,6 +264,13 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
         for (int b = 0; b < nb; b++) {
             int sx = bx + b * (seg + 1);
             rdpq_fill_rectangle(sx, by0, sx + seg, by0 + BAR_H);
+        }
+        if (s->tur_state[i] != TUR_OK) {
+            /* out of action: dark red, filling as the crew repair it; wrecked: solid */
+            float frac = s->tur_state[i] == TUR_WRECKED ? 1.0f : 1.0f - clampf(s->tur_fix[i] / TURRET_FIX_S, 0.0f, 1.0f);
+            rdpq_set_mode_fill(RGBA32(150, 30, 25, 255));
+            rdpq_fill_rectangle(bx, by0, bx + (int)(frac * BAR_W + 0.5f), by0 + BAR_H);
+            continue;
         }
         for (int b = 0; b < nb; b++) {
             int sx = bx + b * (seg + 1);
@@ -214,8 +293,10 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
     rdpq_set_mode_standard();
     int ty = top + h - (compact ? 8 : 12);
     if (!compact) rdpq_text_printf(NULL, FONT_HUD, L, ty, "Z%d", s->zoom);
-    for (int i = 0; i < c->nturrets; i++)
-        rdpq_text_printf(NULL, FONT_HUD, BX0 + i * CELL, ty, "%c", c->turret_letters[i]);
+    for (int i = 0; i < c->nturrets; i++) {
+        if (s->tur_state[i] == TUR_OK) rdpq_text_printf(NULL, FONT_HUD, BX0 + i * CELL, ty, "%c", c->turret_letters[i]);
+        else rdpq_text_printf(NULL, FONT_HUD, BX0 + i * CELL, ty, "^02%c", s->tur_state[i] == TUR_WRECKED ? 'X' : c->turret_letters[i]);
+    }
     if (!compact && c->nsec > 0) {
         /* secondaries: out of range, ready (some mount loaded), or the
          * seconds until the first mount is loaded again */
@@ -236,16 +317,50 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
         rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 60, top + h / 2 + 24, "^02%s SINKING", c->short_name);
 }
 
+/* After the battle: the result, how long it lasted (real time, at 4x) and
+ * each ship's figures: hull left, main battery and secondary hits out of
+ * rounds fired, damage done (hit points x10) and ships sunk (K). Your ship
+ * is in yellow. */
+static void draw_battle_report(void)
+{
+    rdpq_set_mode_fill(RGBA32(8, 14, 28, 255));
+    rdpq_fill_rectangle(0, 0, 320, 240);
+    rdpq_set_mode_standard();
+    const char *msg = winner == 0 ? "VICTORY: ALLIES" : winner == 1 ? "VICTORY: AXIS" : "BOTH FLEETS LOST: DRAW";
+    rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(msg) * 4, 38, "^01%s", msg);
+    int mins = (int)(battle_time * 4.0f / 60.0f + 0.5f);       /* time runs 4x */
+    rdpq_text_printf(NULL, FONT_HUD, 160 - 64, 50, "BATTLE %d MINUTES", mins);
+    rdpq_text_printf(NULL, FONT_HUD, 14, 66, "SHIP       HULL  MAIN    SEC    DMG  K");
+    int y = 76;
+    for (int team = 0; team < 2; team++) {
+        rdpq_text_printf(NULL, FONT_HUD, 14, y, "^01%s", team ? "AXIS" : "ALLIES");
+        y += 10;
+        for (int i = 0; i < num_ships; i++) {
+            const ship_t *s = &ships[i];
+            if (s->team != team) continue;
+            char hull[8];
+            if (s->sinking) snprintf(hull, sizeof(hull), "SUNK");
+            else snprintf(hull, sizeof(hull), "%3d%%", (int)(100.0f * s->hp / s->c->hp + 0.5f));
+            bool you = false;
+            for (int p = 0; p < num_players; p++) if (player_ship[p] == i) you = true;
+            rdpq_text_printf(NULL, FONT_HUD, 14, y, "%s%-10.10s %4s %3d/%-4d%3d/%-4d%4d %d",
+                             you ? "^01" : "", s->c->short_name, hull,
+                             s->st.hits, s->st.shots, s->st.sec_hits, s->st.sec_shots,
+                             (int)(s->st.dealt * 10.0f + 0.5f), s->st.kills);
+            y += 10;
+        }
+        y += 4;
+    }
+    const char *next = net_role == NET_CLIENT ? "WAITING FOR THE HOST" :
+                       net_role == NET_HOST ? "PRESS START: BATTLE SETUP" : "PRESS START: MENU";
+    rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(next) * 4, 226, "%s", next);
+}
+
 static void draw_center_text(void)
 {
     net_draw_message();
     if (game_state == ST_OVER) {
-        const char *msg = winner == 0 ? "VICTORY: ALLIES"
-                        : winner == 1 ? "VICTORY: AXIS" : "BOTH FLEETS LOST: DRAW";
-        rdpq_text_printf(NULL, FONT_HUD, 160 - 80, 108, "^01%s", msg);
-        const char *next = net_role == NET_CLIENT ? "WAITING FOR THE HOST" :
-                           net_role == NET_HOST ? "PRESS START: BATTLE SETUP" : "PRESS START: MENU";
-        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(next) * 4, 124, "%s", next);
+        draw_battle_report();
     } else if (paused) {
         rdpq_set_mode_fill(RGBA32(10, 18, 32, 255));
         rdpq_fill_rectangle(0, 20, 320, 220);

@@ -9,6 +9,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "damage.h"
 #include "sim.h"
 #include "perf.h"
 
@@ -283,6 +284,23 @@ static void draw_effects(const float eye[3], const cull_t *cull)
             glColor3f(0.55f, 0.48f, 0.35f);
             bb_quad(p->x, p->y, p->z, rx, rz, -s, s, -0.5f, 1.5f);
             break; }
+        }
+    }
+    /* fires aboard: flickering flames and a column of smoke leaning downwind */
+    for (int i = 0; i < num_ships; i++) {
+        const ship_t *s = &ships[i];
+        if (s->fire_t <= 0.0f || s->sinking) continue;
+        float fx = s->x + sinf(s->h) * s->fire_z, fz = s->z + cosf(s->h) * s->fire_z;
+        if (!cull_visible(cull, fx, fz, 12.0f)) continue;
+        float y = s->c->deck_y + 0.3f;
+        float fl = 0.8f + 0.25f * sinf(battle_time * 23.0f + i) + 0.15f * sinf(battle_time * 37.0f);
+        glColor3f(1.0f, 0.45f + 0.2f * fl, 0.08f);
+        bb_quad(fx, y, fz, rx, rz, -0.9f * fl, 0.9f * fl, 0.0f, 1.6f * fl);
+        for (int k = 0; k < 4; k++) {
+            float g = 0.16f + 0.05f * k;
+            glColor3f(g, g, g * 1.05f);
+            float sy = y + 1.2f + k * 2.2f, w = 0.9f + 0.45f * k, drift = k * 1.1f;
+            bb_quad(fx + drift, sy, fz + drift * 0.4f, rx, rz, -w, w, 0.0f, 2.4f);
         }
     }
     glEnd();

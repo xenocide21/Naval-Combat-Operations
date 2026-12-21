@@ -1,0 +1,204 @@
+/*
+ * Naval Combat Operations - damage: hit locations, turrets, engines,
+ * steering, fires, flooding, repairs, battle statistics and damage reports.
+ *
+ * The figures are game figures (time runs 4x), but the kinds of damage are
+ * the ones that decided real gun battles: Bismarck's forward turrets were
+ * knocked out by Rodney and King George V, Prince of Wales had turrets
+ * jammed at the Denmark Strait, and fires and flooding wore ships down
+ * between hits while their crews fought them.
+ */
+#include <stdio.h>
+#include <string.h>
+#include "damage.h"
+#include "sim.h"
+#include "netplay.h"
+
+float battle_time;
+
+/* crew repair times, game seconds */
+#define FIRE_S         30.0f
+#define FLOOD_S        25.0f
+#define JAM_S          22.0f
+/* damage per second while burning or flooding, as a share of full hit points */
+#define FIRE_DPS       0.0012f
+#define FLOOD_DPS      0.0015f
+
+void damage_reset(ship_t *s)
+{
+    for (int i = 0; i < MAX_TURRETS; i++) { s->tur_state[i] = TUR_OK; s->tur_fix[i] = 0.0f; }
+    for (int k = 0; k < NUM_SECTIONS; k++) s->sect_dmg[k] = 0.0f;
+    s->speed_max = 1.0f;
+    s->fire_t = s->flood_t = s->jam_t = 0.0f;
+    s->last_hit_by = -1;
+    memset(&s->st, 0, sizeof(s->st));
+    s->hitmark_t = 0.0f; s->ev_t = 0.0f; s->ev_text[0] = 0;
+}
+
+int hull_section(const ship_t *s, float lz)
+{
+    float f = lz / (s->c->length * 0.5f);
+    return f > 0.6f ? HS_BOW : f > 0.15f ? HS_FORE : f > -0.3f ? HS_MID : f > -0.7f ? HS_AFT : HS_STERN;
+}
+
+/* ---------------------------------------------------------------- reports */
+
+static void say(ship_t *s, const char *text)
+{
+    if (s->player < 0) return;                       /* only players read reports */
+    snprintf(s->ev_text, sizeof(s->ev_text), "%s", text);
+    s->ev_t = 3.5f;
+}
+
+#ifdef AISIM
+int aisim_events[EV_SUNK + 1];       /* tools/aisim counts the reports */
+#endif
+void damage_event(int si, int ev, int param)
+{
+    ship_t *s = &ships[si];
+#ifdef AISIM
+    aisim_events[ev]++;
+#endif
+    char own[36], foe[36];
+    char tl = (param >= 0 && param < s->c->nturrets) ? s->c->turret_letters[param] : '?';
+    own[0] = foe[0] = 0;
+    switch (ev) {
+    case EV_TUR_OUT:     snprintf(own, 36, "^02%c TURRET KNOCKED OUT", tl); snprintf(foe, 36, "^01%s: %c TURRET OUT", s->c->short_name, tl); break;
+    case EV_TUR_WRECKED: snprintf(own, 36, "^02%c TURRET WRECKED", tl);     snprintf(foe, 36, "^01%s: %c TURRET WRECKED", s->c->short_name, tl); break;
+    case EV_TUR_BACK:    snprintf(own, 36, "%c TURRET BACK IN ACTION", tl); break;
+    case EV_FIRE:        snprintf(own, 36, "^02FIRE ABOARD");               snprintf(foe, 36, "^01%s: ON FIRE", s->c->short_name); break;
+    case EV_FIRE_OUT:    snprintf(own, 36, "FIRE PUT OUT"); break;
+    case EV_FLOOD:       snprintf(own, 36, "^02FLOODING");                  snprintf(foe, 36, "^01%s: FLOODING", s->c->short_name); break;
+    case EV_FLOOD_OK:    snprintf(own, 36, "FLOODING UNDER CONTROL"); break;
+    case EV_ENGINE:      snprintf(own, 36, "^02ENGINE ROOM HIT: %d%% SPEED", param);
+                         snprintf(foe, 36, "^01%s: ENGINES HIT", s->c->short_name); break;
+    case EV_JAM:         snprintf(own, 36, "^02STEERING GEAR JAMMED");      snprintf(foe, 36, "^01%s: STEERING JAMMED", s->c->short_name); break;
+    case EV_JAM_OK:      snprintf(own, 36, "STEERING REPAIRED"); break;
+    case EV_SUNK:        snprintf(foe, 36, "^01%s SUNK", s->c->short_name); break;
+    }
+    if (own[0]) say(s, own);
+    if (foe[0] && s->last_hit_by >= 0 && s->last_hit_by < num_ships) say(&ships[s->last_hit_by], foe);
+}
+
+/* ---------------------------------------------------------------- hits */
+
+bool hit_feedback(int ti, const shell_t *sh)
+{
+    ship_t *t = &ships[ti];
+    bool pen = armour_factor(sh, t) >= 1.0f;
+    t->last_hit_by = sh->owner;
+    ship_t *o = &ships[sh->owner];
+    if (sh->big) {
+        o->hitmark = pen ? 1 : 2;
+        o->hitmark_t = 1.0f;
+    } else if (o->hitmark_t <= 0.0f || o->hitmark == 3) {   /* a main battery hit isn't hidden by a secondary one */
+        o->hitmark = 3;
+        o->hitmark_t = 0.5f;
+    }
+    return pen;
+}
+
+/* Take hit points off ship ti, keeping the statistics; sinks her at zero. */
+static void take_damage(int ti, float dmg, int section)
+{
+    ship_t *t = &ships[ti];
+    if (t->sinking || dmg <= 0.0f) return;
+    if (dmg > t->hp) dmg = t->hp;
+    t->hp -= dmg;
+    t->sect_dmg[section] += dmg;
+    t->st.taken += dmg;
+    int by = t->last_hit_by;
+    if (by >= 0 && by < num_ships) ships[by].st.dealt += dmg;
+    if (t->hp <= 0.0f) {
+        t->hp = 0.0f; t->sinking = true; t->sink_t = 0.0f;
+        if (by >= 0 && by < num_ships) ships[by].st.kills++;
+        damage_event(ti, EV_SUNK, 0);
+    }
+}
+
+static void start_fire(int ti, float lz)
+{
+    ship_t *t = &ships[ti];
+    bool was = t->fire_t > 0.0f;
+    t->fire_t = fminf(t->fire_t + FIRE_S * (0.7f + 0.6f * frand()), FIRE_S * 2.0f);
+    if (!was) { t->fire_z = lz; damage_event(ti, EV_FIRE, 0); }
+}
+
+void damage_hit(int ti, const shell_t *sh, float lz)
+{
+    ship_t *t = &ships[ti];
+    const shipclass_t *c = t->c;
+    if (t->sinking) return;
+    float af = armour_factor(sh, t);
+    bool pen = af >= 1.0f;
+    float k = sh->big ? 1.0f : 0.5f;                 /* secondary shells do less beyond their damage */
+    int section = hull_section(t, lz);
+    if (sh->owner >= 0 && sh->owner < num_ships) {
+        if (sh->big) ships[sh->owner].st.hits++; else ships[sh->owner].st.sec_hits++;
+    }
+    take_damage(ti, sh->dmg * af, section);
+    if (t->sinking) return;
+
+    /* a turret where the shell struck */
+    for (int i = 0; i < c->nturrets; i++) {
+        const turret_def_t *td = &c->tur[i];
+        if (fabsf(lz - td->z) > td->d * 0.5f + 1.0f) continue;
+        if (t->tur_state[i] == TUR_WRECKED) break;
+        float p = pen ? 0.4f * k : 0.1f * k;         /* through the armour; or jammed by a hit that wasn't */
+        if (t->tur_state[i] == TUR_OUT) {
+            if (pen && frand() < 0.5f * k) { t->tur_state[i] = TUR_WRECKED; damage_event(ti, EV_TUR_WRECKED, i); }
+        } else if (frand() < p) {
+            t->tur_state[i] = TUR_OUT;
+            t->tur_fix[i] = TURRET_FIX_S * (0.8f + 0.4f * frand());
+            damage_event(ti, EV_TUR_OUT, i);
+        }
+        break;
+    }
+    if (pen && section == HS_MID && frand() < 0.3f * k && t->speed_max > 0.41f) {
+        t->speed_max = fmaxf(t->speed_max - 0.15f, 0.4f);
+        damage_event(ti, EV_ENGINE, (int)(t->speed_max * 100.0f + 0.5f));
+    }
+    if (pen && section == HS_STERN && frand() < 0.25f * k && t->jam_t <= 0.0f) {
+        t->jam_t = JAM_S * (0.8f + 0.4f * frand());
+        t->jam_rudder = t->rudder;
+        damage_event(ti, EV_JAM, 0);
+    }
+    /* low hits let the sea in; high ones, and shells that burst on the armour, start fires */
+    if (pen && sh->y < c->deck_y * 0.5f && frand() < 0.5f * k) {
+        bool was = t->flood_t > 0.0f;
+        t->flood_t = fminf(t->flood_t + FLOOD_S * (0.8f + 0.4f * frand()), FLOOD_S * 2.0f);
+        if (!was) damage_event(ti, EV_FLOOD, 0);
+    }
+    if ((sh->y > c->deck_y || !pen) && frand() < (sh->big ? 0.3f : 0.1f))
+        start_fire(ti, lz);
+}
+
+/* ---------------------------------------------------------------- over time */
+
+void damage_update(ship_t *s, float dt)
+{
+    int si = (int)(s - ships);
+    if (s->hitmark_t > 0.0f) s->hitmark_t -= dt;
+    if (s->ev_t > 0.0f) s->ev_t -= dt;
+    if (s->sinking) { s->fire_t = s->flood_t = s->jam_t = 0.0f; return; }
+    if (net_role == NET_CLIENT) return;              /* the host's STATE carries the rest */
+    for (int i = 0; i < s->c->nturrets; i++) {
+        if (s->tur_state[i] != TUR_OUT) continue;
+        s->tur_fix[i] -= dt;
+        if (s->tur_fix[i] <= 0.0f) { s->tur_state[i] = TUR_OK; damage_event(si, EV_TUR_BACK, i); }
+    }
+    if (s->fire_t > 0.0f) {
+        take_damage(si, s->c->hp * FIRE_DPS * dt, hull_section(s, s->fire_z));
+        s->fire_t -= dt;
+        if (s->fire_t <= 0.0f && !s->sinking) { s->fire_t = 0.0f; damage_event(si, EV_FIRE_OUT, 0); }
+    }
+    if (s->flood_t > 0.0f && !s->sinking) {
+        take_damage(si, s->c->hp * FLOOD_DPS * dt, HS_MID);
+        s->flood_t -= dt;
+        if (s->flood_t <= 0.0f && !s->sinking) { s->flood_t = 0.0f; damage_event(si, EV_FLOOD_OK, 0); }
+    }
+    if (s->jam_t > 0.0f) {
+        s->jam_t -= dt;
+        if (s->jam_t <= 0.0f) { s->jam_t = 0.0f; damage_event(si, EV_JAM_OK, 0); }
+    }
+}

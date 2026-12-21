@@ -24,6 +24,10 @@ endif
 ifeq ($(SHOWCLOSE),1)
   CFLAGS += -DSHOWCLOSE
 endif
+# SHOWFIRE=1 (with SHOWCASE): every ship on show is on fire, to check the flames and smoke
+ifeq ($(SHOWFIRE),1)
+  CFLAGS += -DSHOWFIRE
+endif
 ifneq ($(SHOWMASK),)
   CFLAGS += -DSHOWMASK=$(SHOWMASK)
 endif

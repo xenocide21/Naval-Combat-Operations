@@ -35,6 +35,7 @@
 #include "netplay.h"
 #include "perf.h"
 #include "audio.h"
+#include "damage.h"
 
 /* frame timing and profiler (perf.h) */
 bool show_perf = false;
@@ -212,6 +213,7 @@ int main(void)
                     update_rumble(&ships[player_ship[p]], (joypad_port_t)p, dt, !ships[player_ship[p]].ai);
                 prof_begin();
                 update_shells(dt);
+                if (game_state == ST_PLAY) battle_time += dt;
                 prof_mark(PF_SHL);
                 update_bullet_cams();
 

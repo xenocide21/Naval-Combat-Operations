@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Battle feedback and damage:
+  - Hits land somewhere: bow, forward turrets, midships, after turrets or stern. A shell through the belt can knock out the turret it strikes (40 s to repair; wrecked if hit again meanwhile), hit the engine rooms (15% less speed each time, down to 40%), jam the steering gear (rudder stuck for about 20 s) or, low on the hull, start flooding. Hits above the deck and shells that burst on the armour start fires. Fires and flooding do damage until the crew get them under control
+  - Hit marker: HIT, HIT - NO PENETRATION, or SEC HIT
+  - Damage reports for your ship (red) and the ships you hit (yellow)
+  - A damage diagram of your hull by section at the top right, with fire and flooding marks; a line of what is still burning, flooding or jammed and your engines' state; knocked-out turrets in red on the gun bars, wrecked ones as X
+  - Flames and smoke on burning ships
+  - After the battle, a report of every ship: hull left, main battery and secondary hits out of rounds fired, damage done, ships sunk, and the battle's length
+- Ships are hit only where their model is (hull up to the deck, deckhouse, bridge tower, funnels, turrets), not anywhere in a box 60 m tall over the whole hull. Shells on flat trajectories that would pass over the deck now miss, so short-range fire is no longer nearly certain to hit. Main battery hit rates in AI battles fell from 6-8% to 3-6%, close to the real figures of the war; battles last about a third longer
+- Secondaries have realistic fire control: each mount's salvo has its own error, larger at long range. Their hit rate fell from about 45% to 5-15%
+- Network version 7: STATE carries each ship's damage (turrets, engines, fire, flooding, steering, sections), the battle time, and on the result screen the battle report's figures
+- Test builds: `SHOWFIRE=1` (with `SHOWCASE`) sets every ship on show on fire. `tools/aisim` counts damage reports per battle and takes `-d KM` to start the fleets closer
 - AI rework. Each computer ship now:
   - chooses its target by what it can do to it (can its shells get through her belt at this range?), how damaged she is, and whether she is shooting at it, and sticks with it unless a much better one turns up
   - chooses a range to fight at from both ships' guns and armour: a ship that outguns its target closes in, a weaker one keeps its distance

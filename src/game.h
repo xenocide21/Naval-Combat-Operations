@@ -151,6 +151,16 @@ typedef struct {
     float reload[MAX_BARRELS];    /* each gun's reload, seconds left */
 } turret_t;
 
+/* Damage (src/damage.c). Hull sections, bow to stern. */
+enum { HS_BOW, HS_FORE, HS_MID, HS_AFT, HS_STERN, NUM_SECTIONS };
+enum { TUR_OK, TUR_OUT, TUR_WRECKED };    /* a main turret: in action, knocked out (being repaired), wrecked */
+typedef struct {
+    uint16_t shots, hits;          /* main battery shells fired, and hits */
+    uint16_t sec_shots, sec_hits;  /* secondary rounds fired, and hits */
+    float dealt, taken;            /* damage done to enemies, and taken */
+    uint8_t kills;                 /* enemy ships sunk (the last ship to hit her) */
+} battle_stats_t;
+
 /* A computer-controlled ship's state (src/ai.c). */
 typedef struct {
     float think;               /* seconds to the next navigation check */
@@ -198,6 +208,21 @@ typedef struct {
     int zoom;                  /* 1..10 */
     bool ai;
     ai_state_t brain;
+    /* damage (damage.c) */
+    uint8_t tur_state[MAX_TURRETS];   /* TUR_OK, TUR_OUT, TUR_WRECKED */
+    float tur_fix[MAX_TURRETS];       /* seconds until a knocked-out turret is back in action */
+    float sect_dmg[NUM_SECTIONS];     /* damage taken in each section */
+    float speed_max;                  /* fraction of full speed the engines can still make */
+    float fire_t, fire_z;             /* seconds the fire still burns, and where (along the hull, units) */
+    float flood_t;                    /* seconds until the flooding is under control */
+    float jam_t, jam_rudder;          /* steering gear: seconds jammed, and the rudder it is stuck at */
+    int   last_hit_by;                /* the last enemy ship to hit her, or -1 */
+    battle_stats_t st;
+    /* feedback for the player commanding this ship (HUD) */
+    float hitmark_t;                  /* seconds the hit marker still shows */
+    uint8_t hitmark;                  /* main battery hit: 1 = through her armour, 2 = not; 3 = secondary hit */
+    char  ev_text[36];                /* the latest damage report */
+    float ev_t;                       /* seconds it still shows */
     int   next_gun;            /* next gun in the firing rotation (index into c->gun_tur) */
     /* bullet cam: follow a shell predicted to hit, then hold on the impact */
     /* collision warning: predicted contact with an island or ship */

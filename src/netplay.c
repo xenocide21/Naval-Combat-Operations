@@ -10,6 +10,7 @@
 #include "menu.h"
 #include "hud.h"
 #include "audio.h"
+#include "damage.h"
 
 int net_role = NET_OFF;
 uint8_t net_fire_count, net_sec_count;
@@ -217,6 +218,26 @@ static void net_send_state(void)
         for (int m = 0; m < s->c->nsec; m++)          /* each secondary mount, 1/20 s */
             pk_u8(&p, (unsigned)clampf(s->sec_reload[m] * 20.0f + 0.5f, 0.0f, 255.0f));
         pk_u8(&p, s->telegraph); pk_u8(&p, s->sinking); pk_u8(&p, s->next_gun); pk_u8(&p, (uint8_t)(s->target & 0xFF));
+        /* damage */
+        unsigned ts = 0;
+        for (int t = 0; t < MAX_TURRETS; t++) ts |= (unsigned)(s->tur_state[t] & 3) << (t * 2);
+        pk_u16(&p, ts);
+        for (int t = 0; t < MAX_TURRETS; t++) pk_u8(&p, (unsigned)clampf(s->tur_fix[t] + 0.5f, 0.0f, 255.0f));
+        pk_u8(&p, (unsigned)clampf(s->speed_max * 255.0f + 0.5f, 0.0f, 255.0f));
+        pk_u8(&p, (s->fire_t > 0.0f) | (s->flood_t > 0.0f) << 1 | (s->jam_t > 0.0f) << 2);
+        pk_u8(&p, (uint8_t)(int8_t)clampf(s->jam_rudder * 127.0f, -127.0f, 127.0f));
+        pk_u8(&p, (uint8_t)(int8_t)clampf(s->fire_z / (s->c->length * 0.5f) * 127.0f, -127.0f, 127.0f));
+        for (int k = 0; k < NUM_SECTIONS; k++)
+            pk_u8(&p, (unsigned)clampf(s->sect_dmg[k] / (s->c->hp / NUM_SECTIONS) * 100.0f + 0.5f, 0.0f, 255.0f));
+        pk_u8(&p, (uint8_t)(s->last_hit_by & 0xFF));
+    }
+    pk_f32(&p, battle_time);
+    if (game_state == ST_OVER) {                  /* the battle report's figures */
+        for (int i = 0; i < num_ships; i++) {
+            const battle_stats_t *st = &ships[i].st;
+            pk_u16(&p, st->shots); pk_u16(&p, st->hits); pk_u16(&p, st->sec_shots); pk_u16(&p, st->sec_hits);
+            pk_f32(&p, st->dealt); pk_f32(&p, st->taken); pk_u8(&p, st->kills);
+        }
     }
     net_send(NET_BROADCAST, p.b, p.n);
 }
@@ -240,6 +261,40 @@ static void net_client_apply_state(rd_t *r)
         float sec[MAX_SEC_MOUNTS];
         for (int m = 0; m < s->c->nsec; m++) sec[m] = rd_u8(r) / 20.0f;
         unsigned tele = rd_u8(r), sinking = rd_u8(r), ng = rd_u8(r), tgt = rd_u8(r);
+        unsigned ts = rd_u16(r);
+        float fix[MAX_TURRETS];
+        for (int t = 0; t < MAX_TURRETS; t++) fix[t] = rd_u8(r);
+        float smax = rd_u8(r) / 255.0f;
+        unsigned flags = rd_u8(r);
+        float jam_rud = (int8_t)rd_u8(r) / 127.0f, fire_z = (int8_t)rd_u8(r) / 127.0f * s->c->length * 0.5f;
+        float sect[NUM_SECTIONS];
+        for (int k = 0; k < NUM_SECTIONS; k++) sect[k] = rd_u8(r) / 100.0f * (s->c->hp / NUM_SECTIONS);
+        unsigned lhb = rd_u8(r);
+        /* damage: take the host's figures and report what changed */
+        s->last_hit_by = lhb < (unsigned)num_ships ? (int)lhb : -1;
+        for (int t = 0; t < MAX_TURRETS; t++) {
+            unsigned st = (ts >> (t * 2)) & 3, was = s->tur_state[t];
+            if (st != was && t < s->c->nturrets) {
+                if (st == TUR_OUT && was == TUR_OK) damage_event(i, EV_TUR_OUT, t);
+                else if (st == TUR_WRECKED) damage_event(i, EV_TUR_WRECKED, t);
+                else if (st == TUR_OK) damage_event(i, EV_TUR_BACK, t);
+            }
+            s->tur_state[t] = (uint8_t)st;
+            s->tur_fix[t] = fix[t];
+        }
+        if (smax < s->speed_max - 0.02f) damage_event(i, EV_ENGINE, (int)(smax * 100.0f + 0.5f));
+        s->speed_max = smax;
+        bool fire = flags & 1, flood = flags & 2, jam = flags & 4;
+        if (!sinking) {
+            if (fire != (s->fire_t > 0.0f)) damage_event(i, fire ? EV_FIRE : EV_FIRE_OUT, 0);
+            if (flood != (s->flood_t > 0.0f)) damage_event(i, flood ? EV_FLOOD : EV_FLOOD_OK, 0);
+            if (jam != (s->jam_t > 0.0f)) damage_event(i, jam ? EV_JAM : EV_JAM_OK, 0);
+        }
+        s->fire_t = fire ? 1.0f : 0.0f; s->fire_z = fire_z;
+        s->flood_t = flood ? 1.0f : 0.0f;
+        s->jam_t = jam ? 1.0f : 0.0f; s->jam_rudder = jam_rud;
+        for (int k = 0; k < NUM_SECTIONS; k++) s->sect_dmg[k] = sect[k];
+        if (sinking && !s->sinking) damage_event(i, EV_SUNK, 0);
         /* ease toward the host's position; jump if far off */
         float ex = x - s->x, ez = z - s->z;
         if (ex * ex + ez * ez > 8.0f * 8.0f) { s->x = x; s->z = z; s->h = h; }
@@ -259,6 +314,14 @@ static void net_client_apply_state(rd_t *r)
             s->rudder = rud;
             s->aim_rel = arel; s->aim_elev = aelev;
             s->target = (tgt < (unsigned)num_ships) ? (int)tgt : -1;
+        }
+    }
+    battle_time = rd_f32(r);
+    if (gs == ST_OVER) {
+        for (int i = 0; i < n; i++) {
+            battle_stats_t *st = &ships[i].st;
+            st->shots = rd_u16(r); st->hits = rd_u16(r); st->sec_shots = rd_u16(r); st->sec_hits = rd_u16(r);
+            st->dealt = rd_f32(r); st->taken = rd_f32(r); st->kills = rd_u8(r);
         }
     }
     if (gs == ST_OVER && game_state == ST_PLAY) { game_state = ST_OVER; winner = win; }

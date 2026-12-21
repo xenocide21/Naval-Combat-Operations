@@ -39,6 +39,8 @@ int nearest_enemy(const ship_t *s, float x, float z);
 void choose_targets(void);
 
 /* ---- weapons ---- */
+/* 1 if the shell gets through the target's belt where it is now, else 0.25 */
+float armour_factor(const shell_t *sh, const ship_t *target);
 void spawn_particle(int type, float x, float y, float z);
 bool turret_on_target(const ship_t *s, int i);
 void consider_bullet_cam(int si, int first_new, int last_new);

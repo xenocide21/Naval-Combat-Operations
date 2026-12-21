@@ -47,7 +47,7 @@ other modes play as usual.
 ## NetCart and ROM tag
 
 - **Game ID:** the game sets GAME_ID to 0x4E434F31 ("NCO1") and GAME_VER to
-  its network version (6). NetCart lists only lobbies with the same ID and
+  its network version (7). NetCart lists only lobbies with the same ID and
   refuses joins with a different version.
 - **Detection:** at boot the driver writes the unlock key and reads the ID
   register. Without a NetCart the bus floats and the ID never matches.
@@ -65,11 +65,11 @@ Byte 0 is the packet type. Numbers are big-endian, and `f32` is an IEEE float.
 
 | Type | Direction | Body |
 |---|---|---|
-| `G` START | host → all | version u8 (6), ships per team u8, peers mask u8, map u8, then one class index u8 per ship (Allied fleet first) |
+| `G` START | host → all | version u8 (7), ships per team u8, peers mask u8, map u8, then one class index u8 per ship (Allied fleet first) |
 | `P` PICK | guest → host, 4 per second in battle setup | class index u8, confirmed u8, setup round u8 |
 | `U` SETUP | host → all, 4 per second in battle setup | setup round u8, map u8, confirmed mask u8, then a class index u8 per seat |
 | `C` COMMAND | guest → host, every frame | telegraph u8, rudder f32, aim bearing f32, aim elevation f32, fire count u8, secondary count u8 |
-| `S` STATE | host → all, 15 per second | seq u16, game state u8, winner u8, ship count u8, then per ship: x, z, heading, speed, rudder, hp, sink time, gun elevation, aim bearing, aim elevation (f32 each), turret bearings (f32 per turret slot, 5), each main gun's reload (u8 per gun of the ship's class, in 1/20 s), each secondary mount's reload (u8 per mount of the ship's class, in 1/20 s), telegraph u8, sinking u8, next gun u8, target u8 |
+| `S` STATE | host → all, 15 per second | seq u16, game state u8, winner u8, ship count u8, then per ship: x, z, heading, speed, rudder, hp, sink time, gun elevation, aim bearing, aim elevation (f32 each), turret bearings (f32 per turret slot, 5), each main gun's reload (u8 per gun of the ship's class, in 1/20 s), each secondary mount's reload (u8 per mount of the ship's class, in 1/20 s), telegraph u8, sinking u8, next gun u8, target u8, then damage: turret states u16 (2 bits per turret slot: 0 in action, 1 knocked out, 2 wrecked), each turret slot's repair time u8 (s), engine speed fraction u8 (/255), flags u8 (1 fire, 2 flooding, 4 steering jammed), jammed rudder i8 (/127), fire position i8 (/127 of the half length, + toward the bow), damage per section u8 x5 (bow to stern, % of a fifth of full hit points), last ship to hit her u8. After the ships: battle time f32 (s). On the result screen, then per ship: main shots u16, main hits u16, secondary rounds u16, secondary hits u16, damage done f32, damage taken f32, ships sunk u8 |
 | `F` SHOTS | host → all, when guns fire | count u8, then per shell: owner u8, big u8, damage f32, position xyz f32, velocity xyz f32 |
 | `L` LOBBY | host → all, after the result screen: back to battle setup | (none) |
 
@@ -83,11 +83,15 @@ more than 8 units off. The guest keeps its own rudder, telegraph and aim local,
 so the controls feel instant. Hull damage taken triggers the heavy rumble.
 
 **Shots.** Shells from SHOTS fly on each guest the same way they do on the
-host. Splashes and hits show everywhere, but only the host applies damage. The
+host. Splashes and hits show everywhere, but only the host applies damage.
+A guest shows its own hit markers from the shells it flies, and the damage
+reports (turret knocked out, fire, flooding...) from the changes it sees in
+STATE, so they match the host's. The
 bullet cam for a guest's killing salvo is worked out on the guest.
 
-**Bandwidth (2v2).** About 4 KB/s per guest and 10 KB/s for the host, well
-inside the 1400-byte MTU per packet.
+**Bandwidth (2v2).** About 4.5 KB/s per guest and 11 KB/s for the host. A
+5 v 5 STATE is at most about 1270 bytes with the result figures, inside the
+1400-byte MTU per packet.
 
 ## Builds
 

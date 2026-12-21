@@ -292,6 +292,7 @@ static void gunnery(int si, float dt)
     int bearing = 0, ready = 0;
     for (int g = 0; g < c->nguns; g++) {
         int i = c->gun_tur[g];
+        if (s->tur_state[i] != TUR_OK) continue;         /* out of action */
         if (fabsf(wrap_angle(s->aim_rel - c->tur[i].facing)) > 2.6f) continue;
         bearing++;
         if (s->tur[i].reload[c->gun_bar[g]] <= 0.0f && turret_on_target(s, i)) ready++;
