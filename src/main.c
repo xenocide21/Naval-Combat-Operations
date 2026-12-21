@@ -150,7 +150,7 @@ int main(void)
 
         joypad_poll();
         joypad_buttons_t p1 = joypad_get_buttons_pressed(JOYPAD_PORT_1);
-        if (p1.l) show_perf = !show_perf;
+        if (p1.l && paused) show_perf = !show_perf;    /* L in battle is the map */
         uint64_t sim_t0 = get_ticks_us();
 
         if (game_state == ST_OVER) {
@@ -264,6 +264,13 @@ int main(void)
             static float bench_t, sum_fps, sum_sim, sum_gfx; static int nsamp, phase;
             static const int VIEWS[3] = { 1, 2, 4 };
             show_perf = true;
+#ifdef AUTOTEST_MAP
+            /* the map test: players 2 and 4 keep the full map open */
+            for (int p = 1; p < MAX_PLAYERS; p += 2) {
+                ship_t *ms = &ships[player_ship[p]];
+                if (!ms->map_open) { ms->map_open = true; ms->map_zoom = 1; ms->cur_x = ms->x; ms->cur_z = ms->z; }
+            }
+#endif
             if (game_state == ST_PLAY) {
                 bench_t += dt;
                 int half = fmodf(bench_t, 20.0f) < 10.0f ? 0 : 1;           /* 0 chase, 1 scope */

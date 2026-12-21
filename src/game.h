@@ -168,6 +168,10 @@ typedef struct {
     /* anti-submarine: sonar (or hydrophones) and depth charges */
     float sonar_km;               /* 0 = none */
     const dctype_t *dc;           /* NULL = no depth charges */
+    /* radar on `fit`: the set searching for ships, and its range against a
+     * battleship or cruiser (NULL / 0 = none; see SHIPS.md) */
+    const char *radar;
+    float radar_km;
     uint8_t dc_load;              /* depth charges carried */
     uint8_t dc_racks, dc_per_rack;   /* stern racks, and charges each rolls in one pattern */
     uint8_t dc_throwers;          /* throwers (K-guns), half each side */
@@ -313,6 +317,10 @@ typedef struct {
     int   cam_shell;           /* shell index being followed, or -1 */
     float cam_hold;            /* seconds left holding on the impact */
     float hold_eye[3], hold_at[3];
+    /* the full map (tacmap.c): open, zoom 1/2/4, its centre, the cursor */
+    bool  map_open;
+    uint8_t map_zoom;
+    float map_cx, map_cz, cur_x, cur_z;
 } ship_t;
 
 extern shipclass_t SHIPS[NUM_CLASSES];

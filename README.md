@@ -27,6 +27,7 @@ Without a NetCart plugged in, the NetCart menu says so and the other two modes p
 - Torpedoes: destroyers and cruisers carry the tubes and torpedoes they really had (Fletcher's ten Mark 15s, Yukikaze's and Mogami's Type 93 "Long Lance" with reloads, Prinz Eugen's G7a...), each with its real speed settings, ranges and warhead. Hold R to aim: a line of dots shows the track to the setting's range (yellow when a launcher bears, red when none does) and a diamond marks where to aim to meet the target. R+Z fires a spread from every loaded launcher that bears; R+C-up/C-down changes the speed setting. Steam torpedoes leave a wake you can see coming; the Type 93's is almost invisible. A track coming at you is called out (TORPEDO TRACK 140 STBD), and computer ships turn to comb the ones they see. See [SHIPS.md](SHIPS.md)
 - Submarines: Gato, Upholder, U-47 and I-58, with their real torpedoes, bow and stern tubes, reloads, surfaced and submerged speeds, diving times, test depths and battery endurance. Three depths on the D-pad: surfaced (diesels and the deck gun, seen like any ship), periscope depth (on the battery at her slow submerged speed, torpedoes ready, only the periscope shows, the view at the water's surface) and deep (hidden, no firing, below the reach of charges set too shallow). The battery runs down submerged, faster at speed, and recharges on the surface. A periscope sighted close in gives her away. Computer submarines start on patrol ahead of their fleet, dive as the enemy comes in sight, work ahead of their target, fire from close in and go deep when an escort has them
 - Anti-submarine warfare: Fletcher, Tartar, Z1, Yukikaze and Belfast have sonar and their real depth-charge racks, throwers and loads (Mark 6, Mark VII, WBD, Type 95). Sonar finds a submerged submarine out to 2.3 km, loses her close in, and is deaf above 20 knots; contacts show as an orange diamond. D-pad down drops a pattern (throwers abeam, racks rolling charges astern), D-pad left/right sets the depth: sonar gives none, so it is your guess. Computer escorts hunt contacts, slowing to listen and coming round for attack after attack; ships without depth charges keep clear
+- Maps and radar: L opens a full map of the sea in your own screen while the battle goes on. It shows every surface ship live from overhead, with course lines 3 minutes ahead, running torpedoes (the enemy's by their wakes), sonar contacts and your guns' reach. The stick moves a cursor that gives range and bearing from you and names the ship under it; A / B zoom to 2x and 4x. The HUD has a minimap of the whole sea and a radar scope, ship's head up, with the ship's real radar set and range from SHIPS.md (SG on the American ships, Type 273 on Belfast, FuMO 23 on Bismarck, Type 22 on Yamato). Ships that had no radar on their date show NO RADAR and only what their lookouts see. The map's cursor will aim air strikes once carriers are in
 - 10 zoom levels: levels 1 to 3 are chase views, 4 to 10 are a large round scope from the bridge that looks where your guns will land
 - Bullet cam: on the shot predicted to sink the enemy, the camera rides the shell in, then holds about 300 m short of the target to show the impact
 - Collision warning: your course is projected 8 seconds ahead; a red arrow points toward a predicted collision with an island or ship (in the black area around the scope, or at the screen edge), with a countdown, blinking faster under 3 seconds
@@ -51,6 +52,7 @@ Hold the control stick with your left hand and the C buttons with your right.
 | R (tap) | Fire secondary battery (on release) |
 | R (hold) + Z | Fire torpedoes along the gun bearing |
 | R (hold) + C-up / C-down | Torpedo speed setting: faster / slower and longer-ranged |
+| L | Full map (L again closes it): stick moves the cursor, A / B zoom |
 | D-pad up / down (submarine) | Shallower / deeper: surfaced, periscope depth, deep |
 | D-pad down (escort) | Drop a depth-charge pattern |
 | D-pad left / right (escort) | Depth-charge depth setting |
@@ -74,7 +76,7 @@ The HUD also shows `BRG` gun bearing from the bow, `EL` elevation, `RNG` where s
 
 ## Performance
 
-Target: 20 fps minimum in heavy scenes, 30 fps goal, 60 fps best case. Press **L** in game to show the frame counter.
+Target: 20 fps minimum in heavy scenes, 30 fps goal, 60 fps best case. Pause and press **L** to show the frame counter.
 
 Benchmark ROM: `make PERFTEST=1 BUILD_DIR=build_perf ROMNAME=naval_perf` runs a 5 vs 5 AI battle, cycling 1, 2 and 4 views with the chase camera and the scope, and shows a results table. Add `PROFILE=1` for per-section timings (these pause at each step, so frame rates read lower).
 
@@ -121,6 +123,7 @@ Recommended for testing: Ares, or real hardware via a flash cart. libdragon's Op
 | `src/input.c` | Controller input, the AUTOTEST demo player, Rumble Pak |
 | `src/render.c` | 3D drawing and cameras |
 | `src/hud.c` | 2D overlay (HUD, scope, warnings, controls diagram) and the whole battle frame |
+| `src/tacmap.c` | The full map (L), the HUD minimap and the radar scope |
 | `src/menu.c` | Menus |
 | `src/shipsel.c` | Ship Select: tabs by ship type, close-up of the ship in the water, its particulars |
 | `src/netplay.c` | Online play: the game's packets over NetCart (see NETPLAY.md) |

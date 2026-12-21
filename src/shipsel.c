@@ -186,8 +186,9 @@ static void draw(void)
             y += 10 * wrap_text(L, y, "", c->notes ? c->notes : "", 2);
             if (c->guns && c->guns[0]) { rdpq_text_printf(NULL, FONT_HUD, L, y, "GUNS %.*s", MAXC - 5, c->guns); y += 10; }
             if (c->type == TYPE_SS) {
-                rdpq_text_printf(NULL, FONT_HUD, L, y, "DIVES %.0f S  TEST DEPTH %.0f M  BATTERY %.0f H AT %.0f KN",
-                                 c->dive_s, c->test_depth_m, c->batt_h, c->batt_kn);
+                rdpq_text_printf(NULL, FONT_HUD, L, y, "DIVES %.0f S  TEST %.0f M  BATT %.0f H AT %.0f KN  %s%s",
+                                 c->dive_s, c->test_depth_m, c->batt_h, c->batt_kn, c->radar ? "RADAR " : "NO RADAR",
+                                 c->radar ? c->radar : "");
                 y += 10;
             }
         } else {
@@ -198,7 +199,8 @@ static void draw(void)
             rdpq_text_printf(NULL, FONT_HUD, L, y, "SEC  %.*s", MAXC - 5, sec);
             y += 10;
             rdpq_text_printf(NULL, FONT_HUD, L, y, "BELT %.0f MM  RELOAD %.0f S", c->belt_mm, c->reload_s);
-            if (c->tt_tubes) rdpq_text_printf(NULL, FONT_HUD, L + 26 * CW, y, "TORPEDO TUBES %d", c->tt_tubes);
+            if (c->tt_tubes) rdpq_text_printf(NULL, FONT_HUD, L + 25 * CW, y, "TUBES %d", c->tt_tubes);
+            rdpq_text_printf(NULL, FONT_HUD, L + 35 * CW, y, "%s%s", c->radar ? "RADAR " : "NO RADAR", c->radar ? c->radar : "");
             y += 10;
             if (c->dc) {
                 rdpq_text_printf(NULL, FONT_HUD, L, y, "DEPTH CHARGES %d  %d RACKS  %d THROWERS  SONAR", c->dc_load, c->dc_racks, c->dc_throwers);

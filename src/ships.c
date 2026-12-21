@@ -97,7 +97,7 @@ const char *const TYPE_NAME[NUM_TYPES] = { "BATTLESHIP", "CRUISER", "DESTROYER",
 shipclass_t SHIPS[NUM_CLASSES] = {
     /* ======================== United States ======================== */
     [NAT_US * 5 + TYPE_BB] = {
-        .name = "USS IOWA", .short_name = "IOWA", .hull_id = "BB-61", .guns = "9 x 16-in/50 Mark 7",
+        .name = "USS IOWA", .short_name = "IOWA", .radar = "SG", .radar_km = 28.0f, .hull_id = "BB-61", .guns = "9 x 16-in/50 Mark 7",
         .nation = NAT_US, .type = TYPE_BB, .playable = true,
         .length_m = 270.4f, .beam_m = 33.0f, .disp_t = 57540.0f, .max_knots = 33.0f,
         .range_km = 38.7f, .reload_s = 30.0f, .shell_kg = 1225.0f, .caliber_mm = 406.0f, .belt_mm = 307.0f, .traverse_dps = 4.0f,
@@ -113,7 +113,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .aa = { AAG(76, 4, 40.0f, "40 mm Bofors"), AAG(52, 1, 20.0f, "20 mm Oerlikon") },
     },
     [NAT_US * 5 + TYPE_CR] = {
-        .name = "USS BALTIMORE", .short_name = "BALTIMORE", .hull_id = "CA-68", .guns = "9 x 8-in/55 Mark 12",
+        .name = "USS BALTIMORE", .short_name = "BALTIMORE", .radar = "SG", .radar_km = 28.0f, .hull_id = "CA-68", .guns = "9 x 8-in/55 Mark 12",
         .nation = NAT_US, .type = TYPE_CR, .playable = true,
         .length_m = 205.3f, .beam_m = 21.6f, .disp_t = 17030.0f, .max_knots = 33.0f,
         .range_km = 27.5f, .reload_s = 17.0f, .shell_kg = 152.0f, .caliber_mm = 203.0f, .belt_mm = 152.0f, .traverse_dps = 5.0f,
@@ -129,7 +129,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .aa = { AAG(48, 4, 40.0f, "40 mm Bofors"), AAG(24, 1, 20.0f, "20 mm Oerlikon") },
     },
     [NAT_US * 5 + TYPE_DD] = {
-        .name = "USS FLETCHER", .short_name = "FLETCHER", .hull_id = "DD-445", .guns = "5 x 5-in/38 Mark 12",
+        .name = "USS FLETCHER", .short_name = "FLETCHER", .radar = "SG", .radar_km = 28.0f, .hull_id = "DD-445", .guns = "5 x 5-in/38 Mark 12",
         .nation = NAT_US, .type = TYPE_DD, .playable = true,
         .length_m = 114.8f, .beam_m = 12.0f, .disp_t = 2924.0f, .max_knots = 36.5f,
         .range_km = 15.9f, .reload_s = 4.0f, .shell_kg = 25.0f, .caliber_mm = 127.0f, .belt_mm = 10.0f, .traverse_dps = 25.0f,
@@ -147,7 +147,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .dc_throwers = 6, .dc_throw_m = 100.0f,
     },
     [NAT_US * 5 + TYPE_CV] = {
-        .name = "USS ESSEX", .short_name = "ESSEX", .hull_id = "CV-9", .guns = "12 x 5-in/38",
+        .name = "USS ESSEX", .short_name = "ESSEX", .radar = "SG", .radar_km = 28.0f, .hull_id = "CV-9", .guns = "12 x 5-in/38",
         .notes = "About 90 aircraft: fighters, dive bombers, torpedo bombers",
         .nation = NAT_US, .type = TYPE_CV,
         .length_m = 267.0f, .beam_m = 28.3f, .disp_t = 36380.0f, .max_knots = 33.0f,
@@ -162,7 +162,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .aa = { AAG(32, 4, 40.0f, "40 mm Bofors"), AAG(46, 1, 20.0f, "20 mm Oerlikon") },
     },
     [NAT_US * 5 + TYPE_SS] = {
-        .name = "USS GATO", .short_name = "GATO", .hull_id = "SS-212", .guns = "1 x 3-in/50 deck gun",
+        .name = "USS GATO", .short_name = "GATO", .radar = "SJ", .radar_km = 20.0f, .hull_id = "SS-212", .guns = "1 x 3-in/50 deck gun",
         .notes = "10 x 21-in tubes (6 bow, 4 stern), 24 Mark 14 torpedoes; 21 kn surfaced, 9 submerged; 90 m test depth",
         .nation = NAT_US, .type = TYPE_SS, .playable = true,
         .length_m = 95.0f, .beam_m = 8.3f, .disp_t = 2463.0f, .max_knots = 21.0f,
@@ -181,7 +181,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
 
     /* ======================== United Kingdom ======================== */
     [NAT_UK * 5 + TYPE_BB] = {
-        .name = "HMS KING GEORGE V", .short_name = "KGV", .hull_id = "41", .guns = "10 x 14-in/45 Mark VII",
+        .name = "HMS KING GEORGE V", .short_name = "KGV", .radar = "TYPE 284", .radar_km = 20.0f, .hull_id = "41", .guns = "10 x 14-in/45 Mark VII",
         .nation = NAT_UK, .type = TYPE_BB, .playable = true,
         .length_m = 227.1f, .beam_m = 31.4f, .disp_t = 42245.0f, .max_knots = 28.0f,
         .range_km = 35.3f, .reload_s = 30.0f, .shell_kg = 721.0f, .caliber_mm = 356.0f, .belt_mm = 374.0f, .traverse_dps = 2.0f,
@@ -197,7 +197,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .aa = { AAG(32, 8, 40.0f, "2-pdr pom-pom"), AAG(80, 20, 178.0f, "UP 7-in rocket") },
     },
     [NAT_UK * 5 + TYPE_CR] = {
-        .name = "HMS BELFAST", .short_name = "BELFAST", .hull_id = "C35", .guns = "12 x 6-in/50 Mark XXIII",
+        .name = "HMS BELFAST", .short_name = "BELFAST", .radar = "TYPE 273", .radar_km = 41.6f, .hull_id = "C35", .guns = "12 x 6-in/50 Mark XXIII",
         .nation = NAT_UK, .type = TYPE_CR, .playable = true,
         .length_m = 187.0f, .beam_m = 19.3f, .disp_t = 11550.0f, .max_knots = 32.0f,
         .range_km = 23.3f, .reload_s = 8.0f, .shell_kg = 51.0f, .caliber_mm = 152.0f, .belt_mm = 114.0f, .traverse_dps = 10.0f,
@@ -267,7 +267,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
 
     /* ======================== Germany ======================== */
     [NAT_DE * 5 + TYPE_BB] = {
-        .name = "BISMARCK", .short_name = "BISMARCK", .hull_id = "", .guns = "8 x 38 cm SK C/34",
+        .name = "BISMARCK", .short_name = "BISMARCK", .radar = "FUMO 23", .radar_km = 19.0f, .hull_id = "", .guns = "8 x 38 cm SK C/34",
         .nation = NAT_DE, .type = TYPE_BB, .playable = true,
         .length_m = 251.0f, .beam_m = 36.0f, .disp_t = 50300.0f, .max_knots = 30.0f,
         .range_km = 36.5f, .reload_s = 26.0f, .shell_kg = 800.0f, .caliber_mm = 380.0f, .belt_mm = 320.0f, .traverse_dps = 5.4f,
@@ -286,7 +286,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .dazzle = true,
     },
     [NAT_DE * 5 + TYPE_CR] = {
-        .name = "PRINZ EUGEN", .short_name = "P.EUGEN", .hull_id = "", .guns = "8 x 20.3 cm SK C/34",
+        .name = "PRINZ EUGEN", .short_name = "P.EUGEN", .radar = "FUMO", .radar_km = 19.0f, .hull_id = "", .guns = "8 x 20.3 cm SK C/34",
         .nation = NAT_DE, .type = TYPE_CR, .playable = true,
         .length_m = 212.5f, .beam_m = 21.7f, .disp_t = 18750.0f, .max_knots = 32.0f,
         .range_km = 33.5f, .reload_s = 13.0f, .shell_kg = 122.0f, .caliber_mm = 203.0f, .belt_mm = 80.0f, .traverse_dps = 8.0f,
@@ -359,7 +359,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
 
     /* ======================== Japan ======================== */
     [NAT_JP * 5 + TYPE_BB] = {
-        .name = "YAMATO", .short_name = "YAMATO", .hull_id = "", .guns = "9 x 46 cm/45 Type 94",
+        .name = "YAMATO", .short_name = "YAMATO", .radar = "TYPE 22", .radar_km = 25.0f, .hull_id = "", .guns = "9 x 46 cm/45 Type 94",
         .nation = NAT_JP, .type = TYPE_BB, .playable = true,
         .length_m = 263.0f, .beam_m = 38.9f, .disp_t = 72800.0f, .max_knots = 27.0f,
         .range_km = 42.0f, .reload_s = 40.0f, .shell_kg = 1460.0f, .caliber_mm = 460.0f, .belt_mm = 410.0f, .traverse_dps = 2.0f,
@@ -425,7 +425,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .aa = { AAG(28, 2, 25.0f, "25 mm Type 96") },
     },
     [NAT_JP * 5 + TYPE_SS] = {
-        .name = "I-58", .short_name = "I-58", .hull_id = "", .guns = "None (deck gun landed for kaiten)",
+        .name = "I-58", .short_name = "I-58", .radar = "TYPE 3", .radar_km = 20.0f, .hull_id = "", .guns = "None (deck gun landed for kaiten)",
         .notes = "Type B3: 6 x 53.3 cm bow tubes, 19 Type 95 torpedoes; 17.75 kn surfaced, 6.5 submerged",
         .nation = NAT_JP, .type = TYPE_SS, .playable = true,
         .length_m = 108.7f, .beam_m = 9.3f, .disp_t = 3688.0f, .max_knots = 17.75f,

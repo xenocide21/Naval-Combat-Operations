@@ -32,6 +32,8 @@ ifneq ($(SHOWMASK),)
   CFLAGS += -DSHOWMASK=$(SHOWMASK)
 endif
 # MAP=n: start on map n (0 Open Atlantic, 1 Archipelago, 2 Coastal Strait)
+# MAP=1 (with AUTOTEST=1): the demo player opens the full map, runs its cursor to the enemy,
+# zooms in, closes it (the HUD minimap and radar) and opens it again
 ifneq ($(MAP),)
   CFLAGS += -DSTART_MAP=$(MAP)
 endif
@@ -49,6 +51,9 @@ ifneq ($(PCLASS),)
 endif
 # SUB=1 or 2 (with AUTOTEST=1): a submarine fight close in. 1: player 1's Gato at periscope depth,
 # a Z1 crossing 3 km ahead; 2: player 1's Fletcher, U-47 at periscope depth 2 km ahead
+ifneq ($(MAP),)
+  CFLAGS += -DAUTOTEST_MAP=$(MAP)
+endif
 ifneq ($(SUB),)
   CFLAGS += -DAUTOTEST_SUB=$(SUB)
 endif

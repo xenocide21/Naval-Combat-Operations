@@ -10,6 +10,7 @@
 #include "netplay.h"
 #include "torpedo.h"
 #include "sub.h"
+#include "tacmap.h"
 
 /* ---------------------------------------------------------------- input */
 
@@ -19,7 +20,10 @@ static void apply_pad(int si, joypad_buttons_t pr, joypad_buttons_t hd, joypad_i
 {
     ship_t *s = &ships[si];
 
-    if (s->sinking) return;
+    if (s->sinking) { s->map_open = false; return; }
+
+    /* L: the full map. While it is open the stick and A / B work the map. */
+    tacmap_input(s, &pr, &in, dt);
 
     /* R is also the torpedo shift: held with Z it launches torpedoes, with
      * C-up / C-down it sets their speed. R pressed and let go on its own
@@ -114,6 +118,24 @@ void scripted_pad(int si, float t, float dt)
     ship_t *s = &ships[si];
     ship_t *e = target_of(s);
     joypad_buttons_t pr = {0}, hd = {0};
+#ifdef AUTOTEST_MAP
+    /* the map: open it at 2 s, run the cursor toward the enemy, zoom in at
+     * 6 s, close it at 12 s (the HUD minimap and radar), open it again at 20 s */
+    {
+        static int step;
+        static const float AT[4] = { 2.0f, 6.0f, 12.0f, 20.0f };
+        if (step < 4 && t >= AT[step]) { if (step == 1) pr.a = 1; else pr.l = 1; step++; }
+        if (s->map_open) {
+            joypad_inputs_t in = {0};
+            if (e && t < 6.0f) {
+                float dx = e->x - s->cur_x, dz = e->z - s->cur_z;
+                if (dx * dx + dz * dz > 40000.0f) { in.stick_x = (int8_t)clampf(-dx * 0.05f, -60, 60); in.stick_y = (int8_t)clampf(dz * 0.05f, -60, 60); }
+            }
+            apply_pad(si, pr, hd, in, dt);
+            return;
+        }
+    }
+#endif
     /* submarine: periscope depth early on; deep from 40 s to 55 s of every minute */
     if (is_sub(s)) {
         float cyc = fmodf(t, 60.0f);

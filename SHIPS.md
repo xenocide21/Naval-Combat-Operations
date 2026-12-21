@@ -240,6 +240,42 @@ Notes on the submarine and depth-charge sources (Wikipedia and NavWeaps, read 21
 - **Yamato:** her 410 mm belt stops King George V's shells beyond about 7 km.
 - **Cruiser and destroyer guns:** they can't pierce a battleship's belt and do a quarter of their damage. Against each other they do full damage.
 
+## Radar
+
+Each ship has the radar she carried on her "Fit" date, and none if she had none. In battle it drives the radar scope on the HUD (see the README). The full map shows every surface ship no matter what radar she has.
+
+| Ship | Fit | Surface radar | Range in game (vs battleship or cruiser) | Source |
+|---|---|---|---|---|
+| USS Iowa | Oct 1944 | SG (also SK air search) | 28 km | Iowa-class article: "SK air-search radar and SG surface-search radar"; SG article: range 15 nmi (28 km) |
+| USS Baltimore | 1944 | SG (also SK-2 air search) | 28 km | Baltimore-class article: "Initially, the Baltimores were equipped with SG radar" |
+| USS Fletcher | Nov 1942 | SG (also SC air search) | 28 km | Fletcher-class article (SC and SG); her own article's "first radar contact with the enemy", 30 Nov 1942 |
+| USS Essex | Jun 1944 | 2 x SG (also SK, SC) | 28 km | Essex-class article |
+| USS Gato | 1942-43 | SJ | 20 km* | Gato-class article (SJ mast); her "submerged radar attack approach", 4 Apr 1943 |
+| HMS King George V | 27 May 1941 | Type 284 (gunnery) | 20 km* | KGV-class article: "when the Type 284 radar broke down" in the Bismarck action |
+| HMS Belfast | 26 Dec 1943 | Type 273 (also 281, 284, 285) | 41.6 km | Belfast article (her sets); Type 271/273 article: a 273Q found Scharnhorst at 45,500 yd |
+| HMS Tartar | May 1941 | none (Type 285 fitted Sep-Oct 1941) | lookouts | Tartar article |
+| HMS Ark Royal | May 1941 | none named | lookouts | Ark Royal article names no set; the radar on 8 May 1941 was Sheffield's |
+| HMS Upholder | 1941 | none | lookouts | U-class and Upholder articles mention none |
+| Bismarck | 24 May 1941 | FuMO 23 Seetakt | 19 km | Bismarck article: "a FuMO 23 Seetakt radar set was installed by March 1941"; Seetakt article: range 6-10 nmi (11-19 km) |
+| Prinz Eugen | 24 May 1941 | FuMO (type not named) | 19 km | Prinz Eugen article: "both ships activated their FuMO radar detection equipment sets"; the Seetakt figure is used |
+| Z1 Leberecht Maass | Feb 1940 | none | lookouts | Type 1934 sisters got FuMO 24 only after mid-1941; Z1 was sunk on 22 Feb 1940 |
+| Graf Zeppelin | as planned | none for ships (air-search sets planned in 1942) | lookouts | Graf Zeppelin article |
+| U-47 | Oct 1939 | none | lookouts | U-47 and Type VII articles |
+| Yamato | 25 Oct 1944 | Type 22 (also Type 21, Type 13) | 25 km* | Yamato article: "type 21 search radar in the fall of 1942, type 22 surface radar in early 1943, and type 13 search radar in 1944" |
+| Mogami | Jun 1942 | none (Type 21 fitted from Aug 1942) | lookouts | Mogami (1934) article |
+| Yukikaze | Nov 1942 | none (Type 22 in 1943; Hamakaze was the first Japanese destroyer with radar, late 1942) | lookouts | Kagero-class and Yukikaze articles |
+| Akagi | 1941-42 | none | lookouts | Akagi article: "lack of radar" |
+| I-58 | Jul 1945 | Type 3 (the set her article names) | 20 km* | I-58 article: on 28 July 1945 she "detected no ships on radar"; "her Type 3 radar" on 12 Aug 1945 |
+
+\* Game figure: no range for this set was found in the sources read. They are set close to the sourced sets of the same period.
+
+How the game uses the figures:
+
+- **Range by target:** the range in the table is against a battleship or cruiser. Radar range goes as the fourth root of the target's radar cross-section, so the game sees a destroyer at 70% of it and a surfaced submarine at 45%. These two factors are game figures. A submarine with even her conning tower under water gives no echo, and a submarine's own radar works only on the surface.
+- **Lookouts:** every ship's lookouts see surface ships within 15 km, and a sighted periscope. This is a game figure: the real distance depended on the weather and the light (Denmark Strait opened at about 26 km in good visibility).
+- **Sweep:** the scope's trace turns once every 6 seconds of real time (1.5 s in game), about 10 rpm. This is a game figure.
+- **Sources:** all from Wikipedia. NavWeaps' radar pages could not be read. Several articles were long and only partly read, so "none" means none was named in what was read. Dates conflict for King George V's Type 271 ("Early 1941" in her refit table, "by September 1941" in the Type 271 article), so she gets only the Type 284 named in the battle.
+
 ## Fleets
 
 - **Picking:** players 1 and 3 pick Allied ships, and players 2 and 4 pick Axis ships, with the D-pad up and down in the setup screens. In NetCart games, each console picks for its own seat.

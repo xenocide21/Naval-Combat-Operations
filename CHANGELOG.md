@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Maps and radar:
+  - L opens the full map in your own screen (the battle carries on; online too). Every surface ship shows live, with a course line 3 minutes ahead; your side's submarines dimmed when submerged; enemy submarines only when sighted, or as sonar contacts. Torpedoes running (the enemy's only by their wakes), a 10 km grid and your guns' range ring. The stick moves a cursor (range and bearing from you, and the ship under it); A / B zoom to 2x and 4x. C buttons still steer, Z still fires
+  - HUD minimap of the whole sea, and a radar scope (ship's head up, sweeping) with each ship's real radar set and range, sourced in SHIPS.md. Ships with no radar on their date show NO RADAR and what their lookouts see (15 km). Echoes fade after the sweep passes; sonar contacts show in orange
+  - Ship Select shows each ship's radar
+  - Speed: the minimap and radar faces are drawn once per battle and copied each frame. In the benchmark they cost about 2 fps with two views (48.5 against 50.9) and about 3 with four (32 against 35); one view is unchanged at 58. A view with the full map open is cheaper than a 3D view
+  - The FPS readout moved from L to L on the pause screen
+  - Fixed: the sonar contact's bearing on the HUD was mirrored (it now reads clockwise, like the gun bearing)
+  - Test build: `MAP=1` (with `AUTOTEST=1`) opens the map, runs the cursor to the enemy, zooms, closes and reopens it; with `PERFTEST=1`, players 2 and 4 keep the map open
 - Submarines:
   - Gato, Upholder, U-47 and I-58 are playable, in Ship Select and in computer fleets (a submarine takes the fourth slot of each fleet). Each has her real torpedoes (Mark 14, Mark VIII\*\*, G7e, Type 95), bow and stern tubes and reloads, her real surfaced and submerged speeds, diving time, test depth and battery endurance; I-58 has no deck gun, as in July 1945. SHIPS.md lists the figures, the sources and the game figures
   - D-pad up/down: surfaced, periscope depth or deep. Diving takes her real diving time. Submerged she runs on her battery, which runs down faster at speed and recharges on the surface; at periscope depth she fires torpedoes and the scope view is at the water's surface; deep she is hidden and can't fire. Shells and torpedoes pass over a submerged boat. A shell through her hull on the surface may hole it: she can't dive again

@@ -16,6 +16,7 @@
 #include "damage.h"
 #include "torpedo.h"
 #include "sub.h"
+#include "tacmap.h"
 
 /* ---------------------------------------------------------------- 2D overlay */
 
@@ -130,7 +131,7 @@ void draw_controls_panel(int ox, int oy)
     rdpq_text_printf(NULL, FONT_HUD, ox + 71, oy + 87, "Z");
     int ly = oy + 106;
     rdpq_text_printf(NULL, FONT_HUD, 20,  ly,      "STICK AIM GUNS");
-    rdpq_text_printf(NULL, FONT_HUD, 20,  ly + 10, "Z     FIRE SALVO");
+    rdpq_text_printf(NULL, FONT_HUD, 20,  ly + 10, "Z FIRE  L MAP");
     rdpq_text_printf(NULL, FONT_HUD, 20,  ly + 20, "R SEC  R+Z TORPS");
     rdpq_text_printf(NULL, FONT_HUD, 168, ly,      "C UP/DN ENGINE");
     rdpq_text_printf(NULL, FONT_HUD, 168, ly + 10, "C LT/RT RUDDER");
@@ -296,7 +297,7 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
         if (k >= 0) {
             float cx, cz;
             sonar_contact(s->team, k, &cx, &cz, NULL, NULL, NULL);
-            int brg = (int)(RAD2DEG(atan2f(cx - s->x, cz - s->z)) + 720.5f) % 360;
+            int brg = (int)(RAD2DEG(-atan2f(cx - s->x, cz - s->z)) + 720.5f) % 360;   /* true, clockwise */
             snprintf(con, sizeof(con), compact ? " C%.1f" : "  CONTACT %.1fkm %03d", cd * 0.01f, brg);
         }
         int set = (int)(c->dc->set_m[s->dc_set < c->dc->nset ? s->dc_set : 0] + 0.5f);
@@ -368,6 +369,13 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
         else                       rdpq_text_printf(NULL, FONT_HUD, sx0, ty, "SEC %d", (int)(soonest + 0.99f));
     }
 
+    /* the minimap (the whole sea, north up) and the radar scope (ship's head up) */
+    if (!v->bullet) {
+        if (compact)       draw_hud_maps(viewer, left + w - 34, top + 4, MM_QUARTER, left + w - 18, top + 68, RD_QUARTER, false);
+        else if (h <= 120) draw_hud_maps(viewer, left + w - 46, top + 32, MM_HALF, left + w - 72, top + 52, RD_HALF, false);
+        else               draw_hud_maps(viewer, left + w - 60, top + 32, MM_FULL, left + w - 33, top + 118, RD_FULL, true);
+    }
+
     draw_collision_warning(s, left, top, w, h, v);
     rdpq_set_mode_standard();
     if (v->bullet)
@@ -427,7 +435,7 @@ static void draw_center_text(void)
         rdpq_fill_rectangle(0, 20, 320, 220);
         rdpq_set_mode_standard();
         rdpq_text_printf(NULL, FONT_HUD, 160 - 24, 40, "^01PAUSED");
-        rdpq_text_printf(NULL, FONT_HUD, 160 - 84, 212, "START RESUME   B QUIT");
+        rdpq_text_printf(NULL, FONT_HUD, 160 - 84, 212, "START RESUME  B QUIT  L FPS");
         draw_controls_panel(85, 54);
         rdpq_set_mode_standard();
     }
@@ -435,6 +443,7 @@ static void draw_center_text(void)
 
 void render_game(void)
 {
+    tacmap_prepare();                       /* the minimap and radar images, once a battle */
     surface_t *disp = display_get();
     surface_t *zbuf = display_get_zbuf();
     rdpq_attach(disp, zbuf);
@@ -450,14 +459,17 @@ void render_game(void)
         if (num_players == 1)      { vl[p] = 0; vt[p] = 0; vw[p] = 320; vh[p] = 240; }
         else if (num_players == 2) { vl[p] = 0; vt[p] = p * 120; vw[p] = 320; vh[p] = 120; }
         else                       { vl[p] = (p & 1) * 160; vt[p] = (p >> 1) * 120; vw[p] = 160; vh[p] = 120; }
-        render_world_view(player_ship[p], vl[p], 240 - vt[p] - vh[p], vw[p], vh[p], &views[p]);
+        if (!ships[player_ship[p]].map_open)         /* the map covers the whole view */
+            render_world_view(player_ship[p], vl[p], 240 - vt[p] - vh[p], vw[p], vh[p], &views[p]);
     }
     glDisable(GL_SCISSOR_TEST);
     gl_context_end();
 
     prof_begin();
-    for (int p = 0; p < num_players; p++)
-        draw_hud(player_ship[p], vl[p], vt[p], vw[p], vh[p], &views[p]);
+    for (int p = 0; p < num_players; p++) {
+        if (ships[player_ship[p]].map_open) draw_full_map(player_ship[p], vl[p], vt[p], vw[p], vh[p]);
+        else draw_hud(player_ship[p], vl[p], vt[p], vw[p], vh[p], &views[p]);
+    }
     prof_mark(PF_HUD);
     if (num_players >= 2) {
         rdpq_set_mode_fill(RGBA32(0, 0, 0, 255));
