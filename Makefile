@@ -53,9 +53,9 @@ ifeq ($(SAVETEST),1)
   CFLAGS += -DAUTOTEST_SAVE
 endif
 # CAMPTEST=n (with AUTOTEST=1): campaign battle n (1-6) instead of the demo battle,
-# as the Allies (CAMPSIDE=1: the Axis)
+# as the Allies (CAMPSIDE=1: the Axis), commanding her ship 0 (CAMPSHIP=k: ship k)
 ifneq ($(CAMPTEST),)
-  CFLAGS += -DCAMPTEST=$(CAMPTEST) -DCAMPSIDE=$(or $(CAMPSIDE),0)
+  CFLAGS += -DCAMPTEST=$(CAMPTEST) -DCAMPSIDE=$(or $(CAMPSIDE),0) -DCAMPSHIP=$(or $(CAMPSHIP),0)
 endif
 # NETPLAYERS=n (with AUTOTEST=1): an online host starts the battle once n consoles are in
 ifneq ($(NETPLAYERS),)
@@ -94,6 +94,10 @@ endif
 # hides the HUD, slows time and reads the demo player's controller input through RAM
 ifeq ($(TRAILER),1)
   CFLAGS += -DTRAILER
+endif
+# HEAPTEST=1: the heap in use and its peak (heap_now, heap_peak), updated as each view is drawn
+ifeq ($(HEAPTEST),1)
+  CFLAGS += -DHEAPTEST
 endif
 # PERFTEST=1: benchmark ROM, 5 vs 5 AI battle cycling 1/2/4 views, frame counter on
 ifeq ($(PERFTEST),1)

@@ -985,7 +985,7 @@ void menu_update(void)
 #ifdef PERFTEST
         joined[0] = true; new_game(5);
 #elif defined(CAMPTEST)
-        joined[0] = true; camp_saved_map = 0; battle_pays = true; camp_start(CAMPTEST - 1, CAMPSIDE, 0);
+        joined[0] = true; camp_saved_map = 0; battle_pays = true; camp_start(CAMPTEST - 1, CAMPSIDE, CAMPSHIP);
 #elif defined(TRAILER)
         { extern volatile int trailer_fleet;
           save_settings(); save_load_upgrades(); joined[0] = true;

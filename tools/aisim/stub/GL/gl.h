@@ -7,6 +7,7 @@ typedef unsigned int GLuint;
 #define GL_QUADS 0
 #define GL_TRIANGLES 0
 static inline GLuint glGenLists(int n) { (void)n; return 1; }
+static inline void glDeleteLists(GLuint l, int n) { (void)l; (void)n; }
 static inline void glNewList(GLuint l, int m) { (void)l; (void)m; }
 static inline void glEndList(void) {}
 static inline void glCallList(GLuint l) { (void)l; }

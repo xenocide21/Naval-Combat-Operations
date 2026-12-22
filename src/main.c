@@ -113,7 +113,6 @@ int main(void)
     debugf("NCO: gl ok\n");
     set_map(START_MAP);
     ships_init();
-    ships_build_models();
     world_build_lists();
     joypad_init();
     debugf("NCO: joypad ok\n");

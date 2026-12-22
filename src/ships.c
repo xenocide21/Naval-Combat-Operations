@@ -1352,11 +1352,10 @@ static void draw_hull(const shipclass_t *c, bool dazzle_band)
  * hull list, a low-detail list for distant ships, and per-turret housing and
  * barrel lists (turrets rotate and barrels elevate, so those stay separate). */
 typedef struct {
-    const shipclass_t *c;
+    const shipclass_t *c;           /* NULL: not built */
     GLuint full, low, far, housing[MAX_TURRETS], barrels[MAX_TURRETS];
 } ship_model_t;
-static ship_model_t models[NUM_CLASSES];
-static int num_models;
+static ship_model_t models[NUM_CLASSES];   /* by class index */
 
 static void emit_superstructure(const shipclass_t *c, bool detail)
 {
@@ -1478,7 +1477,7 @@ static void emit_carrier(const shipclass_t *c, bool detail)
 static void build_model(const shipclass_t *c)
 {
     bool sub = c->type == TYPE_SS;
-    ship_model_t *m = &models[num_models++];
+    ship_model_t *m = &models[c->idx];
     m->c = c;
     m->full = glGenLists(1);
     glNewList(m->full, GL_COMPILE);
@@ -1565,17 +1564,33 @@ int funnel_top(const shipclass_t *c, int f, float *x, float *y, float *z)
     return c->funnels;
 }
 
-void ships_build_models(void)
+/* A class's models are built the first time one of her ships is drawn and
+ * freed once no ship of her class is left in the battle: all of them at once
+ * would take over 4 MB, more than half the memory. */
+static void free_model(ship_model_t *m)
 {
-    num_models = 0;
-    for (int i = 0; i < NUM_CLASSES; i++)
-        if (SHIPS[i].playable) build_model(&SHIPS[i]);
+    glDeleteLists(m->full, 1); glDeleteLists(m->low, 1); glDeleteLists(m->far, 1);
+    for (int i = 0; i < m->c->nturrets; i++) { glDeleteLists(m->housing[i], 1); glDeleteLists(m->barrels[i], 1); }
+    m->c = NULL;
 }
 
+void ships_trim_models(void)
+{
+    bool used[NUM_CLASSES] = { false }, freed = false;
+    for (int i = 0; i < num_ships; i++) if (ships[i].c) used[ships[i].c->idx] = true;
+    for (int k = 0; k < NUM_CLASSES; k++)
+        if (models[k].c && !used[k]) { free_model(&models[k]); freed = true; }
+    /* GL frees a list only once the RSP is done with it: wait for that, so a
+     * new battle's models don't have to fit beside the last one's */
+    if (freed) rspq_wait();
+}
+
+/* a refit shares her class's hull and turrets (only her guns' fit differs) */
 static const ship_model_t *model_for(const shipclass_t *c)
 {
-    for (int i = 0; i < num_models; i++) if (models[i].c == c) return &models[i];
-    return &models[0];
+    ship_model_t *m = &models[c->idx];
+    if (!m->c) build_model(&SHIPS[c->idx]);
+    return m;
 }
 
 void draw_ship(const ship_t *s, int lod)

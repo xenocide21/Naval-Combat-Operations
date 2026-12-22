@@ -120,7 +120,11 @@ static void land_free(int m)
 static void land_build(int m)
 {
     /* one map's land at a time: the campaign's coasts are big */
-    for (int o = 0; o < MAX_MAPS && o < NUM_MAPS; o++) if (o != m && land_built[o]) land_free(o);
+    bool freed = false;
+    for (int o = 0; o < MAX_MAPS && o < NUM_MAPS; o++) if (o != m && land_built[o]) { land_free(o); freed = true; }
+    /* GL frees a list only once the RSP is done with it: wait, so the new
+     * coast doesn't have to fit beside the old one (each can be 1 MB) */
+    if (freed) rspq_wait();
     const map_t *mp = map_get(m);
     for (int k = 0; k < mp->n; k++) {
         const island_t *is = &mp->isl[k];
@@ -135,6 +139,11 @@ static void land_build(int m)
     land_built[m] = true;
 }
 
+#ifdef HEAPTEST
+#include <malloc.h>
+/* test build (HEAPTEST=1): the heap in use now and at its peak, read from RAM */
+volatile int heap_now, heap_peak;
+#endif
 void world_build_lists(void)
 {
     for (int k = 0; k < SEA_SEG; k++) {
@@ -1143,8 +1152,14 @@ static void draw_land(const view_t *v, int vw, int vh, const cull_t *cull)
     glShadeModel(GL_SMOOTH);
     glScalef(irs, irs, irs);                                 /* once, not for every island */
     g_irs = 1.0f;
+    /* an island's far slopes face away and are hidden by its near ones: skip
+     * them (the rings wind counter-clockwise seen from outside) */
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
     if (n > 0) {
-        land_projection(v, aspect, irs, fmaxf(v->znear, 4.0f), far);
+        /* only what lies beyond the near pass's reach: an island across the
+         * boundary isn't drawn twice over (a near one fills the screen) */
+        land_projection(v, aspect, irs, v->bullet ? fmaxf(v->znear, 4.0f) : v->zfar * 0.9f, far);
         glDisable(GL_DEPTH_TEST);
         glDepthMask(GL_FALSE);
         for (int i = 0; i < n; i++) {
@@ -1166,6 +1181,7 @@ static void draw_land(const view_t *v, int vw, int vh, const cull_t *cull)
         }
     }
     g_irs = keep_irs;
+    glDisable(GL_CULL_FACE);
     glShadeModel(GL_FLAT);
     glMatrixMode(GL_PROJECTION);
     glPopMatrix();
@@ -1177,6 +1193,10 @@ static void draw_land(const view_t *v, int vw, int vh, const cull_t *cull)
 
 void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t *out)
 {
+    ships_trim_models();       /* free the models of classes no longer shown */
+#ifdef HEAPTEST
+    heap_now = mallinfo().uordblks; if (heap_now > heap_peak) heap_peak = heap_now;
+#endif
     ship_t *s = &ships[viewer];
     const map_t *battle_map = g_map;
     if (g_showroom) g_map = &SHOWROOM_SEA;          /* open water, no islands */
