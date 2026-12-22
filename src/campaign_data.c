@@ -54,22 +54,33 @@ enum { MAP_RIVER_PLATE = 3, MAP_DENMARK, MAP_NORTH_CAPE, MAP_MIDWAY, MAP_IRONBOT
 static const cevent_t EV_SCAPA[] = {
     MSG(AT(0.0f), 2, "00:55  U-47 IS INSIDE SCAPA FLOW"),
     EV(AT(0.0f), CE_SPEED, 0, 0, 0, 0, 0.0f, 0, NULL),                 /* Royal Oak had no steam up */
-    MSG(ON_HIT(0.0f, 0, 0), 0, "AN EXPLOSION FORWARD. IS IT THE PAINT STORE?"),
+    /* 00:58: Prien's first salvo; one torpedo hit the bow (or the anchor cable) */
+    EV(AT(0.3f), CE_TORP, 0, 0, 0, 0, 280.0f, 0.05f, "00:58  U-47'S FIRST SALVO: ONE HIT FORWARD"),
+    MSG(ON_HIT(0.1f, 0, 0), 0, "AN EXPLOSION FORWARD. IS IT THE PAINT STORE?"),
     /* the game's own: no destroyers were raising steam that night (CAMPAIGN.md) */
-    EV(ON_HIT(2.0f, 0, 0), CE_ORDER, 0, 1, 0, 0, AO_FIGHT, -1, "THE ALARM! DESTROYERS RAISE STEAM AT LYNESS"),
-    EV(ON_HIT(2.0f, 0, 0), CE_ORDER, 0, 2, 0, 0, AO_FIGHT, -1, NULL),
+    EV(ON_HIT(3.0f, 0, 0), CE_ORDER, 0, 1, 0, 0, AO_FIGHT, -1, "THE ALARM! DESTROYERS RAISE STEAM AT LYNESS"),
+    EV(ON_HIT(3.0f, 0, 0), CE_ORDER, 0, 2, 0, 0, AO_FIGHT, -1, NULL),
+    /* the game's own too: Royal Oak had no steam up and never moved. Here her
+     * stokers get one boiler going, so a captain who sails her can manoeuvre
+     * a little (the computer keeps her at anchor) */
+    EV(ON_HIT(4.0f, 0, 0), CE_SPEED, 0, 0, 0, 0, 0.3f, 1, "ROYAL OAK HAS STEAM ON ONE BOILER"),
 };
 static const cevent_t EV_PLATE[] = {
     MSG(AT(0.0f), 2, "06:14  SMOKE SIGHTED TO THE NORTH-WEST"),
-    EV(AT(0.0f), CE_PRIO, 1, 0, 0, 0, 0, 0, NULL),                       /* Graf Spee went for Exeter first */
     MSG(AT(0.3f), 0, "EXETER TURNS AWAY TO SPLIT HER FIRE"),
 };
 static const cevent_t EV_DENMARK[] = {
-    MSG(AT(0.0f), 2, "05:52  HOOD OPENS FIRE AT 26,500 YARDS"),
+    MSG(AT(0.0f), 2, "05:37  THE ENEMY IS SIGHTED, 17 MILES"),
+    /* Hood took the leading ship for Bismarck and opened on Prinz Eugen */
+    EV(AT(0.0f), CE_PRIO, 0, 0, 1, 1, 0, 1, NULL),
     MSG(AT(0.2f), 0, "HOLLAND IS CLOSING AT SPEED, BOWS ON"),
+    EV(AT(0.4f), CE_TURRET, 0, 1, 0, 0, 0, 1.5f, "PRINCE OF WALES: A GUN OF A TURRET FAILS"),
+    EV(AT(1.2f), CE_PRIO, 0, 0, 1, 0, 0, 1, "HOOD SHIFTS HER FIRE TO BISMARCK"),
+    EV(AT(2.0f), CE_TURRET, 0, 1, 0, 0, 2, 3.0f, "PRINCE OF WALES: Y TURRET JAMS"),
 };
 static const cevent_t EV_BISMARCK[] = {
-    EV(AT(0.0f), CE_STRIKE, 0, 4, 1, 0, AC_TORPEDO, 15, "20:47  ARK ROYAL'S SWORDFISH ATTACK"),
+    /* 15 Swordfish attacked and two torpedoes hit: the scripted hit is the one that mattered */
+    MSG(AT(0.0f), 2, "20:47  ARK ROYAL'S SWORDFISH ATTACK"),
     EV(AT(0.8f), CE_TORP, 1, 0, 0, 0, 176.0f, 0.97f, "A TORPEDO HITS BISMARCK RIGHT AFT"),
     EV(AT(0.8f), CE_JAM, 1, 0, 0, 0, -0.35f, 4.0f, "HER RUDDERS ARE JAMMED 12 DEGREES TO PORT"),
     EV(AT(0.8f), CE_SPEED, 1, 0, 0, 0, 0.65f, 0, NULL),
@@ -155,27 +166,27 @@ const cbattle_t CAMP[] = {
       .brief = { { "ROYAL OAK LIES AT ANCHOR IN SCAPA FLOW,", "SAFE BEHIND ITS BOOMS AND BLOCKSHIPS.", "OR SO THE ADMIRALTY BELIEVES." },
                  { "PRIEN HAS TAKEN U-47 IN THROUGH KIRK", "SOUND ON THE SURFACE, PAST THE BLOCK-", "SHIPS. A BATTLESHIP LIES AHEAD." } },
       .obj = { SINK(B(0), 1, "SINK U-47, OR KEEP ROYAL OAK AFLOAT"),
-               REACH(0, B(0), 0.0f, 21.0f, 9.0f, 3.0f, "SINK ROYAL OAK, THEN OUT BY KIRK SOUND") },
-      .limit_min = 20.0f, .tout = 0, .hist = 1,
+               REACH(0, B(0), 0.0f, 13.6f, 8.8f, 2.0f, "SINK ROYAL OAK, THEN OUT BY KIRK SOUND") },
+      .limit_min = 13.0f, .tout = 0, .hist = 1,
       .epi = { { "U-47 NEVER LEFT THE FLOW. KIRK SOUND", "WAS BLOCKED FOR GOOD." },
                { "ROYAL OAK SANK IN 13 MINUTES; 835 OF HER", "CREW DIED. PRIEN WAS FETED IN BERLIN." } },
       .n = { 3, 1 },
-      .ships = { { SO(CL_REVENGE, 0, 7.0f, 7.5f, 60, 0, AO_HOLD, 0, 0), SO(TRIBAL, 1, -7.0f, -10.0f, 0, 0, AO_HOLD, 0, 0),
-                   SO(TRIBAL, 2, -6.0f, -10.5f, 0, 0, AO_HOLD, 0, 0) },
-                 { S(U47, 0, 13.0f, 8.4f, 250, 6) } },
+      .ships = { { SO(CL_REVENGE, 0, 7.0f, 7.5f, 60, 0, AO_HOLD, 0, 0), SO(TRIBAL, 1, -4.0f, -5.0f, 45, 0, AO_HOLD, 0, 0),
+                   SO(TRIBAL, 2, -3.0f, -5.6f, 45, 0, AO_HOLD, 0, 0) },
+                 { S(U47, 0, 7.9f, 8.4f, 250, 6) } },
       NEV(EV_SCAPA), .reward = { R(CL_REVENGE, 0), R(U47, 1) }, .bonus = 2000 },
     { .id = 0, .name = "THE RIVER PLATE", .date = "13 DECEMBER 1939", .place = "OFF THE RIVER PLATE ESTUARY",
       .theater = TH_ATLANTIC, .map = MAP_RIVER_PLATE,
       .brief = { { "COMMODORE HARWOOD'S CRUISERS HAVE", "FOUND THE RAIDER GRAF SPEE. SINK HER", "OR DRIVE HER INTO NEUTRAL PORT." },
                  { "GRAF SPEE HAS SUNK NINE MERCHANTMEN.", "THREE BRITISH CRUISERS CLOSE IN.", "BREAK OUT EAST TO THE OPEN SEA." } },
       .obj = { SINK(B(0), 1, "SINK GRAF SPEE OR HOLD HER FOR 12 MIN"),
-               REACH(0, 0, 0.0f, 28.0f, 4.0f, 4.0f, "BREAK OUT EAST TO THE OPEN ATLANTIC") },
+               REACH(0, 0, 0.0f, 27.0f, 11.0f, 4.0f, "BREAK OUT EAST TO THE OPEN ATLANTIC") },
       .limit_min = 12.0f, .tout = 0, .hist = 0,
       .epi = { { "GRAF SPEE PUT INTO MONTEVIDEO. ON 17", "DECEMBER LANGSDORFF SCUTTLED HER." },
                { "GRAF SPEE SHOOK OFF THE CRUISERS AND", "RAIDED ON INTO THE SOUTH ATLANTIC." } },
       .n = { 3, 1 },
-      .ships = { { S(CL_YORK, 0, -2, -8, 60, 25), S(CL_LEANDER, 0, 4, -13, 60, 25), S(CL_LEANDER, 1, 5.5f, -14, 60, 25) },
-                 { S(CL_DEUTSCHLAND, 0, 5, 10, 160, 24) } },
+      .ships = { { S(CL_YORK, 0, -16, -15, 60, 25), S(CL_LEANDER, 0, -8, -19, 60, 25), S(CL_LEANDER, 1, -6.5f, -20, 60, 25) },
+                 { S(CL_DEUTSCHLAND, 0, 0, 12, 90, 26) } },
       NEV(EV_PLATE), .reward = { R(CL_YORK, 0), R(CL_DEUTSCHLAND, 0) }, .bonus = 2000 },
     { .id = 1, .name = "THE DENMARK STRAIT", .date = "24 MAY 1941", .place = "DENMARK STRAIT, OFF THE GREENLAND ICE",
       .theater = TH_ATLANTIC, .map = MAP_DENMARK,
@@ -186,7 +197,7 @@ const cbattle_t CAMP[] = {
       .epi = { { "BISMARCK SANK IN THE DENMARK STRAIT.", "RHEINUEBUNG WAS OVER BEFORE IT BEGAN." },
                { "HOOD BLEW UP AT 06:00. THREE OF HER", "1,418 MEN SURVIVED." } },
       .n = { 2, 2 },
-      .ships = { { S(CL_HOOD, 0, 18, -15, 300, 28), S(KGV, 1, 18.5f, -16, 300, 28) },
+      .ships = { { S(CL_HOOD, 0, 32, -31, 300, 28), S(KGV, 1, 32.5f, -32, 300, 28) },
                  { S(BISMARCK, 0, 0, 4, 220, 28), S(P_EUGEN, 0, -1.6f, 2.1f, 220, 28) } },
       NEV(EV_DENMARK), .reward = { R(KGV, 1), R(CL_HOOD, 0) }, .bonus = 3000 },
     { .id = 7, .name = "BISMARCK'S LAST BATTLE", .date = "26-27 MAY 1941", .place = "THE ATLANTIC, 550 KM WEST OF BREST",
@@ -194,13 +205,13 @@ const cbattle_t CAMP[] = {
       .brief = { { "ARK ROYAL'S SWORDFISH ARE GOING IN.", "SLOW BISMARCK DOWN AND BRING THE BATTLE", "FLEET IN BEFORE SHE REACHES FRANCE." },
                  { "TORPEDO BOMBERS OVERHEAD. IF YOUR", "RUDDERS HOLD, OR CAN BE FREED, RUN", "FOR FRANCE AND THE LUFTWAFFE'S COVER." } },
       .obj = { SINK(B(0), 1, "SINK BISMARCK"),
-               REACH(0, 0, 4.0f, 30.0f, -8.0f, 6.0f, "FREE THE RUDDERS, THEN RUN FOR FRANCE") },
+               REACH(0, 0, 4.0f, 18.0f, -6.0f, 6.0f, "FREE THE RUDDERS, THEN RUN FOR FRANCE") },
       .limit_min = 15.0f, .tout = 0, .hist = 0,
       .epi = { { "BISMARCK SANK AT 10:40 ON 27 MAY. 114 OF", "HER 2,200 MEN WERE SAVED." },
                { "BISMARCK REACHED ST. NAZAIRE UNDER THE", "LUFTWAFFE'S COVER, TO RAID AGAIN." } },
-      .n = { 5, 1 },
-      .ships = { { S(KGV, 0, -30, 24, 120, 20), S(CL_NELSON, 0, -28, 27, 120, 21), S(CL_COUNTY, 0, -10, 30, 150, 25),
-                   S(CL_COUNTY, 1, 12, -30, 0, 25), S(ARK_ROYAL, 0, -38, -32, 0, 25) },
+      .n = { 4, 1 },
+      .ships = { { S(KGV, 0, -36.5f, 30, 120, 20), S(CL_NELSON, 0, -34.5f, 33, 120, 21), S(CL_COUNTY, 0, -10, 30, 150, 25),
+                   S(CL_COUNTY, 1, 12, -30, 0, 25) },
                  { S(BISMARCK, 0, 0, 0, 330, 12) } },
       NEV(EV_BISMARCK), .reward = { R(CL_NELSON, 0), R(BISMARCK, 1) }, .bonus = 4000 },
     { .id = 8, .name = "THE BARENTS SEA", .date = "31 DECEMBER 1942", .place = "SOUTH OF BEAR ISLAND, ARCTIC TWILIGHT",

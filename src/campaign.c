@@ -242,7 +242,8 @@ static void fire_event(const cevent_t *e)
         }
         break;
     case CE_SPEED:
-        if (alive(i)) ships[i].speed_max = fminf(ships[i].speed_max, e->a);
+        if (alive(i)) ships[i].speed_max = e->b > 0.5f ? fmaxf(ships[i].speed_max, e->a)   /* steam raised */
+                                                       : fminf(ships[i].speed_max, e->a);
         break;
     case CE_TORP:
         if (alive(i)) damage_torpedo(i, -1, e->a, ships[i].c->length * (0.5f - e->b) * 0.9f);
@@ -267,8 +268,19 @@ static void fire_event(const cevent_t *e)
     case CE_HOLE:
         if (alive(i)) ships[i].holed = true;
         break;
+    case CE_TURRET:
+        if (alive(i) && (int)e->a < ships[i].c->nturrets && ships[i].tur_state[(int)e->a] == TUR_OK) {
+            ships[i].tur_state[(int)e->a] = TUR_OUT;
+            ships[i].tur_fix[(int)e->a] = e->b * 60.0f;
+            damage_event(i, EV_TUR_OUT, (int)e->a);
+        }
+        break;
     case CE_PRIO: {
         int ti = G(e->tside, e->tship);
+        if (e->b > 0.5f) {                                  /* one ship's fire, shifted */
+            if (alive(i) && ti >= 0) { ships[i].brain.prio = (uint16_t)(1u << ti); ships[i].brain.retarget = 0.0f; }
+            break;
+        }
         for (int k = 0; k < CAMP[camp_battle].n[e->side]; k++) {
             int g = G(e->side, k);
             if (g >= 0 && ti >= 0) ships[g].brain.prio |= (uint16_t)(1u << ti);

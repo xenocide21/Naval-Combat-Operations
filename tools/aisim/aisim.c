@@ -25,6 +25,9 @@
  *   -c B        campaign battle B (index in CAMP[], src/campaign_data.c), every ship sailed by the
  *               computer to her side's objective; prints who won, how, and the battle's log
  *   -C          every campaign battle in turn (with -n seeds each): a table of results
+ *   -P SIDE     campaign: the player's side (0 Allies, 1 Axis; default 0), sailed by the computer
+ *               but with the difficulty applied as for a player on that side
+ *   -D LEVEL    campaign difficulty 0 easy, 1 medium (default), 2 hard
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -113,10 +116,11 @@ static int parse_indices(const char *s, int *out)
 
 /* One campaign battle, every ship the computer's: the winner (2 a draw, 3 unfinished). */
 static int trace;
+static int camp_pside;
 static int run_campaign(int b, int seed, bool print_log, float *len)
 {
     srand(seed);
-    camp_start(b, 0, 0);
+    camp_start(b, camp_pside, 0);
     for (int i = 0; i < num_ships; i++) ships[i].ai = true;
     const float dt = 1.0f / 60.0f;
     float tmax = CAMP[b].limit_min * 60.0f + 5.0f;
@@ -142,8 +146,8 @@ static int run_campaign(int b, int seed, bool print_log, float *len)
             camp_progress_text(0, a, sizeof(a)); camp_progress_text(1, x, sizeof(x));
             printf("    %4.1f min | Allies %-22s | Axis %-22s |", battle_time / 60.0f, a, x);
             for (int i = 0; i < num_ships; i++)
-                printf(" %s %.0f%%@%.0f,%.0f d%d/%d%s", ships[i].c->short_name, 100.0f * ships[i].hp / ships[i].c->hp,
-                       -ships[i].x * 0.01f, ships[i].z * 0.01f, ships[i].st.dcs, (int)ships[i].depth, ships[i].sinking ? "x" : "");
+                printf(" %s %.0f%%@%.0f,%.0f %.0fkn o%d d%d/%d%s", ships[i].c->short_name, 100.0f * ships[i].hp / ships[i].c->hp,
+                       -ships[i].x * 0.01f, ships[i].z * 0.01f, ships[i].speed_kn, ships[i].brain.ord * 100 + ships[i].telegraph * 10 + (ships[i].brain.backing > 0), ships[i].st.dcs, (int)ships[i].depth, ships[i].sinking ? "x" : "");
             printf("\n");
             for (int f = 0; f < MAX_FLIGHTS; f++)
                 if (flights[f].active)
@@ -189,6 +193,12 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "-d")) { start_km = (float)atof(v); i++; }
         else if (!strcmp(a, "-c")) { camp = atoi(v); i++; }
         else if (!strcmp(a, "-C")) camp_all = true;
+        else if (!strcmp(a, "-P")) { camp_pside = atoi(v) & 1; i++; }
+        else if (!strcmp(a, "-D")) {            /* the difficulty, through a captain's profile */
+            cur_profile = 0;
+            profiles[0].difficulty = (uint8_t)atoi(v);
+            i++;
+        }
         else if (!strcmp(a, "-T")) trace = 1;
         else if (!strcmp(a, "-L")) {           /* list the campaign: fleets, objectives, rewards */
             ships_init();

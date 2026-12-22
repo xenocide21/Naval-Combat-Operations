@@ -60,16 +60,18 @@ typedef struct {
  * a ship is sunk or first hit (and then after t_min more minutes).
  *   CE_MSG     a line of the story (`side`: shown to that side's player; 2: both)
  *   CE_JAM     ship's rudder jammed at a (-1 port .. +1 starboard) for b minutes
- *   CE_SPEED   ship's engines held to a (fraction of full speed)
+ *   CE_SPEED   ship's engines held to a (fraction of full speed); b = 1: raised to a
  *   CE_TORP    a torpedo hits ship: warhead a kg, b = where (0 bow .. 1 stern)
  *   CE_STRIKE  carrier (side, ship) has a strike of b planes of role a
  *              (AC_*) already in the air, 6 km out, going for (tside, tship)
  *   CE_ORDER   ship's orders become a (AO_*), b = where (AO_GOTO: side's goal; -1: keep)
- *   CE_PRIO    side's computer ships go for (tside, tship) first
+ *   CE_PRIO    side's computer ships go for (tside, tship) first; b = 1: only ship
+ *              (side, ship), and only that target (her fire shifted)
+ *   CE_TURRET  ship's turret a (0 = A, forward first) knocked out for b minutes
  *   CE_HOLE    (side, ship), a submarine: her pressure hull holed, she must surface
  *   CE_BLIND   every ship of side: her radar sees nothing for a minutes (night battles) */
 enum { W_TIME, W_SUNK, W_HIT };
-enum { CE_MSG, CE_JAM, CE_SPEED, CE_TORP, CE_STRIKE, CE_ORDER, CE_PRIO, CE_HOLE, CE_BLIND };
+enum { CE_MSG, CE_JAM, CE_SPEED, CE_TORP, CE_STRIKE, CE_ORDER, CE_PRIO, CE_HOLE, CE_BLIND, CE_TURRET };
 typedef struct {
     float t_min;
     uint8_t when, wside, wship;             /* W_SUNK / W_HIT: which ship (side, number) */

@@ -609,9 +609,15 @@ static void sub_captain(int si, float dt)
         float want_h = s->h;
         b->want_tele = 0;
         if (s->depth_cmd == DEPTH_DEEP && threat) {
-            /* deep: creep away from the escort, across her track */
+            /* deep: creep away from the escort, across her track; with a
+             * place to make for (campaign), creep toward it, edging away
+             * from the escort's side */
             float away = atan2f(s->x - threat->x, s->z - threat->z);
             want_h = away + DEG2RAD(50.0f) * (si & 1 ? 1.0f : -1.0f);
+            if (b->ord == AO_GOTO) {
+                float go = atan2f(b->ord_x - s->x, b->ord_z - s->z);
+                want_h = go + clampf(wrap_angle(away - go), -DEG2RAD(35.0f), DEG2RAD(35.0f));
+            }
             b->want_tele = telegraph_for(s, c->batt_kn * 1.5f);
         } else if (b->ord == AO_GOTO) {
             /* campaign: making for a place (her work done, slipping away) */
@@ -841,6 +847,10 @@ void ai_update(int si, float dt)
              * never caught */
             if (err > 0.6f) aob = DEG2RAD(25.0f);
             if (d > s->c->maxr * 1.05f) aob = DEG2RAD(15.0f);           /* out of range: close in */
+            /* campaign: the ship her side is after is running for a place:
+             * chase her down, bows on, rather than hold the range */
+            if ((b->prio >> (int)(t - ships) & 1) && t->ai && t->brain.ord == AO_GOTO && err > -0.3f)
+                aob = fminf(aob, DEG2RAD(30.0f));
             /* keep the target on the side it is on now, unless the turn is short the other way */
             float rel = wrap_angle(bearing - s->h);                       /* + = target to port */
             if (b->side == 0) b->side = rel >= 0.0f ? 1 : -1;
