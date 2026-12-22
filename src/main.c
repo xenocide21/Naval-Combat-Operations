@@ -145,6 +145,9 @@ int main(void)
 #ifdef SIMCHECK
         raw_dt = dt = 1.0f / 60.0f;
 #endif
+#ifdef TRAILER
+        { extern volatile float trailer_tscale; raw_dt = dt = 1.0f / 60.0f; if (game_state != ST_TITLE) dt *= trailer_tscale; }   /* one frame per vsync: takes of a battle replay alike whatever the camera */
+#endif
         net_frame_begin(dt);
         audio_frame(dt);
 
@@ -185,12 +188,23 @@ int main(void)
                     int si = player_ship[p];
                     if (ships[si].ai) continue;
 #ifdef AUTOTEST
+#ifdef TRAILER
+                    extern volatile int trailer_manual;
+                    if (p == 0 && !trailer_manual) {
+#else
                     if (p == 0) {
+#endif
                         /* Hands-free demo: scripted controller input drives P1's ship. */
                         static float demo_t = 0.0f;
                         demo_t += dt;
                         scripted_pad(si, demo_t, dt);
                         continue;
+                    }
+#endif
+#if defined(TRAILER) && !defined(AUTOTEST)
+                    {   /* trailer capture of a NetCart game: the demo player flies each console's ship */
+                        extern volatile int trailer_demo;
+                        if (p == 0 && trailer_demo) { static float demo_t = 0.0f; demo_t += dt; scripted_pad(si, demo_t, dt); continue; }
                     }
 #endif
                     player_input(si, (joypad_port_t)p, dt);
@@ -258,6 +272,9 @@ int main(void)
             update_shells(dt);
         }
         net_frame_end(dt);
+#ifdef TRAILER
+        { void trailer_fill(void); if (game_state != ST_TITLE) trailer_fill(); }
+#endif
 #ifdef SIMCHECK
         sim_check();
 #endif

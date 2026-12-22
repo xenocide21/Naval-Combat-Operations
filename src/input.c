@@ -17,8 +17,18 @@
 
 static void cancel_bullet_cam(ship_t *s) { s->cam_shell = -1; s->cam_hold = 0.0f; }
 
+#ifdef TRAILER
+extern volatile uint32_t trailer_pad[4];
+#endif
 static void apply_pad(int si, joypad_buttons_t pr, joypad_buttons_t hd, joypad_inputs_t in, float dt)
 {
+#ifdef TRAILER
+    if (num_players > 0 && si == player_ship[0]) {      /* for the trailer's controller overlay */
+        trailer_pad[0] |= pr.raw; trailer_pad[1] = hd.raw;
+        trailer_pad[2] = (uint32_t)(uint8_t)in.stick_x | (uint32_t)(uint8_t)in.stick_y << 8;
+        trailer_pad[3]++;
+    }
+#endif
     ship_t *s = &ships[si];
 
     if (s->sinking) { s->map_open = false; return; }
@@ -111,7 +121,7 @@ void player_input(int si, joypad_port_t port, float dt)
               joypad_get_inputs(port), dt);
 }
 
-#ifdef AUTOTEST
+#if defined(AUTOTEST) || defined(TRAILER)
 /* Demo "player": builds controller input like a person would and feeds it
  * through the same code as a real pad, so the demo exercises the controls. */
 void scripted_pad(int si, float t, float dt)
@@ -267,6 +277,10 @@ void scripted_pad(int si, float t, float dt)
         if (el >= 0.0f && fabsf(dx) < 0.03f && t - last_z > 1.5f) { pr.z = 1; last_z = t; }
         if (fmodf(t, 9.0f) < dt) pr.r = 1;
     }
+#ifdef TRAILER
+    {   extern volatile int trailer_fire;
+        if (trailer_fire > 0) { pr.z = 1; trailer_fire--; } }
+#endif
 
     /* zoom: A steps in to level 7, then B steps back out, repeating */
     if (!torp_phase && s->cam_shell < 0 && s->cam_hold <= 0.0f && t - last_zoom > 1.2f) {

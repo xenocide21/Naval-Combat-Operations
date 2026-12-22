@@ -756,6 +756,9 @@ static void draw_center_text(void)
     }
 }
 
+#ifdef TRAILER
+extern volatile int trailer_hud;
+#endif
 void render_game(void)
 {
     tacmap_prepare();                       /* the minimap and radar images, once a battle */
@@ -783,6 +786,9 @@ void render_game(void)
     prof_begin();
     for (int p = 0; p < num_players; p++) {
         if (ships[player_ship[p]].map_open) draw_full_map(player_ship[p], vl[p], vt[p], vw[p], vh[p]);
+#ifdef TRAILER
+        else if (trailer_hud) continue;
+#endif
         else draw_hud(player_ship[p], vl[p], vt[p], vw[p], vh[p], &views[p]);
     }
     prof_mark(PF_HUD);
@@ -824,6 +830,9 @@ void render_game(void)
                              bench_res[0][k][0], bench_res[1][k][0]);
 #endif
     }
+#ifdef TRAILER
+    if (!trailer_hud)
+#endif
     draw_center_text();
     rdpq_detach_show();
 }

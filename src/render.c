@@ -909,6 +909,41 @@ static void draw_markers(int viewer, const float eye[3])
 
 bool g_showroom;
 float g_show_angle;
+
+#ifdef TRAILER
+/* Trailer capture build (TRAILER=1): the recorder sets these through RAM to
+ * frame the real game's render for a trailer. trailer_cam: [0] mode (0 the
+ * game's own camera; 1 framed on ship a; 2 eye fixed in the world), [1] ship a,
+ * [2] ship b (-1 none), [3] yaw from a's heading (mode 1), [4] distance,
+ * [5] eye height, [6] field of view, [7] look-at height, [8] look toward b
+ * (0 = at a, 1 = at b), [9] yaw is world-fixed (mode 1), [10]/[11] eye x/z
+ * (mode 2). trailer_hud 1 hides the HUD. trailer_tscale slows time. */
+volatile float trailer_cam[12];
+volatile int trailer_hud;
+volatile float trailer_tscale = 1.0f;
+volatile float trailer_dist_km;
+volatile int trailer_manual;
+volatile int trailer_fire;        /* the recorder adds this many Z presses (a broadside) */
+volatile int trailer_fleet;
+volatile int trailer_demo;         /* NetCart capture: the demo player drives this console */       /* ships per side for the trailer battle (0 = 1) */
+volatile uint32_t trailer_pad[4];
+/* filled each frame for the recorder: [0] ships, [1] shells in flight, then for
+ * ships 0-5, 8 floats each from [2]: x, z, heading, hull left (0-1), main shells
+ * fired, main hits, damage taken, sinking */
+volatile float trailer_info[2 + 6 * 8];
+void trailer_fill(void)
+{
+    int n = 0;
+    for (int i = 0; i < MAX_SHELLS; i++) n += shells[i].active;
+    trailer_info[0] = (float)num_ships; trailer_info[1] = (float)n;
+    for (int i = 0; i < 6 && i < num_ships; i++) {
+        const ship_t *s = &ships[i];
+        volatile float *o = &trailer_info[2 + i * 8];
+        o[0] = s->x; o[1] = s->z; o[2] = s->h; o[3] = s->hp / s->c->hp;
+        o[4] = s->st.shots; o[5] = s->st.hits; o[6] = s->st.taken; o[7] = s->sinking;
+    }
+}
+#endif
 static const map_t SHOWROOM_SEA = { .name = "", .half = 5000.0f, .spawn_z = 0.0f, .n = 0 };
 
 static view_t compute_view(const ship_t *s)
@@ -924,6 +959,29 @@ static view_t compute_view(const ship_t *s)
         v.fog_end = 900.0f; v.fog_start = 600.0f; v.zfar = 920.0f;
         return v;
     }
+#ifdef TRAILER
+    if (trailer_cam[0] > 0.5f) {
+        const ship_t *a = &ships[(int)trailer_cam[1] % num_ships];
+        int bi = (int)trailer_cam[2];
+        const ship_t *b = (bi >= 0 && bi < num_ships) ? &ships[bi] : a;
+        if (trailer_cam[0] < 1.5f) {
+            float yaw = trailer_cam[9] > 0.5f ? trailer_cam[3] : a->h + trailer_cam[3];
+            v.eye[0] = a->x + sinf(yaw) * trailer_cam[4]; v.eye[2] = a->z + cosf(yaw) * trailer_cam[4];
+        } else {
+            v.eye[0] = trailer_cam[10]; v.eye[2] = trailer_cam[11];
+        }
+        v.eye[1] = trailer_cam[5];
+        float m = trailer_cam[8];
+        v.at[0] = a->x + (b->x - a->x) * m; v.at[1] = trailer_cam[7]; v.at[2] = a->z + (b->z - a->z) * m;
+        v.fov = trailer_cam[6] > 1.0f ? trailer_cam[6] : 50.0f;
+        float far = sqrtf((b->x - v.eye[0]) * (b->x - v.eye[0]) + (b->z - v.eye[2]) * (b->z - v.eye[2]));
+        v.fog_end = clampf(far + 700.0f, 1000.0f, 3900.0f);
+        v.fog_start = v.fog_end * 0.75f;
+        v.zfar = v.fog_end + 20.0f;
+        v.znear = 1.5f;
+        return v;
+    }
+#endif
 #ifdef SHOWCASE
     {   /* orbit each ship in turn, 6 seconds each */
         static float st; st += 1.0f / 30.0f;
@@ -1198,8 +1256,13 @@ void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t *out)
     prof_mark(PF_SHIP);
     draw_effects(v.eye, &cull);
     if (!g_showroom) {
+#ifdef TRAILER
+        if (!trailer_hud)
+#endif
+        {
         draw_markers(viewer, v.eye);
         if (!v.bullet) draw_reticles(viewer, v.eye, v.scope);
+        }
     }
     prof_mark(PF_FX);
     g_map = battle_map;

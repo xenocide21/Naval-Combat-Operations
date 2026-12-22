@@ -375,6 +375,18 @@ void start_battle(int per_team)
             ships[idx].player = -1;
         }
     }
+#ifdef TRAILER
+    {   /* trailer build: the recorder can set the flagships' distance */
+        extern volatile float trailer_dist_km;
+        if (trailer_dist_km > 0.0f) {      /* each fleet keeps its formation round its flagship */
+            for (int t = 0; t < 2; t++) {
+                ship_t *f = &ships[t * per_team];
+                float dx = -f->x, dz = (t ? 1.0f : -1.0f) * trailer_dist_km * 50.0f - f->z;
+                for (int i = t * per_team; i < (t + 1) * per_team; i++) { ships[i].x += dx; ships[i].z += dz; }
+            }
+        }
+    }
+#endif
     winner = -1;
     paused = false;
     game_state = ST_PLAY;

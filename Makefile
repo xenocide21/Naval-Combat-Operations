@@ -90,6 +90,11 @@ endif
 ifeq ($(COLLIDE),1)
   CFLAGS += -DAUTOTEST_COLLIDE
 endif
+# TRAILER=1 (with AUTOTEST=1): trailer capture hooks; the recorder frames the camera,
+# hides the HUD, slows time and reads the demo player's controller input through RAM
+ifeq ($(TRAILER),1)
+  CFLAGS += -DTRAILER
+endif
 # PERFTEST=1: benchmark ROM, 5 vs 5 AI battle cycling 1/2/4 views, frame counter on
 ifeq ($(PERFTEST),1)
   CFLAGS += -DPERFTEST
