@@ -82,6 +82,8 @@ typedef struct {
     bool unlocked;                          /* a first campaign win: its reward ship unlocked */
 } payout_t;
 extern payout_t last_pay;
+/* battle.c: a battle's credits, item by item (see there) */
+uint32_t pay_battle(payout_t *q, int cls, const battle_stats_t *st, int res, bool online, uint32_t bonus, int pct);
 
 void save_init(void);
 bool save_chip(void);                       /* a save chip is present */

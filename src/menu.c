@@ -588,8 +588,8 @@ static void draw_camp(void)
     else if (b >= 0) centre(152, "^04%s", CAMP[b].place);
     snprintf(line, sizeof(line), "SIDE: %s     DIFFICULTY: %s", camp_side_sel ? "AXIS" : "ALLIES", DIFF_NAME[p->difficulty < NUM_DIFF ? p->difficulty : 1]);
     centre(163, "%s", line);
-    static const char *DIFF_TEXT[NUM_DIFF] = { "THE ENEMY SHOOTS WORSE, YOU TAKE LESS: PAY 75%",
-                                               "AS IN ANY BATTLE: PAY 100%", "THE ENEMY SHOOTS BETTER, YOU TAKE MORE: PAY 150%" };
+    static const char *DIFF_TEXT[NUM_DIFF] = { "ENEMY SHOOTS WORSE, YOU HIT HARDER: PAY 60%",
+                                               "AS IN ANY BATTLE: PAY 100%", "ENEMY SHOOTS BETTER, YOU HIT SOFTER: PAY 150%" };
     centre(173, "^04%s", DIFF_TEXT[p->difficulty < NUM_DIFF ? p->difficulty : 1]);
     centre(183, "^04%s", "A WIN UNLOCKS ONE SHIP TO BUY (A/X: WON AS)");
     draw_menu_message(192);

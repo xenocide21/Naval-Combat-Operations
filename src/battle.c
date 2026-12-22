@@ -13,6 +13,7 @@
 #include "torpedo.h"
 #include "sub.h"
 #include "air.h"
+#include <math.h>
 
 /* ---------------------------------------------------------------- tables */
 
@@ -87,9 +88,9 @@ int winner = -1;
 const char *const TIER_NAME[NUM_TIERS] = { "I PROPULSION", "II FIRE CONTROL", "III PROTECTION", "IV ARMAMENT" };
 const uint32_t TIER_COST[NUM_TIERS] = { 2000, 4000, 7000, 10000 };
 const tier_choice_t TIER_CHOICE[NUM_TIERS][MAX_TIER_CHOICES] = {
-    [TIER_PROP] = { { "TURBINE OVERHAUL", "TOP SPEED +6%" },
+    [TIER_PROP] = { { "TURBINE OVERHAUL", "TOP SPEED +4%" },
                     { "STEERING GEAR",    "TURNING CIRCLE -15%" },
-                    { "BALANCED REFIT",   "SPEED +3%, TURNING -7%" } },
+                    { "BALANCED REFIT",   "SPEED +2%, TURNING -7%" } },
     [TIER_FIRE] = { { "TURRET DRIVES",    "TURRET TRAINING +30%" },
                     { "RANGEFINDERS",     "MAIN DISPERSION -10%" },
                     { "SECONDARY DIRECTOR", "SECONDARY RELOAD -15%" } },
@@ -119,9 +120,9 @@ void ship_set_upg(ship_t *s, upg_t u)
     s->k_sec_reload = s->k_turret = s->k_speed = s->k_turn = s->k_dmg = s->k_pen = s->k_taken = s->k_flood = 1.0f;
     s->k_main_reload = s->k_rf = 1.0f;
     switch (upg_tier(u, TIER_PROP)) {
-    case 1: s->k_speed = 1.06f; break;
+    case 1: s->k_speed = 1.04f; break;
     case 2: s->k_turn = 0.85f; break;
-    case 3: s->k_speed = 1.03f; s->k_turn = 0.93f; break;
+    case 3: s->k_speed = 1.02f; s->k_turn = 0.93f; break;
     }
     switch (upg_tier(u, TIER_FIRE)) {
     case 1: s->k_turret = 1.30f; break;
@@ -485,4 +486,27 @@ void new_game(int per_team)
     winner = -1;
     paused = false;
     game_state = ST_PLAY;
+}
+
+/* A battle's credits for ship cls (battle_stats st), item by item into q:
+ * the result, damage done for her size, ships sunk and hits; online battles
+ * pay half as much again; then a first campaign win's bonus, and pct percent
+ * of it all (the campaign's difficulty). Shared with tools/aisim. */
+uint32_t pay_battle(payout_t *q, int cls, const battle_stats_t *st, int res, bool online, uint32_t bonus, int pct)
+{
+    memset(q, 0, sizeof(*q));
+    unsigned hits = st->hits + st->sec_hits + st->torp_hits + st->bomb_hits + st->dc_hits;
+    q->result = res == RES_WIN ? 1000 : res == RES_DRAW ? 600 : 300;
+    float rel = SHIPS[cls].hp > 0.0f ? st->dealt / SHIPS[cls].hp : 0.0f;       /* her own hull's worth of damage = 1 */
+    q->damage = (uint32_t)(fminf(rel, 3.0f) * 1000.0f);
+    q->sunk = 400u * st->kills;
+    q->hits = 5u * hits;
+    /* ships commanded by people pay double for damage and three times for sinking */
+    float rel_h = SHIPS[cls].hp > 0.0f ? st->dealt_h / SHIPS[cls].hp : 0.0f;
+    q->human = (uint32_t)(fminf(rel_h, 3.0f) * 1000.0f) + 800u * st->kills_h;
+    uint32_t pay = q->result + q->damage + q->sunk + q->hits + q->human;
+    if (online) { q->online = pay / 2; pay += q->online; }                    /* online battles: half as much again */
+    if (bonus) { q->bonus = bonus; pay += bonus; }
+    q->pct = pct;
+    return pay * (uint32_t)pct / 100u;
 }

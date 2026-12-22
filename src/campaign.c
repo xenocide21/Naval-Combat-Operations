@@ -21,10 +21,12 @@ float camp_msg_t;
 const char *const DIFF_NAME[NUM_DIFF] = { "EASY", "MEDIUM", "HARD" };
 
 /* difficulty: the enemy's gunnery error, the damage the player's side takes,
- * and the pay */
-static const float DIFF_ERR[NUM_DIFF]   = { 1.6f, 1.0f, 0.7f };
-static const float DIFF_TAKEN[NUM_DIFF] = { 0.7f, 1.0f, 1.25f };
-static const int   DIFF_PAY[NUM_DIFF]   = { 75, 100, 150 };
+ * the damage the enemy takes (every weapon: shells, torpedoes, bombs, depth
+ * charges), and the pay */
+static const float DIFF_ERR[NUM_DIFF]   = { 1.4f, 1.0f, 0.8f };
+static const float DIFF_TAKEN[NUM_DIFF] = { 0.8f, 1.0f, 1.15f };
+static const float DIFF_DEALT[NUM_DIFF] = { 1.2f, 1.0f, 0.9f };
+static const int   DIFF_PAY[NUM_DIFF]   = { 60, 100, 150 };
 
 /* the battle being fought: each side's ships' indices in ships[], the
  * events' trigger times, each ship's hull at the start */
@@ -164,6 +166,7 @@ void camp_start(int b, int side, int k)
     if (diff >= NUM_DIFF) diff = DIFF_MEDIUM;
     ai_err[side ^ 1] = DIFF_ERR[diff];
     dmg_taken[side] = DIFF_TAKEN[diff];
+    dmg_taken[side ^ 1] = DIFF_DEALT[diff];
     num_ships = 0;
     memset(gidx, -1, sizeof(gidx));
     for (int t = 0; t < 2; t++)
@@ -236,7 +239,7 @@ static void fire_event(const cevent_t *e)
     case CE_JAM:
         if (alive(i)) {
             ships[i].jam_rudder = e->a;
-            ships[i].jam_t = e->b * 60.0f;
+            ships[i].jam_t = e->b * 60.0f * ships[i].k_repair;   /* as long as on the day, whatever her damage control training */
             ships[i].rudder = e->a;
             damage_event(i, EV_JAM, 0);
         }

@@ -300,7 +300,7 @@ Crew training and the dockyard tiers are game inventions, for building up a ship
 | Crew loading | Main and secondary reload -5% a level |
 | Crew damage control | Turret repairs, fire fighting, pumping and steering repairs 20% faster a level |
 | Crew engineering | Speed lost to an engine hit -20% a level |
-| I Turbine overhaul / Steering gear / Balanced refit | Top speed +6% / turning circle -15% / +3% and -7% |
+| I Turbine overhaul / Steering gear / Balanced refit | Top speed +4% / turning circle -15% / +2% and -7% |
 | II Turret drives / Rangefinders / Secondary director | Turret training +30% / main dispersion -10% / secondary reload -15% |
 | III Added plating / Subdivision | All damage taken -8% / flooding damage -35% |
 | IV Heavy shells / Capped AP / Ready racks | Main battery damage +10% / penetration +12% / main reload -8% |

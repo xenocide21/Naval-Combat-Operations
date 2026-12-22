@@ -28,6 +28,7 @@
  *   -P SIDE     campaign: the player's side (0 Allies, 1 Axis; default 0), sailed by the computer
  *               but with the difficulty applied as for a player on that side
  *   -D LEVEL    campaign difficulty 0 easy, 1 medium (default), 2 hard
+ *   -J KM       campaign: nudge each ship under way by up to KM and 5 degrees at the start, per run
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,7 +44,7 @@ profile_t profiles[SAVE_PROFILES];
 int save_first_hull(int cls) { (void)cls; return 0; }
 
 static upg_t upg_allies;
-upg_t save_upg_of(int cls, int hull) { (void)cls; (void)hull; return 0; }
+upg_t save_upg_of(int cls, int hull) { (void)cls; (void)hull; return upg_allies; }   /* campaign: the player's own ship (-U) */
 #include "../../src/campaign.h"
 #include "../../src/ai.h"
 #include "../../src/netplay.h"
@@ -117,11 +118,29 @@ static int parse_indices(const char *s, int *out)
 /* One campaign battle, every ship the computer's: the winner (2 a draw, 3 unfinished). */
 static int trace;
 static int camp_pside;
+static float jitter_km;
 static int run_campaign(int b, int seed, bool print_log, float *len)
 {
     srand(seed);
     camp_start(b, camp_pside, 0);
-    for (int i = 0; i < num_ships; i++) ships[i].ai = true;
+    /* the computer sails the player's ship too: as a computer ship, so she picks her own targets
+       (a player's target follows the reticle) */
+    for (int i = 0; i < num_ships; i++) { ships[i].ai = true; ships[i].player = -1; }
+    /* -J: nudge each ship that is under way by up to jitter_km and 5 degrees, so the runs average over
+       nearby lines of play rather than replay one (a person never sails the same line twice) */
+    if (jitter_km > 0.0f)
+        for (int i = 0; i < num_ships; i++) {
+            ship_t *s = &ships[i];
+            if (s->speed_kn < 0.5f) continue;                                  /* at anchor or stopped */
+            float ox = s->x, oz = s->z;
+            s->x += (rand() / (float)RAND_MAX * 2.0f - 1.0f) * jitter_km * 100.0f;
+            s->z += (rand() / (float)RAND_MAX * 2.0f - 1.0f) * jitter_km * 100.0f;
+            s->h += (rand() / (float)RAND_MAX * 2.0f - 1.0f) * 0.087f;
+            for (int j = 0; j < NUM_ISLANDS; j++) {
+                float dx = s->x - ISLANDS[j].x, dz = s->z - ISLANDS[j].z, r = ISLANDS[j].r + s->c->length * 0.5f;
+                if (dx * dx + dz * dz < r * r) { s->x = ox; s->z = oz; break; }
+            }
+        }
     const float dt = 1.0f / 30.0f;   /* the game steps battles at 30 fps */
     float tmax = CAMP[b].limit_min * 60.0f + 5.0f;
     while (game_state == ST_PLAY && battle_time < tmax) {
@@ -164,6 +183,11 @@ static int run_campaign(int b, int seed, bool print_log, float *len)
                game_state != ST_OVER ? "unfinished" : winner == 0 ? "ALLIES" : winner == 1 ? "AXIS" : "DRAW",
                *len, camp_timeout ? " (time)" : "", a, x);
         for (int k = 0; k < blog_n; k++) printf("      %5.1f min  %s\n", blog[k].t / 60.0f, blog[k].text);
+        /* what the player's ship would be paid for a replay (no first-win bonus), as the game pays it */
+        const ship_t *ps = &ships[player_ship[0]];
+        int res = winner == 2 ? RES_DRAW : winner == ps->team ? RES_WIN : RES_LOSS;
+        payout_t q;
+        printf("    pay %u %s\n", (unsigned)pay_battle(&q, ps->c->idx, &ps->st, res, false, 0, camp_pay_pct(&profiles[cur_profile >= 0 ? cur_profile : 0])), ps->c->short_name);
     }
     return game_state != ST_OVER ? 3 : winner;
 }
@@ -194,6 +218,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "-d")) { start_km = (float)atof(v); i++; }
         else if (!strcmp(a, "-c")) { camp = atoi(v); i++; }
         else if (!strcmp(a, "-C")) camp_all = true;
+        else if (!strcmp(a, "-J")) { jitter_km = (float)atof(v); i++; }
         else if (!strcmp(a, "-P")) { camp_pside = atoi(v) & 1; i++; }
         else if (!strcmp(a, "-D")) {            /* the difficulty, through a captain's profile */
             cur_profile = 0;

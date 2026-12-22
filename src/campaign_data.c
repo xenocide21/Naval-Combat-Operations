@@ -58,8 +58,8 @@ static const cevent_t EV_SCAPA[] = {
     EV(AT(0.3f), CE_TORP, 0, 0, 0, 0, 280.0f, 0.05f, "00:58  U-47'S FIRST SALVO: ONE HIT FORWARD"),
     MSG(ON_HIT(0.1f, 0, 0), 0, "AN EXPLOSION FORWARD. IS IT THE PAINT STORE?"),
     /* the game's own: no destroyers were raising steam that night (CAMPAIGN.md) */
-    EV(ON_HIT(3.0f, 0, 0), CE_ORDER, 0, 1, 0, 0, AO_FIGHT, -1, "THE ALARM! DESTROYERS RAISE STEAM AT LYNESS"),
-    EV(ON_HIT(3.0f, 0, 0), CE_ORDER, 0, 2, 0, 0, AO_FIGHT, -1, NULL),
+    EV(ON_HIT(3.5f, 0, 0), CE_ORDER, 0, 1, 0, 0, AO_FIGHT, -1, "THE ALARM! DESTROYERS RAISE STEAM AT LYNESS"),
+    EV(ON_HIT(3.5f, 0, 0), CE_ORDER, 0, 2, 0, 0, AO_FIGHT, -1, NULL),
     /* the game's own too: Royal Oak had no steam up and never moved. Here her
      * stokers get one boiler going, so a captain who sails her can manoeuvre
      * a little (the computer keeps her at anchor) */
@@ -146,7 +146,7 @@ static const cevent_t EV_GUADALCANAL[] = {
     MSG(AT(0.0f), 2, "23:00  WASHINGTON HAS RADAR CONTACT"),
     /* Lee held his battleships' fire while the contacts merged with Savo's
      * echo; Washington opened on Kirishima at 8,400 yards */
-    EV(AT(0.0f), CE_BLIND, 0, 0, 0, 0, 4.6f, 0, NULL),
+    EV(AT(0.0f), CE_BLIND, 0, 0, 0, 0, 4.9f, 0, NULL),
     MSG(AT(0.3f), 0, "LEE: HOLD FIRE UNTIL THE TARGET IS CLEAR"),
     /* 23:33: a breaker tripped and South Dakota lost power: her radar, her
      * turrets' power, her lights. Illuminated, she took 26 hits */
@@ -166,7 +166,7 @@ static const cevent_t EV_SURIGAO[] = {
     EV(AT(0.5f), CE_TORP, 1, 1, 0, 0, 224.0f, 0.35f, NULL),
     EV(AT(0.5f), CE_SPEED, 1, 1, 0, 0, 0.3f, 0, "FUSO FALLS OUT OF LINE, BURNING"),
     /* Oldendorf held his battle line's fire until 03:51, at 20,800 yards */
-    EV(AT(0.0f), CE_BLIND, 0, 0, 0, 0, 3.2f, 0, NULL),
+    EV(AT(0.0f), CE_BLIND, 0, 0, 0, 0, 4.5f, 0, NULL),
     MSG(AT(1.0f), 0, "OLDENDORF'S BATTLE LINE IS CROSSING THE T"),
     /* DesRon 56 went in with torpedoes once the battle line had opened fire */
     EV(ON_HIT(1.0f, 1, 0), CE_ORDER, 0, 5, 0, 0, AO_FIGHT, -1, "DESRON 56: NEWCOMB AND LEARY ATTACK"),
@@ -304,7 +304,7 @@ const cbattle_t CAMP[] = {
                  { "THE KIDO BUTAI STRIKES MIDWAY. AMERICAN", "CARRIERS MAY BE NEAR. FIND THEM", "BEFORE THEY FIND YOU." } },
       .obj = { SINK(B(0) | B(1) | B(2) | B(3), 3, "SINK THREE OF THE FOUR CARRIERS"),
                SINK(B(0) | B(1) | B(2), 1, "SINK A CARRIER BEFORE YOU LOSE THREE") },
-      .limit_min = 18.0f, .tout = 0, .hist = 0,
+      .limit_min = 15.0f, .tout = 0, .hist = 0,
       .epi = { { "FOUR CARRIERS LOST IN A DAY. THE", "KIDO BUTAI NEVER RECOVERED." },
                { "THE AMERICAN CARRIERS WENT DOWN.", "MIDWAY FELL; HAWAII LAY OPEN." } },
       .n = { 3, 7 },
