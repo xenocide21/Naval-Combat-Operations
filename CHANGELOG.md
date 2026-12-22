@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Battles are drawn at 30 fps (25 on PAL), menus at 60: half the RSP and RDP work, so emulators keep full speed and the sound doesn't stutter. Sound ages and campaign messages now count time, not frames
+- Campaign balance (CAMPAIGN.md): every battle tuned with the computer on both sides, at the 30 fps step, so the side that won in history wins 60-85% and a battle lasts about 6-12 minutes. New scripted moments from the day: Fraser holding his destroyers at the North Cape, Lee holding fire and South Dakota's power failure at Guadalcanal, Oldendorf holding fire at Surigao, Condition II at Savo, the torpedo squadrons at Midway. U-505's depth charges hole her only if she is still shallow
+- Fixes: at Midway the 10:22 attack hit Hiryū instead of Sōryū and the 17:00 strike Sōryū instead of Hiryū; two destroyers at Surigao started on Hibuson Island; a scripted air strike was dropped when all 24 flight slots were in use (now 32 slots; NET_VERSION 14)
 - Campaign, second round (see CAMPAIGN.md):
   - 14 battles, seven a theatre. New: Scapa Flow (1939), Bismarck's last battle (1941), the Barents Sea (1942) and the capture of U-505 (1944) in the Atlantic; Savo Island and Tassafaronga (1942), Surigao Strait (1944) and Operation Ten-Go (1945) in the Pacific. The first six were reworked
   - Objectives for both sides, and the computer plays to them: a ship that must escape runs for her goal, escorts screen the ship they guard, merchantmen turn away, hunters go for the ship that matters, a U-boat lies off an anchored target to fire. The first side to meet its objective, or to leave the other unable to, wins (the player's side on a tie); at the time limit the side history favours wins. Objectives: sink, survive, escape, reach a place, and capture (force a U-boat up, cripple her and come alongside)

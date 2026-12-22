@@ -49,7 +49,7 @@ other modes play as usual.
 ## NetCart and ROM tag
 
 - **Game ID:** the game sets GAME_ID to 0x4E434F31 ("NCO1") and GAME_VER to
-  its network version (10). NetCart lists only lobbies with the same ID and
+  its network version (14). NetCart lists only lobbies with the same ID and
   refuses joins with a different version.
 - **Detection:** at boot the driver writes the unlock key and reads the ID
   register. Without a NetCart the bus floats and the ID never matches.
@@ -67,7 +67,7 @@ Byte 0 is the packet type. Numbers are big-endian, and `f32` is an IEEE float.
 
 | Type | Direction | Body |
 |---|---|---|
-| `G` START | host → all | version u8 (10), ships per team u8, peers mask u8, map u8, then one class index u8 per ship (Allied fleet first) |
+| `G` START | host → all | version u8 (14), ships per team u8, peers mask u8, map u8, then one class index u8 per ship (Allied fleet first) |
 | `P` PICK | guest → host, 4 per second in battle setup | class index u8, confirmed u8, setup round u8 |
 | `U` SETUP | host → all, 4 per second in battle setup | setup round u8, map u8, confirmed mask u8, then a class index u8 per seat |
 | `C` COMMAND | guest → host, every frame | telegraph u8, rudder f32, aim bearing f32, aim elevation f32, fire count u8, secondary count u8, torpedo count u8, torpedo speed setting u8, ordered depth u8 (0 surfaced, 1 periscope, 2 deep), depth-charge pattern count u8, depth-charge setting u8, air order count u8, air order u8 (0 torpedo strike, 1 dive bombers, 2 escort, 3 combat air patrol, 4 recall), map cursor x f32, z f32 |

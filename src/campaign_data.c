@@ -114,19 +114,31 @@ static const cevent_t EV_U505[] = {
 static const cevent_t EV_MIDWAY[] = {
     MSG(AT(0.0f), 2, "07:00  STRIKES ARE LAUNCHING ON BOTH SIDES"),
     MSG(AT(1.0f), 1, "TONE'S SCOUT REPORTS TEN ENEMY SHIPS"),
+    /* 09:20-10:20: the torpedo squadrons (Hornet's VT-8, Enterprise's VT-6,
+     * Yorktown's VT-3) attacked first and were nearly wiped out, but they
+     * drew the Japanese fighters down to sea level */
+    EV(AT(3.0f), CE_STRIKE, 0, 2, 1, 1, AC_TORPEDO, 12, "09:20  TORPEDO EIGHT ATTACKS ALONE"),
+    EV(AT(3.3f), CE_STRIKE, 0, 1, 1, 0, AC_TORPEDO, 12, NULL),
+    EV(AT(3.6f), CE_STRIKE, 0, 0, 1, 3, AC_TORPEDO, 12, NULL),
     /* 10:22: the dive bombers from Enterprise and Yorktown that found the
      * carriers rearming, in five minutes; game times are shortened */
     EV(AT(4.0f), CE_STRIKE, 0, 0, 1, 0, AC_DIVE, 12, "10:22  McCLUSKY'S DAUNTLESSES DIVE"),
     EV(AT(4.2f), CE_STRIKE, 0, 1, 1, 1, AC_DIVE, 12, NULL),
-    EV(AT(4.4f), CE_STRIKE, 0, 2, 1, 2, AC_DIVE, 12, NULL),
+    EV(AT(4.4f), CE_STRIKE, 0, 2, 1, 3, AC_DIVE, 12, NULL),             /* Soryu */
+    /* Hiryu's first strike: 18 Vals, flown as two groups (a flight holds 12) */
     EV(AT(6.0f), CE_STRIKE, 1, 2, 0, 0, AC_DIVE, 12, "12:05  HIRYU'S BOMBERS FIND YORKTOWN"),
+    EV(AT(6.1f), CE_STRIKE, 1, 2, 0, 0, AC_DIVE, 6, NULL),
     EV(AT(8.0f), CE_STRIKE, 1, 2, 0, 0, AC_TORPEDO, 10, "14:30  HIRYU'S TORPEDO PLANES ATTACK"),
-    EV(AT(9.0f), CE_STRIKE, 0, 0, 1, 3, AC_DIVE, 12, "17:00  ENTERPRISE'S BOMBERS FIND HIRYU"),
+    EV(AT(9.0f), CE_STRIKE, 0, 0, 1, 2, AC_DIVE, 12, "17:00  ENTERPRISE'S BOMBERS FIND HIRYU"),
 };
 static const cevent_t EV_SAVO[] = {
     MSG(AT(0.0f), 2, "01:38  CHOKAI'S LOOKOUTS SIGHT THE ALLIES"),
     EV(AT(0.0f), CE_BLIND, 0, 0, 0, 0, 3.0f, 0, NULL),       /* SC radar lost them against Savo's land echo */
-    MSG(AT(0.2f), 0, "CONDITION II: HALF THE GUNS ARE MANNED"),
+    /* Condition II: half the crews at their stations; the northern group's
+     * captains were asleep when the firing began */
+    EV(AT(0.2f), CE_TURRET, 0, 1, 0, 0, 0, 1.75f, "CONDITION II: HALF THE GUNS ARE MANNED"),
+    EV(AT(0.2f), CE_TURRET, 0, 2, 0, 0, 0, 1.75f, NULL),
+    EV(AT(0.2f), CE_TURRET, 0, 3, 0, 0, 0, 1.75f, NULL),
     EV(AT(0.5f), CE_TORP, 0, 0, 0, 0, 490.0f, 0.6f, "01:44  A TORPEDO AND SHELLS HIT CANBERRA"),
     EV(AT(0.5f), CE_SPEED, 0, 0, 0, 0, 0.0f, 0, "CANBERRA IS DEAD IN THE WATER, LISTING"),
 };
@@ -154,7 +166,7 @@ static const cevent_t EV_SURIGAO[] = {
     EV(AT(0.5f), CE_TORP, 1, 1, 0, 0, 224.0f, 0.35f, NULL),
     EV(AT(0.5f), CE_SPEED, 1, 1, 0, 0, 0.3f, 0, "FUSO FALLS OUT OF LINE, BURNING"),
     /* Oldendorf held his battle line's fire until 03:51, at 20,800 yards */
-    EV(AT(0.0f), CE_BLIND, 0, 0, 0, 0, 3.0f, 0, NULL),
+    EV(AT(0.0f), CE_BLIND, 0, 0, 0, 0, 3.2f, 0, NULL),
     MSG(AT(1.0f), 0, "OLDENDORF'S BATTLE LINE IS CROSSING THE T"),
     /* DesRon 56 went in with torpedoes once the battle line had opened fire */
     EV(ON_HIT(1.0f, 1, 0), CE_ORDER, 0, 5, 0, 0, AO_FIGHT, -1, "DESRON 56: NEWCOMB AND LEARY ATTACK"),
@@ -177,6 +189,7 @@ static const cevent_t EV_TENGO[] = {
     EV(AT(3.5f), CE_STRIKE, 0, 1, 1, 0, AC_DIVE, 12, NULL),
     EV(AT(6.0f), CE_STRIKE, 0, 1, 1, 0, AC_TORPEDO, 12, "14:00  THE LAST WAVE: AIM FOR HER PORT SIDE"),
     EV(AT(6.3f), CE_STRIKE, 0, 2, 1, 0, AC_TORPEDO, 12, NULL),
+    EV(AT(6.6f), CE_STRIKE, 0, 0, 1, 0, AC_DIVE, 4, NULL),
     MSG(AT(1.0f), 1, "YAMATO HAS FUEL FOR ONE WAY ONLY"),
 };
 
@@ -250,7 +263,7 @@ const cbattle_t CAMP[] = {
       .ships = { { S(CL_O_CLASS, 0, 5, 2, 90, 25), S(CL_LIBERTY, 0, 0, -3, 90, 9), S(CL_LIBERTY, 1, -1.5f, -4.5f, 90, 9),
                    S(CL_O_CLASS, 1, 6, -6, 90, 20), S(CL_O_CLASS, 3, -3, 3, 90, 20),
                    S(CL_SOUTHAMPTON, 0, -8, 34, 180, 31), S(CL_FIJI, 0, -6, 35, 180, 31) },
-                 { S(P_EUGEN, 1, 6, 20, 180, 28), S(CL_DEUTSCHLAND, 2, 24, -22, 300, 24), S(Z1, 5, 8, 19, 180, 30) } },
+                 { S(P_EUGEN, 1, 6, 20, 180, 28), S(CL_DEUTSCHLAND, 2, 36.5f, -31.2f, 300, 24), S(Z1, 5, 8, 19, 180, 30) } },
       NEV(EV_BARENTS), .reward = { R(CL_O_CLASS, 0), R(CL_DEUTSCHLAND, 2) }, .bonus = 3500 },
     { .id = 2, .name = "THE NORTH CAPE", .date = "26 DECEMBER 1943", .place = "THE BARENTS SEA, OFF THE NORTH CAPE",
       .theater = TH_ATLANTIC, .map = MAP_NORTH_CAPE, .night = true,
@@ -291,7 +304,7 @@ const cbattle_t CAMP[] = {
                  { "THE KIDO BUTAI STRIKES MIDWAY. AMERICAN", "CARRIERS MAY BE NEAR. FIND THEM", "BEFORE THEY FIND YOU." } },
       .obj = { SINK(B(0) | B(1) | B(2) | B(3), 3, "SINK THREE OF THE FOUR CARRIERS"),
                SINK(B(0) | B(1) | B(2), 1, "SINK A CARRIER BEFORE YOU LOSE THREE") },
-      .limit_min = 25.0f, .tout = 0, .hist = 0,
+      .limit_min = 18.0f, .tout = 0, .hist = 0,
       .epi = { { "FOUR CARRIERS LOST IN A DAY. THE", "KIDO BUTAI NEVER RECOVERED." },
                { "THE AMERICAN CARRIERS WENT DOWN.", "MIDWAY FELL; HAWAII LAY OPEN." } },
       .n = { 3, 7 },
@@ -339,7 +352,7 @@ const cbattle_t CAMP[] = {
                { "TANAKA'S TORPEDOES SANK NORTHAMPTON AND", "CRIPPLED THREE CRUISERS FOR ONE SHIP." } },
       .n = { 3, 3 },
       .ships = { { S(CL_NEW_ORLEANS, 0, 15, 4, 290, 20), S(CL_NEW_ORLEANS, 1, 16, 5, 290, 20), S(FLETCHER, 0, 12, 3, 290, 25) },
-                 { S(KAGERO, 8, -5, -12, 110, 30), SO(KAGERO, 9, -6, -12.5f, 110, 30, AO_GOTO, -30, -16), SO(KAGERO, 10, -7, -13, 110, 30, AO_GOTO, -30, -17) } },
+                 { S(KAGERO, 8, -5, -12, 110, 30), SO(KAGERO, 9, -6, -12.5f, 110, 30, AO_GOTO, -42, -16), SO(KAGERO, 10, -7, -13, 110, 30, AO_GOTO, -42, -17) } },
       NEV(EV_TASSAFARONGA), .reward = { R(CL_NEW_ORLEANS, 0), R(KAGERO, 8) }, .bonus = 3500 },
     { .id = 12, .name = "SURIGAO STRAIT", .date = "25 OCTOBER 1944", .place = "SURIGAO STRAIT, AT NIGHT",
       .theater = TH_PACIFIC, .map = MAP_SURIGAO, .night = true,
@@ -368,8 +381,8 @@ const cbattle_t CAMP[] = {
       .n = { 5, 5 },
       .ships = { { S(CL_CASABLANCA, 0, 10, 0, 90, 17), S(CL_CASABLANCA, 1, 12, 1, 90, 17), S(FLETCHER, 1, 8, -3, 90, 25),
                    S(FLETCHER, 2, 14, 3, 90, 25), S(FLETCHER, 3, 6, 2, 90, 25) },
-                 { S(YAMATO, 0, -12, 25, 140, 24), S(CL_KONGO, 0, -9, 26, 140, 24), S(CL_KONGO, 2, -15, 23, 140, 24),
-                   S(CL_TAKAO, 3, -4, 28, 140, 26), S(MOGAMI, 3, -2, 27, 140, 26) } },
+                 { S(YAMATO, 0, -12, 27, 140, 24), S(CL_KONGO, 0, -9, 28, 140, 24), S(CL_KONGO, 2, -15, 25, 140, 24),
+                   S(CL_TAKAO, 3, -4, 30, 140, 26), S(MOGAMI, 3, -2, 29, 140, 26) } },
       NEV(EV_SAMAR), .reward = { R(FLETCHER, 1), R(CL_KONGO, 0) }, .bonus = 5000 },
     { .id = 13, .name = "OPERATION TEN-GO", .date = "7 APRIL 1945", .place = "THE EAST CHINA SEA, SW OF KYUSHU",
       .theater = TH_PACIFIC, .map = MAP_ECS,
@@ -382,8 +395,8 @@ const cbattle_t CAMP[] = {
                { "YAMATO RAN HERSELF ASHORE AT OKINAWA", "AND FOUGHT ON AS A FORTRESS." } },
       .n = { 3, 4 },
       .ships = { { S(ESSEX, 0, 42, -18, 0, 25), S(ESSEX, 1, 45, -22, 0, 25), S(ESSEX, 3, 40, -25, 0, 25) },
-                 { S(YAMATO, 0, -5, 35, 200, 22), S(KAGERO, 0, -3, 37, 200, 22), S(KAGERO, 1, -7, 33, 200, 22),
-                   S(KAGERO, 2, -4, 32, 200, 22) } },
+                 { S(YAMATO, 0, -5, 38, 200, 22), S(KAGERO, 0, -3, 40, 200, 22), S(KAGERO, 1, -7, 36, 200, 22),
+                   S(KAGERO, 2, -4, 35, 200, 22) } },
       NEV(EV_TENGO), .reward = { R(ESSEX, 3), R(YAMATO, 1) }, .bonus = 5000 },
 };
 const int CAMP_N = (int)(sizeof(CAMP) / sizeof(CAMP[0]));

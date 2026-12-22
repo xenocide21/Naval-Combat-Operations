@@ -53,31 +53,31 @@ What can't be seen can't be targeted. These ranges are game figures, chosen to m
 
 ## The battles
 
-Each map is 100 km square, laid out in kilometres from the real coastlines. The opening positions are closer than they really were where noted, so the fleets meet within a game's length, and the time limits are in minutes of play (battle time runs four times faster: the report's minutes are battle minutes). The objectives and limits were tuned by running every battle with the computer on both sides; the last column is how often each side won in 20 such runs, to show which battles are close and which are long odds for one side.
+Each map is 100 km square, laid out in kilometres from the real coastlines. The opening positions are closer than they really were where noted, so the fleets meet within a game's length, and the time limits are in minutes of play (battle time runs four times faster: the report's minutes are battle minutes). The objectives, limits and scripted moments were tuned by running every battle with the computer on both sides (`tools/aisim/balance.py`, at the game's 30 fps step). The aim: the side that won in history wins 60–75% of the time, never over 85%, and a battle lasts 6–12 minutes. The last column is that side's share of 100 such runs. Played by you, the odds move with your shooting and your choices.
 
 ### Atlantic
 
-| Battle | Allies | Axis | Objectives (Allies / Axis) | Limit, at time-out | Unlocks (Allies / Axis) | AI vs AI |
+| Battle | Allies | Axis | Objectives (Allies / Axis) | Limit, at time-out | Unlocks (Allies / Axis) | History's side wins |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Scapa Flow**, 14 Oct 1939, night | Royal Oak at anchor, Cossack, Eskimo | U-47 | Sink U-47 or keep Royal Oak afloat / Sink Royal Oak, then out by Kirk Sound | 20 min, Allies | Royal Oak / U-48 | 4–16 |
-| **The River Plate**, 13 Dec 1939 | Exeter, Ajax, Achilles | Admiral Graf Spee | Sink Graf Spee or hold her 12 min / Break out east | 12 min, Allies | Exeter / Graf Spee | 20–0 |
-| **The Denmark Strait**, 24 May 1941 | Hood, Prince of Wales | Bismarck, Prinz Eugen | Sink Bismarck / Sink Hood | 30 min, Axis | Prince of Wales / Hood | 13–7 |
-| **Bismarck's Last Battle**, 26–27 May 1941 | King George V, Rodney, Norfolk, Dorsetshire, Ark Royal | Bismarck | Sink Bismarck / Free the rudders, then run for France | 15 min, Allies | Rodney / Tirpitz | 20–0 |
-| **The Barents Sea**, 31 Dec 1942, twilight | Onslow, Obedient, Orwell, two Liberty ships of JW 51B, Sheffield, Jamaica (Force R) | Admiral Hipper, Lützow, Z16 Friedrich Eckoldt | Bring both merchantmen through, 12 min / Sink a merchantman | 12 min, Allies | Onslow / Lützow | 12–8 |
-| **The North Cape**, 26 Dec 1943, night | Duke of York, Jamaica, Belfast, Norfolk, Saumarez, Scorpion, Stord | Scharnhorst | Sink Scharnhorst / Run south for Altenfjord | 14 min, Axis | Duke of York / Scharnhorst | 20–0 |
-| **U-505**, 4 Jun 1944 | Guadalcanal, Pillsbury, Chatelain, Pope, Flaherty | U-505 | Force her up and board her / Slip away north | 15 min, Axis | Guadalcanal / U-505 | 20–0 |
+| **Scapa Flow**, 14 Oct 1939, night | Royal Oak at anchor, Cossack, Eskimo | U-47 | Sink U-47 or keep Royal Oak afloat / Sink Royal Oak, then out by Kirk Sound | 13 min, Allies | Royal Oak / U-48 | Axis 59% |
+| **The River Plate**, 13 Dec 1939 | Exeter, Ajax, Achilles | Admiral Graf Spee | Sink Graf Spee or hold her 12 min / Break out east | 12 min, Allies | Exeter / Graf Spee | Allies 76% |
+| **The Denmark Strait**, 24 May 1941 | Hood, Prince of Wales | Bismarck, Prinz Eugen | Sink Bismarck / Sink Hood | 30 min, Axis | Prince of Wales / Hood | Axis 59% |
+| **Bismarck's Last Battle**, 26–27 May 1941 | King George V, Rodney, Norfolk, Dorsetshire, Ark Royal | Bismarck | Sink Bismarck / Free the rudders, then run for France | 15 min, Allies | Rodney / Tirpitz | Allies 70% |
+| **The Barents Sea**, 31 Dec 1942, twilight | Onslow, Obedient, Orwell, two Liberty ships of JW 51B, Sheffield, Jamaica (Force R) | Admiral Hipper, Lützow, Z16 Friedrich Eckoldt | Bring both merchantmen through, 12 min / Sink a merchantman | 12 min, Allies | Onslow / Lützow | Allies 76% |
+| **The North Cape**, 26 Dec 1943, night | Duke of York, Jamaica, Belfast, Norfolk, Saumarez, Scorpion, Stord | Scharnhorst | Sink Scharnhorst / Break away south-east to the coast | 14 min, Axis | Duke of York / Scharnhorst | Allies 68% |
+| **U-505**, 4 Jun 1944 | Guadalcanal, Pillsbury, Chatelain, Pope, Flaherty | U-505 | Force her up and board her / Slip away north | 15 min, Axis | Guadalcanal / U-505 | Allies 65% |
 
 ### Pacific
 
-| Battle | Allies | Axis | Objectives (Allies / Axis) | Limit, at time-out | Unlocks (Allies / Axis) | AI vs AI |
+| Battle | Allies | Axis | Objectives (Allies / Axis) | Limit, at time-out | Unlocks (Allies / Axis) | History's side wins |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Midway**, 4 Jun 1942 | Yorktown, Enterprise, Hornet | Akagi, Kaga, Hiryū, Sōryū, Isokaze, Hamakaze, Tanikaze | Sink three of the four carriers / Sink a carrier before losing three | 25 min, Allies | Enterprise / Hiryū | 19–1 |
-| **Savo Island**, 9 Aug 1942, night | Canberra, Vincennes, Quincy, Astoria | Chōkai, Aoba, Kinugasa, Furutaka, Kako | Sink three of Mikawa's cruisers / Sink three Allied cruisers | 25 min, a draw | Vincennes / Chōkai | 7–13 |
-| **Guadalcanal**, 14–15 Nov 1942, night | Washington, South Dakota | Kirishima, Atago, Takao | Sink Kirishima / Bring her to Lunga Point | 14 min, Allies | Washington / Kirishima | 20–0 |
-| **Tassafaronga**, 30 Nov 1942, night | Minneapolis, New Orleans, Fletcher | Kagerō, Kuroshio, Oyashio | Sink two destroyers in 9 min / Sink a cruiser | 9 min, Axis | Minneapolis / Kagerō | 8–12 |
-| **Surigao Strait**, 25 Oct 1944, night | West Virginia, Maryland, Tennessee, California, Minneapolis, Newcomb, Richard P. Leary | Yamashiro, Fusō, Mogami | Sink Yamashiro / Break through to Leyte Gulf | 18 min, Allies | West Virginia / Yamashiro | 20–0 |
-| **Off Samar**, 25 Oct 1944 | Gambier Bay, St. Lo, Johnston, Hoel, Heermann | Yamato, Kongō, Haruna, Chōkai, Kumano | Keep a carrier afloat 8 min / Sink both escort carriers | 8 min, Allies | Johnston / Kongō | 12–8 |
-| **Operation Ten-Go**, 7 Apr 1945 | Essex, Yorktown (CV-10), Hornet (CV-12) | Yamato, Yukikaze, Isokaze, Hamakaze | Sink Yamato / Reach Okinawa | 15 min, Allies | Hornet / Musashi | 11–9 |
+| **Midway**, 4 Jun 1942 | Yorktown, Enterprise, Hornet | Akagi, Kaga, Hiryū, Sōryū, Isokaze, Hamakaze, Tanikaze | Sink three of the four carriers / Sink a carrier before losing three | 18 min, Allies | Enterprise / Hiryū | Allies 82% |
+| **Savo Island**, 9 Aug 1942, night | Canberra, Vincennes, Quincy, Astoria | Chōkai, Aoba, Kinugasa, Furutaka, Kako | Sink three of Mikawa's cruisers / Sink three Allied cruisers | 25 min, a draw | Vincennes / Chōkai | Axis 72% |
+| **Guadalcanal**, 14–15 Nov 1942, night | Washington, South Dakota | Kirishima, Atago, Takao | Sink Kirishima / Bring her to Lunga Point | 14 min, Allies | Washington / Kirishima | Allies 80% |
+| **Tassafaronga**, 30 Nov 1942, night | Minneapolis, New Orleans, Fletcher | Kagerō, Kuroshio, Oyashio | Sink two destroyers in 9 min / Sink a cruiser | 9 min, Axis | Minneapolis / Kagerō | Axis 80% |
+| **Surigao Strait**, 25 Oct 1944, night | West Virginia, Maryland, Tennessee, California, Minneapolis, Newcomb, Richard P. Leary | Yamashiro, Fusō, Mogami | Sink Yamashiro / Break through to Leyte Gulf | 18 min, Allies | West Virginia / Yamashiro | Allies 79% |
+| **Off Samar**, 25 Oct 1944 | Gambier Bay, St. Lo, Johnston, Hoel, Heermann | Yamato, Kongō, Haruna, Chōkai, Kumano | Keep a carrier afloat 8 min / Sink both escort carriers | 8 min, Allies | Johnston / Kongō | Allies 68% |
+| **Operation Ten-Go**, 7 Apr 1945 | Essex, Yorktown (CV-10), Hornet (CV-12) | Yamato, Yukikaze, Isokaze, Hamakaze | Sink Yamato / Reach Okinawa | 15 min, Allies | Hornet / Musashi | Allies 82% |
 
 Sources: the Wikipedia article on each battle (Sinking of HMS Royal Oak, Battle of the River Plate, Battle of the Denmark Strait, Last battle of the battleship Bismarck, Battle of the Barents Sea and Convoy JW 51B, Battle of the North Cape, German submarine U-505, Battle of Midway, Battle of Savo Island, Naval Battle of Guadalcanal, Battle of Tassafaronga, Battle of Surigao Strait, Battle off Samar, Operation Ten-Go), for the orders of battle, dates, places, what each side set out to do, and the scripted moments. The ships' figures are sourced in [SHIPS.md](SHIPS.md).
 
@@ -85,25 +85,29 @@ Sources: the Wikipedia article on each battle (Sinking of HMS Royal Oak, Battle 
 
 | Battle | What happens, as it did on the day |
 | --- | --- |
-| Scapa Flow | Royal Oak lies at anchor without steam. U-47's first hit is taken for an explosion in the paint store; the destroyers raise steam two minutes after it |
-| The River Plate | Graf Spee goes for Exeter first; Exeter turns away to split her fire |
+| Scapa Flow | Royal Oak lies at anchor without steam. U-47's first salvo hits forward and is taken for an explosion in the paint store; the destroyers raise steam three minutes after it, and Royal Oak gets steam on one boiler (the game's own) |
+| The River Plate | Exeter turns away to split Graf Spee's fire |
+| The Denmark Strait | Hood opens on Prinz Eugen, taking her for Bismarck, then shifts to Bismarck; Prince of Wales's turrets fail, a gun and then Y turret |
 | Bismarck's Last Battle | Ark Royal's 15 Swordfish attack; a torpedo hits right aft and jams the rudders 12° to port, and her speed falls. The jam lasts 4 minutes: free, she can run for France (the alternative history). Tovey's battleships close from the north-west |
-| The Barents Sea | Obdurate sights the German destroyers; Hipper's orders not to risk the heavy ships; Force R comes down from the north |
-| U-505 | Chatelain's sonar contact; 2½ minutes in, her depth charges hole the boat and she must surface (on the day she surfaced at once; the delay gives the U-boat a chance) |
-| Midway | Both sides launch at 07:00; the 10:22 dive-bomber attack on Kaga, Akagi and Sōryū; Hiryū's two strikes on Yorktown; Enterprise's bombers find Hiryū at 17:00. Scripted strikes are flown by other carriers' aircraft and don't draw on the carriers' decks |
-| Savo Island | Chōkai's lookouts see the Allies first; the Allied SC radars, lost against Savo Island's land echo, see nothing for the first 3 minutes; a torpedo and shells cripple Canberra |
+| The Barents Sea | Obdurate sights the German destroyers; Hipper's orders not to risk the heavy ships; Force R comes down from the north. Lützow starts well to the south-east: on the day she passed the convoy in the snow without pressing an attack |
+| The North Cape | Belfast illuminates with star shell. Fraser holds his destroyers with Duke of York until her shells hit Scharnhorst, then sends them in with torpedoes. Scharnhorst breaks away south-east, as she turned east and for a time outran Duke of York |
+| U-505 | Chatelain's sonar contact. 2½ minutes in comes her depth-charge attack: if the boat is still shallower than 100 m it holes her and she must surface, as on the day; if she has got deep, the pattern bursts above her. At her 230 m test depth no US charge of 1944 could reach her (Mark 6 to 91 m, Mark 9 to 183 m: NavWeaps) |
+| Midway | Both sides launch at 07:00; the torpedo squadrons (VT-8, VT-6, VT-3) attack first and draw the Japanese fighters down; the 10:22 dive-bomber attack on Kaga, Akagi and Sōryū; Hiryū's two strikes on Yorktown (her first, 18 Vals, flown as two groups); Enterprise's bombers find Hiryū at 17:00. Scripted strikes are flown by other carriers' aircraft and don't draw on the carriers' decks |
+| Savo Island | Chōkai's lookouts see the Allies first; the Allied SC radars, lost against Savo Island's land echo, see nothing for the first 3 minutes; a torpedo and shells cripple Canberra; at Condition II, half the crews at their stations, the northern cruisers each have a turret unmanned for the first minutes |
+| Guadalcanal | Lee holds his battleships' fire while the contacts merge with Savo's echo (Washington opened on Kirishima at 8,400 yards); then South Dakota loses all power, her radar and turrets with it (23:33) |
 | Tassafaronga | A Long Lance takes Minneapolis's bow; New Orleans loses hers |
-| Surigao Strait | The destroyers' torpedoes hit Fusō, which falls out of line burning; Oldendorf's battle line crosses the T |
+| Surigao Strait | The destroyers' torpedoes hit Fusō, which falls out of line burning; Oldendorf's battle line holds the mouth of the strait and its fire until about 19 km (it opened at 20,800 yards at 03:51); Newcomb and Richard P. Leary attack once it has |
 | Off Samar | Yamato opens fire; Evans takes Johnston in alone; Taffy 2's and Taffy 3's Avengers attack the cruisers and Kongō |
-| Ten-Go | Three waves from Task Force 58: the first (12:32), the second (13:33), the last (14:00), aimed at her port side |
+| Ten-Go | Three waves from Task Force 58: the first (12:32), the second (13:33), the last (14:00), aimed at her port side, with a few dive bombers behind it |
 
 ### What was left out or changed
 
 - **Ten ships at most per battle.** Escorts beyond that are left out: Sheffield at the North Cape; the US destroyers at Guadalcanal and the Japanese screen; most of the destroyers at Midway and the US cruisers and destroyers; Taffy 3's destroyer escorts and its other escort carriers at Samar; at Savo, Chicago, Bagley, Blue and Ralph Talbot and the Japanese light cruisers Tenryū and Yūbari; at Tassafaronga, Pensacola, Northampton, Honolulu and most of the destroyers on both sides; at Surigao, Mississippi, most of the cruisers and all the PT boats and Shigure; at Ten-Go, Yahagi and four destroyers; at the Barents Sea, the other merchantmen and escorts of JW 51B and the other German destroyers.
 - **Scapa Flow:** no destroyers fought U-47 on the night; the two Tribals at Lyness are a game invention, to give the Allies a side to play. Royal Oak is moored where she lay in Scapa Bay, and U-47 starts inside the Flow having come through Kirk Sound.
 - **Distances and times are shortened.** The opening ranges are closer than they were (Midway, the River Plate, the North Cape, Bismarck's last battle, Samar, Surigao), and the clocks are short, because the game's gunnery decides a battle within minutes. Midway is fought by the carriers alone, but the fleets start far closer than the ~200 nautical miles they were apart.
-- **Long odds.** With the computer on both sides, five battles always go the way they went in history: Graf Spee, Bismarck, Scharnhorst, Kirishima and Nishimura's force don't escape, and U-505 is captured. Played by you, with good shooting and better choices, the other side can win them.
-- **The scripted hits are fixed.** They come at the same minute whatever you do, as they did on the day. Canberra's (one torpedo here) and Minneapolis's and New Orleans's are as the sources describe them; the torpedo hits at Surigao are Melvin's on Fusō.
+- **Long odds.** Midway, Surigao Strait, Guadalcanal, Tassafaronga and Ten-Go are near the top of the range (79–82%): they were among the most one-sided days of the war. Each still leaves the other side a way to win.
+- **Moved to make a battle of it:** at the North Cape, Duke of York starts further west and Scharnhorst's goal is the coast to the south-east; at Guadalcanal, Kondo's force starts rounding Savo; at Surigao, Nishimura makes for the mouth of Leyte Gulf rather than the gulf itself, and Newcomb and Richard P. Leary wait with the battle line; at Tassafaronga, Tanaka's two destroyers run for a drum-drop point further west; at Samar, Centre Force starts 2 km further off; at Ten-Go, Yamato starts 3 km further north.
+- **The scripted hits are fixed.** They come at the same minute whatever you do, as they did on the day (U-505's depends on her depth). Canberra's (one torpedo here) and Minneapolis's and New Orleans's are as the sources describe them; the torpedo hits at Surigao are Melvin's on Fusō.
 - **Sister ships share their class's figures.** Washington fights with North Carolina's data, Hiei and Kirishima with Kongō's (Kirishima as of 1942), Atago, Maya and Chōkai with Takao's, Hipper with Prinz Eugen's, Musashi with Yamato's, and Maryland with Colorado's (she wasn't rebuilt the way West Virginia was; see SHIPS.md). Takao herself is as rebuilt by 1942; Chōkai and Maya were not rebuilt the same way.
 - **Real-world maps elsewhere:** NetCart can use every campaign map as well as the three open seas (the fleets start at the usual 45 km, moved off any land). Quick Play and split screen keep the open seas.
 

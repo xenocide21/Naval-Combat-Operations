@@ -12,7 +12,7 @@
  */
 #include "battle.h"
 
-#define MAX_FLIGHTS    24
+#define MAX_FLIGHTS    32        /* a busy carrier battle (Midway: 7 carriers, CAP and scripted strikes) needs more than 24 */
 #define FLIGHT_MAX     12        /* planes in one flight (a game figure) */
 
 enum { MS_STRIKE, MS_CAP, MS_ESCORT };
