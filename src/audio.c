@@ -84,9 +84,10 @@ static float place(float x, float z, float ref, float *pan, float *dist)
 
 /* ---------------------------------------------------------------- playing */
 
-typedef struct { float vol; uint32_t started; } chinfo_t;
+typedef struct { float vol; float started; } chinfo_t;
 static chinfo_t chs[NUM_CH];
 static uint32_t frame_no;
+static float audio_clock;   /* seconds, for the age of a sound */
 
 static void set_vol(int ch, float vol, float pan)
 {
@@ -101,7 +102,7 @@ static int pool_channel(float vol)
     for (int ch = CH_POOL0; ch < NUM_CH; ch++) {
         if (!mixer_ch_playing(ch)) return ch;
         /* a sound fades as it plays: weigh its volume by its age */
-        float age = (frame_no - chs[ch].started) / 60.0f;
+        float age = audio_clock - chs[ch].started;
         float v = chs[ch].vol / (1.0f + age * 2.0f);
         if (v < qv) { qv = v; quiet = ch; }
     }
@@ -112,7 +113,7 @@ static void play_at(int ch, int w, float vol, float pan)
 {
     wav64_play(wav[w], ch);
     set_vol(ch, vol, pan);
-    chs[ch].vol = vol; chs[ch].started = frame_no;
+    chs[ch].vol = vol; chs[ch].started = audio_clock;
 }
 
 /* how much is already playing loud: new sounds duck under a busy mix
@@ -122,7 +123,7 @@ static float busy(void)
     float sum = 0.0f;
     for (int ch = CH_POOL0; ch < NUM_CH; ch++) {
         if (!mixer_ch_playing(ch)) continue;
-        float age = (frame_no - chs[ch].started) / 60.0f;
+        float age = audio_clock - chs[ch].started;
         sum += chs[ch].vol / (1.0f + age * 2.0f);
     }
     return sum;
@@ -308,6 +309,7 @@ void audio_frame(float dt)
 {
     if (!ready) return;
     frame_no++;
+    audio_clock += dt;
     update_loops(dt);
     if (battle_on && !paused) {
         for (int i = 0; i < npend; ) {

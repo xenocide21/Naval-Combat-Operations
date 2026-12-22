@@ -137,6 +137,17 @@ int main(void)
     uint64_t last = get_ticks_us();
 
     while (1) {
+        /* Battles draw every other TV frame (30 fps on NTSC). That halves the
+         * RSP and RDP work per second, which keeps emulators at full speed;
+         * menus stay at 60. Test builds that step a fixed 1/60 s per frame
+         * keep every frame. */
+#if !defined(TRAILER) && !defined(SIMCHECK) && !defined(PERFTEST)
+        {
+            static int limited = -1;
+            int want = game_state != ST_TITLE;
+            if (want != limited) { display_set_fps_limit(want ? display_get_refresh_rate() * 0.5f : 0.0f); limited = want; }
+        }
+#endif
         uint64_t now = get_ticks_us();
         float raw_dt = (float)(now - last) / 1000000.0f;
         last = now;
@@ -257,7 +268,7 @@ int main(void)
                     game_state = ST_OVER;
                     winner = afloat[0] == 0 && afloat[1] == 0 ? 2 : (afloat[0] == 0 ? 1 : 0);
                 }
-                camp_update();                   /* a campaign battle's own objectives */
+                camp_update(dt);                 /* a campaign battle's own objectives */
             }
         }
         if (paused || game_state == ST_OVER) {

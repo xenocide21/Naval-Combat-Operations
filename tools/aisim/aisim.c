@@ -137,7 +137,7 @@ static int run_campaign(int b, int seed, bool print_log, float *len)
             game_state = ST_OVER;
             winner = afloat[0] == 0 && afloat[1] == 0 ? 2 : (afloat[0] == 0 ? 1 : 0);
         }
-        camp_update();
+        camp_update(dt);
         static float next_tr;
         if (battle_time < 1.0f / 60.0f + 1e-4f) next_tr = 60.0f;
         if (print_log && trace && battle_time >= next_tr) {

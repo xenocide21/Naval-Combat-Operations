@@ -127,7 +127,7 @@ int  camp_pay_pct(const profile_t *p);
 /* Start battle b as side `side`, commanding her ship k. */
 void camp_start(int b, int side, int k);
 /* Each frame of a campaign battle: events and objectives. */
-void camp_update(void);
+void camp_update(float dt);
 /* A side's objective, in a line for the briefing and the HUD. */
 void camp_objective_text(int b, int side, char *buf, int n);
 /* The objective's state now, in a short line ("2 OF 3 SUNK", "REPAIRS 4:10"). */

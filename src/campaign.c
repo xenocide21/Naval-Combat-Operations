@@ -426,10 +426,10 @@ void camp_objective_text(int b, int side, char *buf, int n)
 
 /* Each frame: the events, then each side's objective; the side that
  * completes its own first wins. */
-void camp_update(void)
+void camp_update(float dt)
 {
     if (!campaign_active) return;
-    if (camp_msg_t > 0.0f) camp_msg_t -= 1.0f / 60.0f;
+    if (camp_msg_t > 0.0f) camp_msg_t -= dt;
     if (game_state != ST_PLAY) return;
     const cbattle_t *cb = &CAMP[camp_battle];
     run_events();
