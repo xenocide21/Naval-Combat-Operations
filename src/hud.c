@@ -207,6 +207,14 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
     int L = left + (compact ? 8 : 14);
 
     if (v->scope) draw_scope_mask(left, top, w, h);
+    if (g_night) {                     /* night: the world dimmed under the HUD */
+        rdpq_set_mode_standard();
+        rdpq_mode_combiner(RDPQ_COMBINER_FLAT);
+        rdpq_mode_blender(RDPQ_BLENDER_MULTIPLY);
+        rdpq_set_prim_color(RGBA32(2, 4, 14, 120));
+        rdpq_fill_rectangle(left, top, left + w, top + h);
+        rdpq_set_mode_standard();
+    }
 
     /* plates under the two text blocks (sized to the lines shown), and in
      * the full layout an icon beside each line */
@@ -447,32 +455,95 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
         rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 60, top + h / 2 + 24, "^02%s SINKING", s->sname);
 }
 
-/* After the battle: the result, how long it lasted (real time, at 4x) and
- * each ship's figures: hull left, main battery and secondary hits out of
- * rounds fired (a carrier's MAIN is her aircraft's bomb hits, and TT their
- * torpedo hits), damage done (hit points x10) and ships sunk (K). Your ship
- * is in yellow. */
-static void draw_battle_report(void)
+/* After the battle: a report in pages, left and right on the D-pad or L/R.
+ *   RESULT   who won and why: each side's objective and how it stood, and
+ *            in the campaign the ending (what happened, or might have)
+ *   SHIPS    each ship's hull left, main battery and secondary hits out of
+ *            rounds fired (a carrier's MAIN is her aircraft's bomb hits, and
+ *            TT their torpedo hits), damage done (hit points x10), ships sunk
+ *   WEAPONS  the players' ships in detail: accuracy, torpedoes, bombs, depth
+ *            charges, damage done and taken; each side's totals
+ *   LOG      the timeline: ships sunk, the campaign's story
+ *   CREDITS  the captain's pay, item by item (only for the Dashboard's battles)
+ */
+int report_page;
+enum { RP_RESULT, RP_SHIPS, RP_WEAPONS, RP_LOG, RP_CREDITS, NUM_RP };
+static const char *const RP_NAME[NUM_RP] = { "RESULT", "SHIPS", "WEAPONS", "LOG", "CREDITS" };
+
+void hud_report_input(int dir)
 {
-    if (!gfx_menu_bg()) {
-        rdpq_set_mode_fill(RGBA32(8, 14, 28, 255));
-        rdpq_fill_rectangle(0, 0, 320, 240);
-        rdpq_set_mode_standard();
-    }
-    const char *msg = winner == 0 ? "VICTORY: ALLIES" : winner == 1 ? "VICTORY: AXIS" : "BOTH FLEETS LOST: DRAW";
-    gfx_head(160, 45, msg);
-    int mins = (int)(battle_time * 4.0f / 60.0f + 0.5f);       /* time runs 4x */
+    report_page = (report_page + dir + NUM_RP) % NUM_RP;
+}
+
+static void ctext(int y, const char *fmt, const char *txt)
+{
+    int vis = 0;                                   /* width without the colour codes */
+    for (const char *c = txt; *c; c++) { if (*c == '^' && c[1] && c[2]) { c += 2; continue; } vis++; }
+    rdpq_text_printf(NULL, FONT_HUD, 160 - vis * 3, y, fmt, txt);
+}
+
+static int pct(unsigned hit, unsigned of) { return of ? (int)(100u * hit / of) : 0; }
+static int gmin(float t) { return (int)(t * 4.0f / 60.0f); }     /* battle minutes: time runs 4x */
+
+static void report_result(void)
+{
+    char line[64];
+    int y = 74;
+    int mins = (int)(battle_time * 4.0f / 60.0f + 0.5f);
     if (campaign_active) {
-        char line[56];
-        bool won = winner == camp_side;
-        snprintf(line, sizeof(line), "%s  %d MIN  %s", CAMP[camp_battle].name, mins, won ? "^01WON: SHIPS FOR SALE" : "^02LOST");
-        int vis = (int)strlen(line) - 3;
-        rdpq_text_printf(NULL, FONT_HUD, 160 - vis * 3, 56, "%s", line);
+        const cbattle_t *cb = &CAMP[camp_battle];
+        snprintf(line, sizeof(line), "%s, %s", cb->name, cb->date);
+        ctext(y, "^01%s", line); y += 11;
+        snprintf(line, sizeof(line), "%d MINUTES OF BATTLE%s", mins, camp_timeout ? ", TO THE TIME LIMIT" : "");
+        ctext(y, "%s", line); y += 15;
+        for (int t = 0; t < 2; t++) {
+            int side = t == 0 ? camp_side : camp_side ^ 1;
+            char obj[56], prog[40];
+            camp_objective_text(camp_battle, side, obj, sizeof(obj));
+            camp_progress_text(side, prog, sizeof(prog));
+            rdpq_text_printf(NULL, FONT_HUD, 20, y, "%s%s (%s)", winner == side ? "^01" : "^04", t ? "ENEMY" : "YOU", side ? "AXIS" : "ALLIES");
+            rdpq_text_printf(NULL, FONT_HUD, 128, y, "%s", winner == side ? "^01WON" : winner == 2 ? "DRAWN" : "^02LOST");
+            y += 10;
+            rdpq_text_printf(NULL, FONT_HUD, 28, y, "%s", obj); y += 10;
+            rdpq_text_printf(NULL, FONT_HUD, 28, y, "^04AT THE END: %s", prog); y += 14;
+        }
+        if (winner < 2) {
+            ctext(y, "^01%s", winner == cb->hist ? "AS IT HAPPENED" : "AS IT MIGHT HAVE BEEN"); y += 11;
+            for (int k = 0; k < 2; k++) if (cb->epi[winner][k]) { ctext(y, "%s", cb->epi[winner][k]); y += 10; }
+        } else {
+            ctext(y, "%s", "NEITHER SIDE HAD ITS WAY THAT DAY."); y += 10;
+        }
+        y += 6;
+        if (winner == camp_side) {
+            const cship_t *r = &cb->reward[camp_side];
+            snprintf(line, sizeof(line), "%s IS FOR SALE IN BUY SHIPS", hull_name(r->cls, r->hull));
+            ctext(y, "^01%s", line);
+        }
     } else {
-        rdpq_text_printf(NULL, FONT_HUD, 160 - 51, 56, "BATTLE %d MINUTES", mins);
+        const char *kind = net_role != NET_OFF ? "NETCART BATTLE" : num_players >= 2 ? "SPLIT SCREEN BATTLE" : "QUICK PLAY BATTLE";
+        snprintf(line, sizeof(line), "%s, %s", kind, g_map->name);
+        ctext(y, "^01%s", line); y += 11;
+        snprintf(line, sizeof(line), "%d MINUTES OF BATTLE", mins);
+        ctext(y, "%s", line); y += 16;
+        for (int t = 0; t < 2; t++) {
+            int n = 0, lost = 0;
+            float dealt = 0.0f;
+            for (int i = 0; i < num_ships; i++) {
+                if (ships[i].team != t) continue;
+                n++; lost += ships[i].sinking; dealt += ships[i].st.dealt;
+            }
+            snprintf(line, sizeof(line), "%s: %d OF %d SHIPS LOST, %d DAMAGE DONE", t ? "AXIS" : "ALLIES", lost, n, (int)(dealt * 10.0f + 0.5f));
+            ctext(y, winner == t ? "^01%s" : "%s", line); y += 12;
+        }
+        y += 6;
+        ctext(y, "%s", winner == 2 ? "BOTH FLEETS WERE LOST" : winner == 0 ? "THE AXIS FLEET WAS SUNK" : "THE ALLIED FLEET WAS SUNK");
     }
-    rdpq_text_printf(NULL, FONT_HUD, 14, 66, "SHIP       HULL  MAIN    SEC     TT  DMG K");
-    int y = 76;
+}
+
+static void report_ships(void)
+{
+    rdpq_text_printf(NULL, FONT_HUD, 14, 72, "SHIP       HULL  MAIN    SEC     TT  DMG K");
+    int y = 82;
     for (int team = 0; team < 2; team++) {
         rdpq_text_printf(NULL, FONT_HUD, 14, y, "^01%s", team ? "AXIS" : "ALLIES");
         y += 10;
@@ -495,15 +566,169 @@ static void draw_battle_report(void)
         }
         y += 4;
     }
-    if (last_payout >= 0 && cur_profile >= 0) {
-        char line[48];
-        snprintf(line, sizeof(line), "CAPTAIN %.10s: +%d CREDITS (%lu)", profiles[cur_profile].name, last_payout,
-                 (unsigned long)profiles[cur_profile].credits);
-        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(line) * 3, 214, "^01%s", line);
+}
+
+static void report_weapons(void)
+{
+    int y = 74;
+    for (int p = 0; p < num_players && p < MAX_PLAYERS; p++) {
+        const ship_t *s = &ships[player_ship[p]];
+        const battle_stats_t *st = &s->st;
+        rdpq_text_printf(NULL, FONT_HUD, 14, y, "^01P%d %s%s", p + 1, s->name, s->sinking ? "  (SUNK)" : "");
+        y += 10;
+        if (num_players <= 2) {
+            rdpq_text_printf(NULL, FONT_HUD, 22, y, "MAIN BATTERY  %3d HITS OF %4d  %3d%%", st->hits, st->shots, pct(st->hits, st->shots)); y += 10;
+            rdpq_text_printf(NULL, FONT_HUD, 22, y, "SECONDARIES   %3d HITS OF %4d  %3d%%", st->sec_hits, st->sec_shots, pct(st->sec_hits, st->sec_shots)); y += 10;
+            rdpq_text_printf(NULL, FONT_HUD, 22, y, "TORPEDOES %2d/%-2d  BOMBS %2d/%-2d  DC %2d/%-2d",
+                             st->torp_hits, st->torps, st->bomb_hits, st->bombs, st->dc_hits, st->dcs); y += 10;
+            rdpq_text_printf(NULL, FONT_HUD, 22, y, "DAMAGE DONE %5d  TAKEN %5d  SUNK %d",
+                             (int)(st->dealt * 10.0f + 0.5f), (int)(st->taken * 10.0f + 0.5f), st->kills); y += 14;
+        } else {
+            rdpq_text_printf(NULL, FONT_HUD, 22, y, "GUNS %d/%d %d%%  TT %d/%d  DMG %d/%d  K%d",
+                             st->hits + st->sec_hits, st->shots + st->sec_shots, pct(st->hits + st->sec_hits, st->shots + st->sec_shots),
+                             st->torp_hits, st->torps, (int)(st->dealt * 10.0f + 0.5f), (int)(st->taken * 10.0f + 0.5f), st->kills);
+            y += 13;
+        }
     }
-    const char *next = net_role == NET_CLIENT ? "WAITING FOR THE HOST" :
-                       net_role == NET_HOST ? "PRESS START: BATTLE SETUP" : "PRESS START: MENU";
-    rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(next) * 3, 226, "%s", next);
+    y += 2;
+    rdpq_text_printf(NULL, FONT_HUD, 14, y, "^01EACH SIDE    SHOTS  HITS  TORP  DAMAGE  LOST"); y += 10;
+    for (int t = 0; t < 2; t++) {
+        unsigned shots = 0, hits = 0, torps = 0, th = 0, lost = 0;
+        float dealt = 0.0f;
+        for (int i = 0; i < num_ships; i++) {
+            const ship_t *s = &ships[i];
+            if (s->team != t) continue;
+            shots += s->st.shots + s->st.sec_shots; hits += s->st.hits + s->st.sec_hits;
+            torps += s->st.torps; th += s->st.torp_hits; dealt += s->st.dealt; lost += s->sinking;
+        }
+        rdpq_text_printf(NULL, FONT_HUD, 14, y, "%-10s %7u %5u %2u/%-2u %7d %4u", t ? "AXIS" : "ALLIES", shots, hits, th, torps,
+                         (int)(dealt * 10.0f + 0.5f), lost);
+        y += 10;
+    }
+}
+
+static void report_log(void)
+{
+    int y = 74;
+    if (blog_n == 0) { ctext(y + 40, "%s", "NOTHING OF NOTE: NO SHIP WAS SUNK"); return; }
+    for (int k = 0; k < blog_n && y < 210; k++) {
+        int m = gmin(blog[k].t);
+        rdpq_text_printf(NULL, FONT_HUD, 8, y, "^04%2d MIN^00 %s", m, blog[k].text);
+        y += 9;
+    }
+}
+
+static void report_credits(void)
+{
+    char line[56];
+    int y = 76;
+    if (cur_profile < 0) { ctext(y + 40, "%s", "NO CAPTAIN: NOTHING ON RECORD"); return; }
+    const profile_t *p = &profiles[cur_profile];
+    snprintf(line, sizeof(line), "CAPTAIN %.10s", p->name);
+    ctext(y, "^01%s", line); y += 16;
+    if (last_pay.none) {
+        ctext(y, "%s", "THIS BATTLE PAYS NO CREDITS."); y += 12;
+        ctext(y, "%s", "QUICK PLAY AND SPLIT SCREEN ARE FOR"); y += 10;
+        ctext(y, "%s", "PRACTICE: ONLY THE CAMPAIGN AND NETCART,"); y += 10;
+        ctext(y, "%s", "FROM THE CAPTAIN'S DASHBOARD, PAY."); y += 16;
+        ctext(y, "%s", "THE BATTLE IS STILL ON THE SERVICE RECORD.");
+        return;
+    }
+    const struct { const char *what; uint32_t v; } it[] = {
+        { "THE RESULT", last_pay.result }, { "DAMAGE DONE, FOR HER SIZE", last_pay.damage },
+        { "SHIPS SUNK", last_pay.sunk }, { "HITS", last_pay.hits }, { "AGAINST SHIPS SAILED BY PEOPLE", last_pay.human },
+        { "ONLINE: HALF AGAIN", last_pay.online }, { "FIRST WIN OF THIS BATTLE", last_pay.bonus },
+    };
+    for (unsigned k = 0; k < sizeof(it) / sizeof(it[0]); k++) {
+        if (it[k].v == 0 && k > 0) continue;
+        rdpq_text_printf(NULL, FONT_HUD, 40, y, "%-30s %6lu", it[k].what, (unsigned long)it[k].v);
+        y += 10;
+    }
+    if (last_pay.pct != 100) {
+        rdpq_text_printf(NULL, FONT_HUD, 40, y, "%-30s %5d%%", "DIFFICULTY", last_pay.pct);
+        y += 10;
+    }
+    rdpq_set_mode_fill(RGBA32(230, 170, 60, 255));
+    rdpq_fill_rectangle(40, y - 6, 280, y - 5);
+    rdpq_set_mode_standard();
+    y += 4;
+    rdpq_text_printf(NULL, FONT_HUD, 40, y, "^01%-30s %6lu", "PAID", (unsigned long)last_pay.total); y += 10;
+    rdpq_text_printf(NULL, FONT_HUD, 40, y, "%-30s %6lu", "CREDITS NOW", (unsigned long)p->credits); y += 14;
+    if (last_pay.unlocked && campaign_active) {
+        const cship_t *r = &CAMP[camp_battle].reward[camp_side];
+        snprintf(line, sizeof(line), "UNLOCKED: %s", hull_name(r->cls, r->hull));
+        ctext(y, "^01%s", line);
+    }
+}
+
+static void draw_battle_report(void)
+{
+    if (!gfx_menu_bg()) {
+        rdpq_set_mode_fill(RGBA32(8, 14, 28, 255));
+        rdpq_fill_rectangle(0, 0, 320, 240);
+        rdpq_set_mode_standard();
+    }
+    const char *msg = winner == 0 ? "VICTORY: ALLIES" : winner == 1 ? "VICTORY: AXIS" :
+                      campaign_active ? "NO VICTORY: A DRAW" : "BOTH FLEETS LOST: DRAW";
+    gfx_head(160, 45, msg);
+    /* the page tabs */
+    char tabs[64] = "";
+    int n = 0;
+    for (int k = 0; k < NUM_RP; k++)
+        n += snprintf(tabs + n, sizeof(tabs) - n, k == report_page ? "^01%s " : "^04%s ", RP_NAME[k]);
+    ctext(58, "%s", tabs);
+    switch (report_page) {
+    case RP_RESULT:  report_result();  break;
+    case RP_SHIPS:   report_ships();   break;
+    case RP_WEAPONS: report_weapons(); break;
+    case RP_LOG:     report_log();     break;
+    default:         report_credits(); break;
+    }
+    rdpq_set_mode_standard();
+    if (last_payout >= 0 && cur_profile >= 0 && report_page != RP_CREDITS) {
+        char line[48];
+        if (last_pay.none) snprintf(line, sizeof(line), "NO CREDITS: NOT A DASHBOARD BATTLE");
+        else snprintf(line, sizeof(line), "CAPTAIN %.10s: +%d CREDITS", profiles[cur_profile].name, last_payout);
+        ctext(214, "^01%s", line);
+    }
+    const char *next = net_role == NET_CLIENT ? "< > PAGES   WAITING FOR THE HOST" :
+                       net_role == NET_HOST ? "< > PAGES   START: BATTLE SETUP" : "< > PAGES   START: MENU";
+    ctext(226, "%s", next);
+}
+
+/* In a campaign battle: both sides' objectives as they stand, the clock,
+ * and the story's latest line. */
+static void draw_campaign_strip(void)
+{
+    const cbattle_t *cb = &CAMP[camp_battle];
+    char me[40], foe[40], clk[24];
+    camp_progress_text(camp_side, me, sizeof(me));
+    camp_progress_text(camp_side ^ 1, foe, sizeof(foe));
+    float left = cb->limit_min * 60.0f - battle_time;
+    if (left < 0.0f) left = 0.0f;
+    snprintf(clk, sizeof(clk), "%d:%02d", (int)left / 60, (int)left % 60);
+    /* under the ship's own text block, at the left */
+    const int X = 6, Y = 52;
+    gfx_panel(X, Y, X + 150, Y + 32);
+    rdpq_text_printf(NULL, FONT_HUD, X + 5, Y + 10, "^01YOU^00 %s", me);
+    rdpq_text_printf(NULL, FONT_HUD, X + 5, Y + 20, "^02FOE^00 %s", foe);
+    rdpq_text_printf(NULL, FONT_HUD, X + 5, Y + 30, "^04TIME %s", clk);
+    /* progress bars: ours and theirs */
+    int w0 = (int)(clampf(camp_status[camp_side], 0.0f, 1.0f) * 60.0f), w1 = (int)(clampf(camp_status[camp_side ^ 1], 0.0f, 1.0f) * 60.0f);
+    const int BX = X + 84;
+    rdpq_set_mode_fill(RGBA32(40, 50, 60, 255));
+    rdpq_fill_rectangle(BX, Y + 24, BX + 60, Y + 26); rdpq_fill_rectangle(BX, Y + 28, BX + 60, Y + 30);
+    rdpq_set_mode_fill(RGBA32(80, 220, 90, 255));
+    if (w0 > 0) rdpq_fill_rectangle(BX, Y + 24, BX + w0, Y + 26);
+    rdpq_set_mode_fill(RGBA32(220, 70, 50, 255));
+    if (w1 > 0) rdpq_fill_rectangle(BX, Y + 28, BX + w1, Y + 30);
+    rdpq_set_mode_standard();
+    if (camp_msg_t > 0.0f && camp_msg[1][0] && battle_time >= 12.0f) {
+        int vis = (int)strlen(camp_msg[1]);
+        gfx_panel(156 - vis * 3, 132, 164 + vis * 3, 148);
+        rdpq_text_printf(NULL, FONT_HUD, 160 - vis * 3, 143, "^01%s", camp_msg[1]);
+        rdpq_set_mode_standard();
+    }
 }
 
 static void draw_center_text(void)
@@ -511,13 +736,17 @@ static void draw_center_text(void)
     net_draw_message();
     if (game_state == ST_OVER) {
         draw_battle_report();
-    } else if (campaign_active && battle_time < 12.0f && !paused) {
-        char line[64];                       /* the campaign battle's objective, at the start */
-        camp_objective_text(camp_battle, camp_side, line, sizeof(line));
-        gfx_panel(30, 84, 290, 116);
-        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(CAMP[camp_battle].name) * 3, 96, "^01%s", CAMP[camp_battle].name);
-        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(line) * 3, 108, "%s", line);
-        rdpq_set_mode_standard();
+    } else if (campaign_active && !paused) {
+        if (!ships[player_ship[0]].map_open) draw_campaign_strip();
+        if (battle_time < 12.0f) {
+            char line[64];                   /* the campaign battle's objective, at the start */
+            camp_objective_text(camp_battle, camp_side, line, sizeof(line));
+            gfx_panel(30, 84, 290, 128);
+            rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(CAMP[camp_battle].name) * 3, 96, "^01%s", CAMP[camp_battle].name);
+            rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(line) * 3, 108, "%s", line);
+            if (camp_msg[1][0]) rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(camp_msg[1]) * 3, 120, "^04%s", camp_msg[1]);
+            rdpq_set_mode_standard();
+        }
     } else if (paused) {
         gfx_panel(8, 20, 312, 220);
         gfx_head(160, 42, "PAUSED");

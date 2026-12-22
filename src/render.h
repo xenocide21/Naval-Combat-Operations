@@ -10,7 +10,7 @@
 
 /* Scope zoom levels 4-10: field of view in degrees. */
 extern const float SCOPE_FOV[7];
-extern const GLfloat SKY[4];
+extern GLfloat SKY[4];
 
 typedef struct {
     float eye[3], at[3];

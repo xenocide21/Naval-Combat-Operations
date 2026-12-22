@@ -14,6 +14,7 @@
 #include "sim.h"
 #include "netplay.h"
 #include "air.h"
+#include "battle.h"
 
 float battle_time;
 
@@ -111,6 +112,7 @@ static void take_damage(int ti, float dmg, int section)
     if (t->sinking || dmg <= 0.0f) return;
     dmg *= t->k_taken * dmg_taken[t->team];          /* dockyard plating; campaign difficulty */
     if (dmg > t->hp) dmg = t->hp;
+    if (t->hp - dmg < t->hp_floor) dmg = fmaxf(t->hp - t->hp_floor, 0.0f);   /* campaign: a ship to be taken, not sunk */
     t->hp -= dmg;
     t->sect_dmg[section] += dmg;
     t->st.taken += dmg;
@@ -122,6 +124,8 @@ static void take_damage(int ti, float dmg, int section)
     if (t->hp <= 0.0f) {
         t->hp = 0.0f; t->sinking = true; t->sink_t = 0.0f;
         if (by >= 0 && by < num_ships) { ships[by].st.kills++; if (!t->ai) ships[by].st.kills_h++; }
+        if (by >= 0 && by < num_ships && by != ti) battle_log("%s SUNK BY %s", t->sname, ships[by].sname);
+        else battle_log("%s SUNK", t->sname);
         damage_event(ti, EV_SUNK, 0);
     }
 }

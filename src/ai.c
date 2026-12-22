@@ -178,6 +178,7 @@ static int pick_target(const ship_t *s)
         v *= 1.0f + 1.5f * (1.0f - t->hp / t->c->hp);         /* finish off the damaged */
         if (t->target == si) v *= 1.4f;                       /* the ship shooting at us */
         if (i == s->target) v *= 1.6f;                        /* keep the solution we have */
+        if (s->brain.prio >> i & 1) v *= 4.0f;                /* campaign: the ships her side is after */
         v /= 1.0f + d / s->c->maxr;                            /* nearer is sooner */
         if (v > bv) { bv = v; best = i; }
     }
@@ -550,6 +551,7 @@ static int sub_target(const ship_t *s)
         float v = t->c->hp / (1.0f + dist_to(s, t) / 1500.0f);
         if (is_sub(t)) v *= 0.2f;
         if (i == s->target) v *= 1.3f;
+        if (s->brain.prio >> i & 1) v *= 6.0f;
         if (v > bv) { bv = v; best = i; }
     }
     return best;
@@ -611,6 +613,9 @@ static void sub_captain(int si, float dt)
             float away = atan2f(s->x - threat->x, s->z - threat->z);
             want_h = away + DEG2RAD(50.0f) * (si & 1 ? 1.0f : -1.0f);
             b->want_tele = telegraph_for(s, c->batt_kn * 1.5f);
+        } else if (b->ord == AO_GOTO) {
+            /* campaign: making for a place (her work done, slipping away) */
+            want_h = atan2f(b->ord_x - s->x, b->ord_z - s->z);
         } else if (t) {
             /* work ahead of the target: steer for where she will be */
             float d = dist_to(s, t), myv = fmaxf(ship_top_knots(s) * KNOTS_TO_UPS, 0.5f);
@@ -618,6 +623,12 @@ static void sub_captain(int si, float dt)
             float tv = ship_speed_ups(t);
             float px = t->x + sinf(t->h) * tv * lead, pz = t->z + cosf(t->h) * tv * lead;
             want_h = atan2f(px - s->x, pz - s->z);
+            /* a ship stopped or at anchor: lie off on her beam, 600 m out,
+             * past the torpedoes' arming run, not on top of her */
+            if (tv < 0.5f && d < 90.0f) {
+                float beam = t->h + (wrap_angle(atan2f(s->x - t->x, s->z - t->z) - t->h) >= 0.0f ? 1.0f : -1.0f) * PI_F * 0.5f;
+                want_h = atan2f(t->x + sinf(beam) * 60.0f - s->x, t->z + cosf(beam) * 60.0f - s->z);
+            }
             /* husband the battery when the target is still far */
             if (ship_submerged(s) && s->battery < 0.25f && d > 600.0f) b->want_tele = telegraph_for(s, c->batt_kn * 1.5f);
         } else {
@@ -684,7 +695,16 @@ static void carrier_captain(int si, float dt)
         b->want_tele = 0;
         float ed = 1e30f;
         if (ni >= 0) ed = dist_to(s, &ships[ni]);
-        if (ni >= 0 && ed < CV_STANDOFF) {
+        if (b->ord == AO_GOTO) {
+            /* campaign: running for a place; she turns away only from an enemy close ahead */
+            want_h = atan2f(b->ord_x - s->x, b->ord_z - s->z);
+            if (ni >= 0 && ed < CV_STANDOFF * 0.6f) {
+                float away = atan2f(s->x - ships[ni].x, s->z - ships[ni].z);
+                if (fabsf(wrap_angle(away - want_h)) > DEG2RAD(90.0f)) want_h = away;
+            }
+        } else if (b->ord == AO_HOLD) {
+            b->want_tele = TELEGRAPH_STOP;
+        } else if (ni >= 0 && ed < CV_STANDOFF) {
             want_h = atan2f(s->x - ships[ni].x, s->z - ships[ni].z);       /* away */
         } else if (nf) {
             fx /= nf; fz /= nf;
@@ -734,6 +754,40 @@ static void carrier_captain(int si, float dt)
         b->sec_t = 0.25f;
         int ni = nearest_enemy(s, s->x, s->z);
         if (ni >= 0 && secondary_in_range(s, &ships[ni])) fire_secondary(si);
+    }
+}
+
+/* ---------------------------------------------------------------- campaign orders */
+
+/* A ship under campaign orders (campaign.c) bends the course the captain
+ * chose: one making for a place steers for it, weaving under fire but not
+ * turning to fight; an escort fights what comes near the ship she screens
+ * and otherwise keeps station on her. */
+static void orders(ship_t *s, const ship_t *t, float *want_h)
+{
+    ai_state_t *b = &s->brain;
+    if (b->ord == AO_FIGHT && s->c->merchant && t) {
+        /* a merchantman never closes: she turns her stern to the enemy */
+        *want_h = atan2f(s->x - t->x, s->z - t->z);
+        b->want_tele = 0;
+        return;
+    }
+    if (b->ord == AO_GOTO) {
+        float dx = b->ord_x - s->x, dz = b->ord_z - s->z;
+        *want_h = atan2f(dx, dz) + b->weave * 0.6f;
+        b->want_tele = dx * dx + dz * dz < 150.0f * 150.0f ? 4 : 0;    /* there: half speed */
+    } else if (b->ord == AO_ESCORT && b->guard >= 0 && b->guard < num_ships && !ships[b->guard].sinking) {
+        const ship_t *g = &ships[b->guard];
+        float gd = dist_to(s, g);
+        bool near_threat = t && (dist_to(g, t) < s->c->maxr * 0.8f || dist_to(s, t) < s->c->maxr * 0.6f);
+        if (gd > 1200.0f || !near_threat) {
+            /* station: 1 km on her beam, the side we are on */
+            float side = wrap_angle(atan2f(s->x - g->x, s->z - g->z) - g->h) >= 0.0f ? 1.0f : -1.0f;
+            float px = g->x + sinf(g->h + side * DEG2RAD(60.0f)) * 100.0f, pz = g->z + cosf(g->h + side * DEG2RAD(60.0f)) * 100.0f;
+            float dx = px - s->x, dz = pz - s->z;
+            if (dx * dx + dz * dz > 60.0f * 60.0f) { *want_h = atan2f(dx, dz); b->want_tele = 0; }
+            else { *want_h = g->h; b->want_tele = (uint8_t)(g->telegraph ? g->telegraph : TELEGRAPH_STOP); }
+        }
     }
 }
 
@@ -809,6 +863,16 @@ void ai_update(int si, float dt)
              * to the middle of the sea area rather than steam off */
             float dc = sqrtf(s->x * s->x + s->z * s->z);
             want_h = dc > 500.0f ? atan2f(-s->x, -s->z) : s->h + DEG2RAD(30.0f);
+            /* at night: search toward the enemy her side knows is out there */
+            if (g_night) {
+                float best = 1e30f;
+                for (int j = 0; j < num_ships; j++) {
+                    const ship_t *o = &ships[j];
+                    if (o->team == s->team || !ship_alive(o) || ship_submerged(o)) continue;
+                    float d2 = (o->x - s->x) * (o->x - s->x) + (o->z - s->z) * (o->z - s->z);
+                    if (d2 < best) { best = d2; want_h = atan2f(o->x - s->x, o->z - s->z); }
+                }
+            }
         }
         /* submarines: an escort hunts a contact (or searches, with no one
          * else to fight); a ship without depth charges keeps clear */
@@ -820,10 +884,14 @@ void ai_update(int si, float dt)
             if (!NO_EVADE && torp_threat(s, &comb, &eta) && eta < 60.0f) { b->evade_t = eta + 5.0f; b->evade_h = comb; }
             if (b->evade_t > 0.0f) { b->evade_t -= THINK_S; want_h = b->evade_h; }
         }
+        orders(s, t, &want_h);
         want_h = spread_out(s, want_h);
         b->course = clear_course(s, want_h);
     }
 
+    /* at anchor (campaign): no way on her; the guns still fight */
+    if (b->ord == AO_HOLD) { s->telegraph = TELEGRAPH_STOP; s->rudder = 0.0f; b->backing = 0.0f; }
+    else
     /* stuck against an island, a ship or the map edge: go astern a while */
     if (b->backing > 0.0f) {
         b->backing -= dt;

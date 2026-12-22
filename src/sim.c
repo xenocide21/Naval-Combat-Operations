@@ -135,6 +135,7 @@ void spawn_particle(int type, float x, float y, float z)
 static int spawn_shell(int owner, float x, float y, float z, float yaw, float elev, float v, float dmg, bool big,
                        float pen0, float maxr)
 {
+    ships[owner].flash_t = 20.0f;                /* at night her flashes give her away */
     for (int i = 0; i < MAX_SHELLS; i++) {
         if (!shells[i].active) {
             float ce = cosf(elev);
@@ -634,6 +635,7 @@ void update_shells(float dt)
     update_depth_charges(dt);
     air_update(dt);
     sonar_update(dt);
+    night_update(dt);
     for (int i = 0; i < MAX_PARTICLES; i++) {
         if (!parts[i].active) continue;
         parts[i].t += dt;

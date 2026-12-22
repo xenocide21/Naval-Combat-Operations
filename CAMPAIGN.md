@@ -1,12 +1,15 @@
 # Campaign
 
-The campaign is made of real battles, each fought on a map of the real place with the real ships on both sides, as they were armed on the day. There are two theatres, the Atlantic and the Pacific. Each one is a chain of battles in date order. You can play either side, and winning a battle opens the next one in its theatre for that side.
+The campaign is 14 real battles, each fought on a map of the real place with the real ships on both sides, armed as they were on the day. There are two theatres, the Atlantic and the Pacific, each a chain of seven battles in date order. You can play either side, and winning a battle opens the next one in its theatre.
 
-Open it from the captain's **Dashboard**: choose CAPTAINS (DASHBOARD once a captain is loaded) on the title screen, then CAMPAIGN.
+Each battle gives **both sides an objective**, and the computer plays its side to win: a ship that must escape runs for it, escorts screen the ship they guard, a convoy turns away, and hunters go for the ship that matters. The battle ends when one side has done what it came for, or the other side can no longer do it. If both happen at once, the player's side wins. When the clock runs out, the side that history favours at that point wins (each battle says which). Some battles are a fire-fight, some a chase, an ambush or a hunt, and each one starts the way it did on the day, with scripted moments (a torpedo hit, a jammed rudder, an air strike) told as the battle goes. Each has two endings: **as it happened**, and **as it might have been** if the other side had won.
+
+Open it from the captain's **Dashboard**: choose DASHBOARD on the title screen (CAPTAINS until a captain is loaded), then CAMPAIGN.
 
 - **Campaign screen:** LEFT/RIGHT switches theatre and UP/DOWN picks a battle. R picks your side and Z sets the difficulty. A opens the briefing. "A" or "X" beside a battle means it was won as the Allies or as the Axis.
-- **Briefing:** the situation as it was on the day, your objective and both fleets. UP/DOWN picks which ship of your fleet you command; the rest are sailed by the computer. A ship you own sails with her upgrades; one you don't own sails as she was. A or START begins the battle.
-- **In battle:** the objective is shown for the first seconds. When the battle ends, the report shows whether the campaign battle was won.
+- **Briefing:** the situation as it was, your objective, whether it's fought at night, the ship a win unlocks, and both fleets. UP/DOWN picks which ship of your fleet you command; the computer sails the rest. A ship you own sails with her upgrades; one you don't own sails as she was. A or START begins the battle.
+- **In battle:** a panel under your ship's name shows your objective's progress, the enemy's, a bar for each, and the time left. The story's lines appear across the middle of the screen as they happen.
+- **After the battle:** the report (see below).
 
 ## Difficulty
 
@@ -20,51 +23,100 @@ Each captain keeps a difficulty setting (Z on the campaign screen), and it appli
 
 ## Unlocking ships
 
-Winning a campaign battle puts every ship that fought in it, **on both sides**, up for sale under BUY SHIPS (on the Dashboard, or Z in the Shipyard). The first win of a battle on each side also pays the battle's bonus on top of the usual credits. Sister ships of a class you already own are always for sale. Each ship you buy keeps her own upgrades.
+**Each battle unlocks one ship for each side**: a ship you sailed in that battle, one you fought, or one with a story tied to it (Bismarck's last battle unlocks her sister Tirpitz; Ten-Go unlocks Yamato's sister Musashi). Winning puts that ship up for sale under BUY SHIPS on the Dashboard, and the first win on each side pays the battle's bonus on top of the usual credits. Ships are no longer for sale just because you own one of their class: every ship you can buy, beyond the 20 every captain starts with (one of each of the original classes), comes from a campaign win. 28 ships can be unlocked, two per battle.
 
 Prices: battleship 20000, carrier 18000, cruiser 9000, destroyer 4000 and submarine 5000 credits.
 
+## Credits come only from the Dashboard
+
+Battles started from the Dashboard (CAMPAIGN and NETCART BATTLE) pay credits to the loaded captain. **Quick Play, split-screen Multiplayer and NetCart started from the title screen pay nothing**: they're for practice. Every battle still goes on the captain's service record.
+
+## The battle report
+
+After every battle (campaign, Quick Play, split screen or NetCart) the report has five pages, turned with LEFT/RIGHT (or L/R, C-left/C-right):
+
+1. **Result:** the battle, its date and length. In the campaign: each side's objective, whether it was met and where it stood at the end, a note if the time limit was reached, the ending (*as it happened* or *as it might have been*), and the ship it unlocked. Outside the campaign: each side's ships lost and damage done.
+2. **Ships:** every ship's hull left (or SUNK), main battery and secondary hits out of rounds fired, torpedo hits out of torpedoes (for a carrier: her aircraft's bombs and torpedoes), damage done and ships sunk.
+3. **Weapons:** each player's ship in detail (main battery and secondary accuracy, torpedoes, bombs and depth charges, damage done and taken, kills), and each side's totals.
+4. **Log:** the timeline, in battle minutes: every ship sunk and by whom, the campaign's story, objectives met and lost, and the time limit.
+5. **Credits:** the pay item by item (the result, damage done for her size, ships sunk, hits, ships sailed by people, the online bonus, the first-win bonus, the difficulty), the total and the captain's credits. A battle that pays nothing says why.
+
+## Night battles
+
+Scapa Flow, the Barents Sea (the Arctic twilight), the North Cape, Savo Island, Guadalcanal, Tassafaronga and Surigao Strait are fought at night: a dark sky and sea, fog closing in to 8 km, and a dimmed view. At night a ship is seen only:
+
+- by lookouts within 7 km (3 km for a surfaced submarine),
+- by radar, out to her set's range (ships without radar have only their lookouts),
+- by anyone within 15 km while she is firing (gun flashes, for about 20 seconds after each salvo) or burning.
+
+What can't be seen can't be targeted. These ranges are game figures, chosen to make radar and gun flashes matter as they did; they aren't sourced. A NetCart host can also choose night for any battle (see the README).
+
 ## The battles
 
-Each map is 100 km square, laid out in kilometres from the real coastlines. The distances between the opening positions are shorter than they really were where noted, so that the fleets meet within a game's length.
+Each map is 100 km square, laid out in kilometres from the real coastlines. The opening positions are closer than they really were where noted, so the fleets meet within a game's length, and the time limits are in minutes of play (battle time runs four times faster: the report's minutes are battle minutes). The objectives and limits were tuned by running every battle with the computer on both sides; the last column is how often each side won in 20 such runs, to show which battles are close and which are long odds for one side.
 
 ### Atlantic
 
-| Battle | Allies | Axis | Objectives (Allies / Axis) | Map | Bonus |
-| --- | --- | --- | --- | --- | --- |
-| **The River Plate**, 13 December 1939 | Exeter, Ajax, Achilles | Admiral Graf Spee | Sink Graf Spee / Escape (30 km clear) | The Uruguayan and Argentine coasts, the estuary, Montevideo and Punta del Este | 2000 |
-| **The Denmark Strait**, 24 May 1941 | Hood, Prince of Wales | Bismarck, Prinz Eugen | Sink Bismarck / Escape | Greenland's coast and the edge of the pack ice to the west, Iceland's Vestfirðir to the east | 3000 |
-| **The North Cape**, 26 December 1943 | Duke of York, Jamaica, Belfast, Norfolk, Saumarez, Scorpion, Stord | Scharnhorst | Sink Scharnhorst / Escape | The Norwegian coast and the North Cape | 3000 |
+| Battle | Allies | Axis | Objectives (Allies / Axis) | Limit, at time-out | Unlocks (Allies / Axis) | AI vs AI |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Scapa Flow**, 14 Oct 1939, night | Royal Oak at anchor, Cossack, Eskimo | U-47 | Sink U-47 or keep Royal Oak afloat / Sink Royal Oak, then out by Kirk Sound | 20 min, Allies | Royal Oak / U-48 | 4–16 |
+| **The River Plate**, 13 Dec 1939 | Exeter, Ajax, Achilles | Admiral Graf Spee | Sink Graf Spee or hold her 12 min / Break out east | 12 min, Allies | Exeter / Graf Spee | 20–0 |
+| **The Denmark Strait**, 24 May 1941 | Hood, Prince of Wales | Bismarck, Prinz Eugen | Sink Bismarck / Sink Hood | 30 min, Axis | Prince of Wales / Hood | 13–7 |
+| **Bismarck's Last Battle**, 26–27 May 1941 | King George V, Rodney, Norfolk, Dorsetshire, Ark Royal | Bismarck | Sink Bismarck / Free the rudders, then run for France | 15 min, Allies | Rodney / Tirpitz | 20–0 |
+| **The Barents Sea**, 31 Dec 1942, twilight | Onslow, Obedient, Orwell, two Liberty ships of JW 51B, Sheffield, Jamaica (Force R) | Admiral Hipper, Lützow, Z16 Friedrich Eckoldt | Bring both merchantmen through, 12 min / Sink a merchantman | 12 min, Allies | Onslow / Lützow | 12–8 |
+| **The North Cape**, 26 Dec 1943, night | Duke of York, Jamaica, Belfast, Norfolk, Saumarez, Scorpion, Stord | Scharnhorst | Sink Scharnhorst / Run south for Altenfjord | 14 min, Axis | Duke of York / Scharnhorst | 20–0 |
+| **U-505**, 4 Jun 1944 | Guadalcanal, Pillsbury, Chatelain, Pope, Flaherty | U-505 | Force her up and board her / Slip away north | 15 min, Axis | Guadalcanal / U-505 | 20–0 |
 
 ### Pacific
 
-| Battle | Allies | Axis | Objectives (Allies / Axis) | Map | Bonus |
-| --- | --- | --- | --- | --- | --- |
-| **Midway**, 4 June 1942 | Yorktown, Enterprise, Hornet | Akagi, Kaga, Hiryū, Sōryū, Isokaze, Hamakaze, Tanikaze | Sink the enemy carriers (both sides) | Midway Atoll (Sand and Eastern Islands), Kure, and open sea to the north-west | 4000 |
-| **Guadalcanal**, 14–15 November 1942 | Washington, South Dakota | Kirishima, Atago, Takao | Sink Kirishima / Reach Lunga Point (the Henderson Field bombardment) | Guadalcanal's north coast, Savo Island, Cape Esperance, Florida Island and Tulagi | 3500 |
-| **Off Samar**, 25 October 1944 | Gambier Bay, St. Lo, Johnston, Hoel, Heermann | Yamato, Kongō, Haruna, Chōkai, Kumano | Keep your carriers afloat for 25 minutes / Sink the escort carriers | Samar's east coast, Homonhon and the approaches to Leyte Gulf | 5000 |
+| Battle | Allies | Axis | Objectives (Allies / Axis) | Limit, at time-out | Unlocks (Allies / Axis) | AI vs AI |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Midway**, 4 Jun 1942 | Yorktown, Enterprise, Hornet | Akagi, Kaga, Hiryū, Sōryū, Isokaze, Hamakaze, Tanikaze | Sink three of the four carriers / Sink a carrier before losing three | 25 min, Allies | Enterprise / Hiryū | 19–1 |
+| **Savo Island**, 9 Aug 1942, night | Canberra, Vincennes, Quincy, Astoria | Chōkai, Aoba, Kinugasa, Furutaka, Kako | Sink three of Mikawa's cruisers / Sink three Allied cruisers | 25 min, a draw | Vincennes / Chōkai | 7–13 |
+| **Guadalcanal**, 14–15 Nov 1942, night | Washington, South Dakota | Kirishima, Atago, Takao | Sink Kirishima / Bring her to Lunga Point | 14 min, Allies | Washington / Kirishima | 20–0 |
+| **Tassafaronga**, 30 Nov 1942, night | Minneapolis, New Orleans, Fletcher | Kagerō, Kuroshio, Oyashio | Sink two destroyers in 9 min / Sink a cruiser | 9 min, Axis | Minneapolis / Kagerō | 8–12 |
+| **Surigao Strait**, 25 Oct 1944, night | West Virginia, Maryland, Tennessee, California, Minneapolis, Newcomb, Richard P. Leary | Yamashiro, Fusō, Mogami | Sink Yamashiro / Break through to Leyte Gulf | 18 min, Allies | West Virginia / Yamashiro | 20–0 |
+| **Off Samar**, 25 Oct 1944 | Gambier Bay, St. Lo, Johnston, Hoel, Heermann | Yamato, Kongō, Haruna, Chōkai, Kumano | Keep a carrier afloat 8 min / Sink both escort carriers | 8 min, Allies | Johnston / Kongō | 12–8 |
+| **Operation Ten-Go**, 7 Apr 1945 | Essex, Yorktown (CV-10), Hornet (CV-12) | Yamato, Yukikaze, Isokaze, Hamakaze | Sink Yamato / Reach Okinawa | 15 min, Allies | Hornet / Musashi | 11–9 |
 
-Sources: the Wikipedia articles on each battle (Battle of the River Plate, Battle of the Denmark Strait, Battle of the North Cape, Battle of Midway, Naval Battle of Guadalcanal, Battle off Samar), for the orders of battle, dates, places and what each side set out to do. The ships' figures are sourced in [SHIPS.md](SHIPS.md).
+Sources: the Wikipedia article on each battle (Sinking of HMS Royal Oak, Battle of the River Plate, Battle of the Denmark Strait, Last battle of the battleship Bismarck, Battle of the Barents Sea and Convoy JW 51B, Battle of the North Cape, German submarine U-505, Battle of Midway, Battle of Savo Island, Naval Battle of Guadalcanal, Battle of Tassafaronga, Battle of Surigao Strait, Battle off Samar, Operation Ten-Go), for the orders of battle, dates, places, what each side set out to do, and the scripted moments. The ships' figures are sourced in [SHIPS.md](SHIPS.md).
+
+### The scripted moments
+
+| Battle | What happens, as it did on the day |
+| --- | --- |
+| Scapa Flow | Royal Oak lies at anchor without steam. U-47's first hit is taken for an explosion in the paint store; the destroyers raise steam two minutes after it |
+| The River Plate | Graf Spee goes for Exeter first; Exeter turns away to split her fire |
+| Bismarck's Last Battle | Ark Royal's 15 Swordfish attack; a torpedo hits right aft and jams the rudders 12° to port, and her speed falls. The jam lasts 4 minutes: free, she can run for France (the alternative history). Tovey's battleships close from the north-west |
+| The Barents Sea | Obdurate sights the German destroyers; Hipper's orders not to risk the heavy ships; Force R comes down from the north |
+| U-505 | Chatelain's sonar contact; 2½ minutes in, her depth charges hole the boat and she must surface (on the day she surfaced at once; the delay gives the U-boat a chance) |
+| Midway | Both sides launch at 07:00; the 10:22 dive-bomber attack on Kaga, Akagi and Sōryū; Hiryū's two strikes on Yorktown; Enterprise's bombers find Hiryū at 17:00. Scripted strikes are flown by other carriers' aircraft and don't draw on the carriers' decks |
+| Savo Island | Chōkai's lookouts see the Allies first; the Allied SC radars, lost against Savo Island's land echo, see nothing for the first 3 minutes; a torpedo and shells cripple Canberra |
+| Tassafaronga | A Long Lance takes Minneapolis's bow; New Orleans loses hers |
+| Surigao Strait | The destroyers' torpedoes hit Fusō, which falls out of line burning; Oldendorf's battle line crosses the T |
+| Off Samar | Yamato opens fire; Evans takes Johnston in alone; Taffy 2's and Taffy 3's Avengers attack the cruisers and Kongō |
+| Ten-Go | Three waves from Task Force 58: the first (12:32), the second (13:33), the last (14:00), aimed at her port side |
 
 ### What was left out or changed
 
-- **Ten ships at most per battle.** Escorts beyond that are left out: Sheffield at the North Cape; the US destroyers (Walke, Benham, Preston, Gwin) and the Japanese screen (Nagara and the destroyers) at Guadalcanal; most of the destroyers at Midway (only three of the Kagerō class are kept, as Kidō Butai's screen) and the US cruisers and destroyers; and Taffy 3's destroyer escorts and its other escort carriers at Samar.
-- **Midway** is fought by the carriers alone, as it was, but the two fleets start much closer than the ~200 nautical miles they were apart, so the strikes reach their targets within the game's length. Yorktown carries her real Midway air group (25 F4F Wildcats, 37 SBD Dauntlesses and 13 TBD Devastators); Enterprise and Hornet use the same figures.
-- **The River Plate, the North Cape and Samar** start closer together than they really did, for the same reason. The bearings of approach are the real ones.
-- **Night:** the Denmark Strait was fought at dawn, and the North Cape and Guadalcanal at night, but the game has no night rendering yet, so they are fought in daylight. Radar matters as it did: the ships carry the sets they had.
-- **The computer doesn't play to its objective yet.** An AI Graf Spee or Scharnhorst fights the way any ship does; she doesn't try to break away. Likewise, an AI Kirishima doesn't make for Lunga Point. Played by you, those objectives work in full.
-- **Sister ships share their class's figures.** Washington fights with North Carolina's data, Hiei and Kirishima with Kongō's (Kirishima as of 1942), and Atago, Maya and Chōkai with Takao's. Takao herself is as rebuilt by 1942; Chōkai and Maya were not rebuilt the same way.
+- **Ten ships at most per battle.** Escorts beyond that are left out: Sheffield at the North Cape; the US destroyers at Guadalcanal and the Japanese screen; most of the destroyers at Midway and the US cruisers and destroyers; Taffy 3's destroyer escorts and its other escort carriers at Samar; at Savo, Chicago, Bagley, Blue and Ralph Talbot and the Japanese light cruisers Tenryū and Yūbari; at Tassafaronga, Pensacola, Northampton, Honolulu and most of the destroyers on both sides; at Surigao, Mississippi, most of the cruisers and all the PT boats and Shigure; at Ten-Go, Yahagi and four destroyers; at the Barents Sea, the other merchantmen and escorts of JW 51B and the other German destroyers.
+- **Scapa Flow:** no destroyers fought U-47 on the night; the two Tribals at Lyness are a game invention, to give the Allies a side to play. Royal Oak is moored where she lay in Scapa Bay, and U-47 starts inside the Flow having come through Kirk Sound.
+- **Distances and times are shortened.** The opening ranges are closer than they were (Midway, the River Plate, the North Cape, Bismarck's last battle, Samar, Surigao), and the clocks are short, because the game's gunnery decides a battle within minutes. Midway is fought by the carriers alone, but the fleets start far closer than the ~200 nautical miles they were apart.
+- **Long odds.** With the computer on both sides, five battles always go the way they went in history: Graf Spee, Bismarck, Scharnhorst, Kirishima and Nishimura's force don't escape, and U-505 is captured. Played by you, with good shooting and better choices, the other side can win them.
+- **The scripted hits are fixed.** They come at the same minute whatever you do, as they did on the day. Canberra's (one torpedo here) and Minneapolis's and New Orleans's are as the sources describe them; the torpedo hits at Surigao are Melvin's on Fusō.
+- **Sister ships share their class's figures.** Washington fights with North Carolina's data, Hiei and Kirishima with Kongō's (Kirishima as of 1942), Atago, Maya and Chōkai with Takao's, Hipper with Prinz Eugen's, Musashi with Yamato's, and Maryland with Colorado's (she wasn't rebuilt the way West Virginia was; see SHIPS.md). Takao herself is as rebuilt by 1942; Chōkai and Maya were not rebuilt the same way.
+- **Real-world maps elsewhere:** NetCart can use every campaign map as well as the three open seas (the fleets start at the usual 45 km, moved off any land). Quick Play and split screen keep the open seas.
 
 ## The roster, faction by faction
 
-**In the game now** (37 classes; 17 of them came with the campaign). Every class has its real sisters, and each sister can be bought as her own ship once she's for sale.
+**In the game now** (50 classes; 30 of them came with the campaign). Every class has its real sisters, each her own ship. A ship is for sale once a campaign win unlocks her.
 
 | Faction | Battleships and battlecruisers | Cruisers | Destroyers | Carriers | Submarines |
 | --- | --- | --- | --- | --- | --- |
-| United States | Iowa (New Jersey, Missouri, Wisconsin), North Carolina (Washington), South Dakota | Baltimore (Boston, Canberra, Quincy) | Fletcher (Johnston, Hoel, Heermann, O'Bannon, Nicholas…) | Essex, Yorktown (Enterprise, Hornet), Casablanca class: Gambier Bay (St. Lo, Fanshaw Bay, Kalinin Bay, Kitkun Bay, White Plains) | Gato |
-| United Kingdom and Commonwealth | King George V (Prince of Wales, Duke of York, Anson, Howe), Hood | Belfast, Jamaica (Fiji class), Exeter (York class), Norfolk (County class), Ajax (Leander class: Achilles, NZ Division) | Tartar, Saumarez and the S class (Scorpion, Stord (Norwegian), Serapis, Swift) | Ark Royal | Upholder |
-| Germany | Bismarck, Scharnhorst, Admiral Graf Spee | Prinz Eugen | Z1 Leberecht Maass | Graf Zeppelin, **Flugzeugträger B** (Graf Zeppelin's sister, laid down 1938 and broken up on the slip in 1940) | U-47 |
-| Japan | Yamato, Kongō (Hiei, Haruna, Kirishima) | Mogami (Mikuma, Suzuya, Kumano), Takao (Atago, Maya, Chōkai) | Kagerō class: Yukikaze (Isokaze, Hamakaze, Tanikaze, Urakaze, Nowaki, Arashi, Hagikaze) | Akagi, Kaga, Sōryū, Hiryū | I-58 |
+| United States | Iowa (New Jersey, Missouri, Wisconsin), North Carolina (Washington), South Dakota, Tennessee (California) and West Virginia (Colorado class: Maryland), as rebuilt by 1944 | Baltimore (Boston, Canberra, Quincy), New Orleans class: Minneapolis (New Orleans, Astoria, Vincennes, Quincy) | Fletcher (Johnston, Hoel, Heermann, Newcomb, Richard P. Leary, Albert W. Grant…), Edsall class destroyer escorts: Pillsbury (Chatelain, Pope, Flaherty) | Essex, Yorktown (Enterprise, Hornet), Casablanca class: Gambier Bay (St. Lo, Guadalcanal…) | Gato; Liberty ships (John H. B. Latrobe, Ralph Waldo Emerson: merchantmen, in the campaign only) |
+| United Kingdom and Commonwealth | King George V (Prince of Wales, Duke of York, Anson, Howe), Hood, Nelson class: Rodney, Revenge class: Royal Oak | Belfast, Jamaica (Fiji class), Sheffield (Southampton class), Exeter (York class), Norfolk (County class: Dorsetshire, HMAS Canberra), Ajax (Leander class: Achilles) | Tartar (Tribal class: Cossack, Eskimo), Saumarez and the S class (Scorpion, Stord), O class: Onslow (Obedient, Obdurate, Orwell) | Ark Royal | Upholder |
+| Germany | Bismarck (Tirpitz), Scharnhorst, Admiral Graf Spee (Lützow) | Prinz Eugen (Admiral Hipper) | Z1 Leberecht Maass (Z6, Z16 Friedrich Eckoldt) | Graf Zeppelin, **Flugzeugträger B** (Graf Zeppelin's sister, laid down 1938 and broken up on the slip in 1940) | U-47 (U-48), Type IXC: U-505 |
+| Japan | Yamato (Musashi), Kongō (Hiei, Haruna, Kirishima), Fusō (Yamashiro) | Mogami (Mikuma, Suzuya, Kumano), Takao (Atago, Maya, Chōkai), Aoba (Kinugasa), Furutaka (Kako) | Kagerō class: Yukikaze (Kagerō, Kuroshio, Oyashio, Isokaze, Hamakaze, Tanikaze…) | Akagi, Kaga, Sōryū, Hiryū | I-58 |
 
 Neither Graf Zeppelin nor Flugzeugträger B was ever finished, so both sail with the design figures Graf Zeppelin was being built to. Flugzeugträger B was never named, and the game calls her by that designation.
 
@@ -72,9 +124,9 @@ Neither Graf Zeppelin nor Flugzeugträger B was ever finished, so both sail with
 
 | Faction | Next ships | Battles they would bring |
 | --- | --- | --- |
-| United States | Colorado / Tennessee / California (Surigao Strait), Atlanta and Cleveland class cruisers, Benson / Gleaves destroyers, Buckley destroyer escorts (Atlantic U-boat war), Independence class light carriers | Surigao Strait 1944, Cape Esperance 1942, the Atlantic convoys and hunter-killer groups 1943–44, Normandy 1944 |
-| United Kingdom | Nelson / Rodney, Renown, Warspite (Queen Elizabeth), Dido class AA cruisers, Tribal and J/K/N class destroyers, Flower class corvettes, Illustrious class carriers | Matapan 1941, the end of Bismarck 1941, Narvik 1940, Taranto 1940, convoy battles |
-| Germany | Tirpitz, Gneisenau, Admiral Hipper, Lützow / Admiral Scheer, Narvik class (Z23) destroyers, Type VIIC and IX U-boats | Barents Sea 1942, the Channel Dash 1942, Narvik 1940, the convoy battles |
-| Japan | Nagato / Mutsu, Fusō / Yamashiro, Musashi, Zuikaku / Shōkaku, Nagara class light cruisers, Fubuki class destroyers, Shinano | Coral Sea 1942, the Eastern Solomons 1942, Santa Cruz 1942, Surigao Strait 1944, Sibuyan Sea 1944 |
+| United States | Atlanta and Cleveland class cruisers, Benson / Gleaves destroyers, Buckley destroyer escorts, Independence class light carriers | Cape Esperance 1942, the Atlantic convoys 1943–44, Normandy 1944 |
+| United Kingdom | Renown, Warspite (Queen Elizabeth), Dido class AA cruisers, J/K/N class destroyers, Flower class corvettes, Illustrious class carriers | Matapan 1941, Narvik 1940, Taranto 1940, convoy battles |
+| Germany | Gneisenau, Admiral Scheer, Narvik class (Z23) destroyers, Type VIIC U-boats | the Channel Dash 1942, Narvik 1940, the convoy battles |
+| Japan | Nagato / Mutsu, Zuikaku / Shōkaku, Nagara class light cruisers, Fubuki class destroyers, Shinano | Coral Sea 1942, the Eastern Solomons 1942, Santa Cruz 1942, Sibuyan Sea 1944 |
 
 The US also fought the German navy, in the U-boat war (Kearny and Reuben James in 1941, the convoys, the escort-carrier hunter-killer groups), and off Normandy and Cherbourg in 1944. Those battles fit the Atlantic chain later.

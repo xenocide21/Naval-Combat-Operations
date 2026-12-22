@@ -29,7 +29,7 @@ uint8_t net_fire_count, net_sec_count, net_torp_count, net_dc_count, net_air_cou
  * itself and eases them toward the host's figures, so motion stays smooth
  * with internet latency. Packet layouts: NETPLAY.md. */
 enum { PK_START = 'G', PK_CMD = 'C', PK_PICK = 'P', PK_SETUP = 'U',
-       PK_STATE = 'S', PK_SHOTS = 'F', PK_TORPS = 'T', PK_DCS = 'D', PK_LOBBY = 'L', PK_AIR = 'A' };
+       PK_STATE = 'S', PK_SHOTS = 'F', PK_TORPS = 'T', PK_DCS = 'D', PK_LOBBY = 'L', PK_AIR = 'A', PK_REPORT = 'R' };
 
 int setup_class[NET_MAX_NODES];
 static upg_t setup_upg[NET_MAX_NODES];   /* the upgrades of each seat's picked ship (host) */
@@ -37,6 +37,7 @@ static uint8_t setup_hull[NET_MAX_NODES]; /* and which ship of the class */
 unsigned setup_conf;
 bool setup_mine_conf;
 uint8_t setup_round;
+bool net_night;
 
 int my_node = -1;
 static int host_node = -1;
@@ -193,6 +194,7 @@ static void new_game_net(int per_team, unsigned peers)
 {
     shipsel_close();
     start_battle(per_team);                 /* all ships AI to begin with */
+    g_night = net_night;                    /* the host's choice: everyone sees the same dark */
     per_team = num_ships / 2;
     for (int n = 0; n < NET_MAX_NODES; n++) {
         node_ship[n] = -1;
@@ -247,7 +249,7 @@ void net_host_start(void)
         fleet_hull[idx] = setup_hull[n] < class_hulls(setup_class[n]) ? setup_hull[n] : 0;
     }
     pk_t p = { .n = 0 };
-    pk_u8(&p, PK_START); pk_u8(&p, NET_VERSION); pk_u8(&p, per_team); pk_u8(&p, peers); pk_u8(&p, g_map_index);
+    pk_u8(&p, PK_START); pk_u8(&p, NET_VERSION); pk_u8(&p, per_team); pk_u8(&p, peers); pk_u8(&p, g_map_index | (net_night ? 0x80 : 0));
     for (int i = 0; i < per_team * 2; i++) { pk_u8(&p, fleet_class[i]); pk_u8(&p, fleet_hull[i]); pk_u24(&p, fleet_upg[i]); }
     net_send(NET_BROADCAST, p.b, p.n);
     new_game_net(per_team, peers);
@@ -385,7 +387,7 @@ static void net_send_state(void)
         pk_f32(&p, s->x); pk_f32(&p, s->z); pk_f32(&p, s->h);
         pk_f32(&p, s->speed_kn); pk_f32(&p, s->rudder); pk_f32(&p, s->hp); pk_f32(&p, s->sink_t);
         pk_f32(&p, s->cur_elev); pk_f32(&p, s->aim_rel); pk_f32(&p, s->aim_elev);
-        for (int t = 0; t < MAX_TURRETS; t++) pk_f32(&p, s->tur[t].rel);
+        for (int t = 0; t < s->c->nturrets; t++) pk_f32(&p, s->tur[t].rel);   /* only the turrets she has */
         /* each gun's reload, in 1/20 s (the longest, Yamato's, is 10 s) */
         for (int g = 0; g < s->c->nguns; g++) {
             float rl = s->tur[s->c->gun_tur[g]].reload[s->c->gun_bar[g]];
@@ -398,7 +400,7 @@ static void net_send_state(void)
         unsigned ts = 0;
         for (int t = 0; t < MAX_TURRETS; t++) ts |= (unsigned)(s->tur_state[t] & 3) << (t * 2);
         pk_u16(&p, ts);
-        for (int t = 0; t < MAX_TURRETS; t++) pk_u8(&p, (unsigned)clampf(s->tur_fix[t] + 0.5f, 0.0f, 255.0f));
+        for (int t = 0; t < s->c->nturrets; t++) pk_u8(&p, (unsigned)clampf(s->tur_fix[t] + 0.5f, 0.0f, 255.0f));
         pk_u8(&p, (unsigned)clampf(s->speed_max * 255.0f + 0.5f, 0.0f, 255.0f));
         pk_u8(&p, (s->fire_t > 0.0f) | (s->flood_t > 0.0f) << 1 | (s->jam_t > 0.0f) << 2);
         pk_u8(&p, (uint8_t)(int8_t)clampf(s->jam_rudder * 127.0f, -127.0f, 127.0f));
@@ -422,18 +424,22 @@ static void net_send_state(void)
         }
     }
     pk_f32(&p, battle_time);
-    if (game_state == ST_OVER) {                  /* the battle report's figures */
+    net_send(NET_BROADCAST, p.b, p.n);
+    if (game_state == ST_OVER) {                  /* the battle report's figures, in a packet of their own */
+        pk_t q = { .n = 0 };
+        pk_u8(&q, PK_REPORT);
+        pk_u8(&q, num_ships);
         for (int i = 0; i < num_ships; i++) {
             const battle_stats_t *st = &ships[i].st;
-            pk_u16(&p, st->shots); pk_u16(&p, st->hits); pk_u16(&p, st->sec_shots); pk_u16(&p, st->sec_hits);
-            pk_f32(&p, st->dealt); pk_f32(&p, st->taken); pk_u8(&p, st->kills);
-            pk_u8(&p, st->torps); pk_u8(&p, st->torp_hits);
-            pk_u8(&p, st->dcs); pk_u8(&p, st->dc_hits);
-            pk_u8(&p, st->bombs); pk_u8(&p, st->bomb_hits); pk_u8(&p, st->planes_lost); pk_u8(&p, st->planes_down);
-            pk_f32(&p, st->dealt_h); pk_u8(&p, st->kills_h);
+            pk_u16(&q, st->shots); pk_u16(&q, st->hits); pk_u16(&q, st->sec_shots); pk_u16(&q, st->sec_hits);
+            pk_f32(&q, st->dealt); pk_f32(&q, st->taken); pk_u8(&q, st->kills);
+            pk_u8(&q, st->torps); pk_u8(&q, st->torp_hits);
+            pk_u8(&q, st->dcs); pk_u8(&q, st->dc_hits);
+            pk_u8(&q, st->bombs); pk_u8(&q, st->bomb_hits); pk_u8(&q, st->planes_lost); pk_u8(&q, st->planes_down);
+            pk_f32(&q, st->dealt_h); pk_u8(&q, st->kills_h);
         }
+        net_send(NET_BROADCAST, q.b, q.n);
     }
-    net_send(NET_BROADCAST, p.b, p.n);
 }
 
 static void net_client_apply_state(rd_t *r)
@@ -449,15 +455,15 @@ static void net_client_apply_state(rd_t *r)
         float x = rd_f32(r), z = rd_f32(r), h = rd_f32(r);
         float spd = rd_f32(r), rud = rd_f32(r), hp = rd_f32(r), sink_t = rd_f32(r);
         float elev = rd_f32(r), arel = rd_f32(r), aelev = rd_f32(r);
-        float trel[MAX_TURRETS], grl[MAX_GUNS];
-        for (int t = 0; t < MAX_TURRETS; t++) trel[t] = rd_f32(r);
+        float trel[MAX_TURRETS] = { 0 }, grl[MAX_GUNS];
+        for (int t = 0; t < s->c->nturrets; t++) trel[t] = rd_f32(r);
         for (int g = 0; g < s->c->nguns; g++) grl[g] = rd_u8(r) / 20.0f;
         float sec[MAX_SEC_MOUNTS];
         for (int m = 0; m < s->c->nsec; m++) sec[m] = rd_u8(r) / 20.0f;
         unsigned tele = rd_u8(r), sinking = rd_u8(r), ng = rd_u8(r), tgt = rd_u8(r);
         unsigned ts = rd_u16(r);
-        float fix[MAX_TURRETS];
-        for (int t = 0; t < MAX_TURRETS; t++) fix[t] = rd_u8(r);
+        float fix[MAX_TURRETS] = { 0 };
+        for (int t = 0; t < s->c->nturrets; t++) fix[t] = rd_u8(r);
         float smax = rd_u8(r) / 255.0f;
         unsigned flags = rd_u8(r);
         float jam_rud = (int8_t)rd_u8(r) / 127.0f, fire_z = (int8_t)rd_u8(r) / 127.0f * s->c->length * 0.5f;
@@ -524,7 +530,7 @@ static void net_client_apply_state(rd_t *r)
         if (sinking && !s->sinking) s->sink_t = sink_t;
         s->sinking = sinking;
         s->cur_elev = elev;
-        for (int t = 0; t < MAX_TURRETS; t++) s->tur[t].rel = trel[t];
+        for (int t = 0; t < s->c->nturrets; t++) s->tur[t].rel = trel[t];
         for (int g = 0; g < s->c->nguns; g++) s->tur[s->c->gun_tur[g]].reload[s->c->gun_bar[g]] = grl[g];
         for (int m = 0; m < s->c->nsec; m++) s->sec_reload[m] = sec[m];
         s->next_gun = ng < (unsigned)s->c->nguns ? (int)ng : 0;
@@ -536,18 +542,23 @@ static void net_client_apply_state(rd_t *r)
         }
     }
     battle_time = rd_f32(r);
-    if (gs == ST_OVER) {
-        for (int i = 0; i < n; i++) {
-            battle_stats_t *st = &ships[i].st;
-            st->shots = rd_u16(r); st->hits = rd_u16(r); st->sec_shots = rd_u16(r); st->sec_hits = rd_u16(r);
+    if (gs == ST_OVER && game_state == ST_PLAY) { game_state = ST_OVER; winner = win; }
+}
+
+/* host -> clients: each ship's figures for the battle report, once the battle is over */
+static void net_client_apply_report(rd_t *r)
+{
+    unsigned n = rd_u8(r);
+    if (n > (unsigned)num_ships) return;
+    for (unsigned i = 0; i < n && r->i < r->n; i++) {
+        battle_stats_t *st = &ships[i].st;
+        st->shots = rd_u16(r); st->hits = rd_u16(r); st->sec_shots = rd_u16(r); st->sec_hits = rd_u16(r);
             st->dealt = rd_f32(r); st->taken = rd_f32(r); st->kills = rd_u8(r);
             st->torps = (uint8_t)rd_u8(r); st->torp_hits = (uint8_t)rd_u8(r);
             st->dcs = (uint8_t)rd_u8(r); st->dc_hits = (uint8_t)rd_u8(r);
             st->bombs = (uint8_t)rd_u8(r); st->bomb_hits = (uint8_t)rd_u8(r); st->planes_lost = (uint8_t)rd_u8(r); st->planes_down = (uint8_t)rd_u8(r);
             st->dealt_h = rd_f32(r); st->kills_h = (uint8_t)rd_u8(r);
-        }
     }
-    if (gs == ST_OVER && game_state == ST_PLAY) { game_state = ST_OVER; winner = win; }
 }
 
 /* ---- receive ---- */
@@ -562,7 +573,8 @@ static void net_poll(void)
             if (net_role == NET_CLIENT && game_state != ST_PLAY) {
                 unsigned ver = rd_u8(&r), per_team = rd_u8(&r), peers = rd_u8(&r), map = rd_u8(&r);
                 if (ver != NET_VERSION || per_team < 1 || per_team > MAX_SHIPS / 2) break;
-                set_map((int)map);
+                net_night = map & 0x80;
+                set_map((int)(map & 0x7f));
                 for (unsigned i = 0; i < per_team * 2; i++) {
                     unsigned c = rd_u8(&r);
                     fleet_class[i] = (c < NUM_CLASSES && SHIPS[c].playable) ? (int)c : 0;
@@ -591,7 +603,8 @@ static void net_poll(void)
             if (net_role == NET_CLIENT && game_state == ST_TITLE) {
                 unsigned round = rd_u8(&r), map = rd_u8(&r), conf = rd_u8(&r);
                 if (round != setup_round) { setup_round = (uint8_t)round; setup_mine_conf = false; }
-                set_map((int)map);
+                net_night = map & 0x80;
+                set_map((int)(map & 0x7f));
                 for (int n = 0; n < NET_MAX_NODES; n++) {
                     unsigned c = rd_u8(&r);
                     if (n != my_node && c < NUM_CLASSES) setup_class[n] = (int)c;
@@ -605,6 +618,9 @@ static void net_poll(void)
             break;
         case PK_STATE:
             if (net_role == NET_CLIENT && game_state != ST_TITLE) net_client_apply_state(&r);
+            break;
+        case PK_REPORT:
+            if (net_role == NET_CLIENT && game_state != ST_TITLE) net_client_apply_report(&r);
             break;
         case PK_SHOTS:
             if (net_role == NET_CLIENT && game_state != ST_TITLE) net_client_spawn_shots(&r);
@@ -709,7 +725,7 @@ static void setup_traffic(float dt)
         unsigned peers = net_peers();
         if (setup_mine_conf) setup_conf |= 1u << my_node; else setup_conf &= ~(1u << my_node);
         setup_conf &= peers;
-        pk_u8(&p, PK_SETUP); pk_u8(&p, setup_round); pk_u8(&p, g_map_index); pk_u8(&p, setup_conf);
+        pk_u8(&p, PK_SETUP); pk_u8(&p, setup_round); pk_u8(&p, g_map_index | (net_night ? 0x80 : 0)); pk_u8(&p, setup_conf);
         for (int n = 0; n < NET_MAX_NODES; n++) pk_u8(&p, setup_class[n]);
         net_send(NET_BROADCAST, p.b, p.n);
     }

@@ -9,5 +9,7 @@
 
 void draw_controls_panel(int ox, int oy);
 void render_game(void);
+extern int report_page;                 /* the battle report's page */
+void hud_report_input(int dir);         /* -1, +1: the page before or after */
 
 #endif

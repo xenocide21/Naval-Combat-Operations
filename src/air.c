@@ -250,6 +250,34 @@ bool air_order(int si, int order, float tx, float tz)
     return true;
 }
 
+/* Campaign: a strike already in the air (the battle opens with it, as
+ * Bismarck's did with Ark Royal's Swordfish): n planes of the role from
+ * carrier ci's squadrons, at (x, z), going for ship ti. Returns the flight
+ * or -1. */
+int air_spawn_strike(int ci, int role, int n, float x, float z, int ti)
+{
+    ship_t *s = &ships[ci];
+    const shipclass_t *c = s->c;
+    if (c->type != TYPE_CV || s->sinking) return -1;
+    int q = -1;
+    for (int k = 0; k < MAX_SQUADRONS; k++) if (c->air[k].ac && c->air[k].ac->role == role) { q = k; break; }
+    if (q < 0) return -1;
+    if (n > FLIGHT_MAX) n = FLIGHT_MAX;       /* her deck is not drawn on: other carriers' aircraft */
+    int fi = new_flight();
+    if (n <= 0 || fi < 0) return -1;
+    flight_t *f = &flights[fi];
+    memset(f, 0, sizeof(*f));
+    f->active = true; f->owner = (uint8_t)ci; f->team = (uint8_t)s->team; f->sq = (uint8_t)q;
+    f->planes = (uint8_t)n; f->state = FS_OUT; f->mission = MS_STRIKE;
+    f->target = (int8_t)ti; f->escort = -1; f->foe = -1; f->guard = -1;
+    f->x = x; f->z = z; f->y = CRUISE_Y;
+    f->h = atan2f(ships[ti].x - x, ships[ti].z - z);
+    f->v = c->air[q].ac->cruise_kn * KNOTS_TO_UPS;
+    f->tx = ships[ti].x; f->tz = ships[ti].z;
+    f->ghost = true;
+    return fi;
+}
+
 /* ---------------------------------------------------------------- flying */
 
 /* turn toward (gx, gz) and ease toward altitude gy, at speed v */
@@ -595,7 +623,10 @@ static void home_update(int fi, float dt)
     float dx = c->x - f->x, dz = c->z - f->z;
     if (f->state == FS_HOME) {
         fly_to(f, c->x, c->z, 40.0f, cruise, dt);
-        if (dx * dx + dz * dz < 80.0f * 80.0f) { f->state = FS_LAND; f->act_t = LAND_S; }
+        if (dx * dx + dz * dz < 80.0f * 80.0f) {
+            if (f->ghost) { f->active = false; return; }    /* home to their own decks */
+            f->state = FS_LAND; f->act_t = LAND_S;
+        }
         return;
     }
     /* landing circuit: one plane down at a time while the deck is clear */

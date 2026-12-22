@@ -3,6 +3,8 @@
  */
 #include <libdragon.h>
 #include <string.h>
+#include <stdio.h>
+#include <stdarg.h>
 #include "battle.h"
 #include "save.h"
 #include "sim.h"
@@ -39,6 +41,32 @@ int next_quick_map(int i, int dir)
         if (!map_get(m)->camp) return m;
     }
     return 0;
+}
+int next_any_map(int i, int dir)               /* NetCart: the real-world seas too */
+{
+    return ((i + dir) % NUM_MAPS + NUM_MAPS) % NUM_MAPS;
+}
+
+/* On a real-world map the fleets' start may be ashore: move along the line,
+ * then nearer the middle, to open water with room around the hull. */
+static bool spot_clear(float x, float z)
+{
+    for (int a = 0; a < 8; a++) {
+        float ang = a * (PI_F / 4.0f);
+        if (island_hit(x + 200.0f * sinf(ang), 0.0f, z + 200.0f * cosf(ang), NULL)) return false;
+    }
+    return !island_hit(x, 0.0f, z, NULL);
+}
+static void clear_spawn(float *x, float *z)
+{
+    if (!g_map->camp || spot_clear(*x, *z)) return;
+    for (int zs = 0; zs < 8; zs++) {
+        float zz = *z * (1.0f - zs * 0.1f);
+        for (int k = 1; k <= 60; k++) {
+            float xx = *x + ((k & 1) ? 1.0f : -1.0f) * ((k + 1) / 2) * 80.0f;
+            if (spot_clear(xx, zz)) { *x = xx; *z = zz; return; }
+        }
+    }
 }
 bool paused = false;
 
@@ -261,14 +289,33 @@ void showroom_setup(int cls, int hull, upg_t u)
 }
 
 /* A clear sea: no shells, smoke, torpedoes, contacts or aircraft. */
+blog_t blog[BLOG_N];
+int blog_n;
+
+void battle_log(const char *fmt, ...)
+{
+    if (blog_n >= BLOG_N) {                /* full: drop the oldest */
+        memmove(&blog[0], &blog[1], sizeof(blog_t) * (BLOG_N - 1));
+        blog_n = BLOG_N - 1;
+    }
+    blog_t *e = &blog[blog_n++];
+    e->t = battle_time;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(e->text, sizeof(e->text), fmt, ap);
+    va_end(ap);
+}
+
 void battle_clear(void)
 {
+    blog_n = 0;
     battle_time = 0.0f;
     memset(shells, 0, sizeof(shells));
     memset(parts, 0, sizeof(parts));
     memset(torps, 0, sizeof(torps));
     sonar_reset();
     air_reset();
+    g_night = false;                 /* campaign.c sets it for a battle fought in the dark */
     num_players = 0;
     for (int t = 0; t < 2; t++) { ai_err[t] = 1.0f; dmg_taken[t] = 1.0f; }
 }
@@ -319,8 +366,10 @@ void start_battle(int per_team)
                 z += 400.0f;
                 for (int tries = 0; tries < 20 && island_hit(x, 0.0f, team ? z : -z, NULL); tries++) x += 60.0f;
             }
+            float wz = team ? z : -z;
+            clear_spawn(&x, &wz);
             reset_ship(&ships[idx], class_fit(fleet_class[idx], fleet_upg[idx]), team,
-                       x, team ? z : -z, team ? PI_F : 0.0f, true);
+                       x, wz, team ? PI_F : 0.0f, true);
             ship_set_upg(&ships[idx], fleet_upg[idx]);
             ship_set_hull(&ships[idx], fleet_hull[idx]);
             ships[idx].player = -1;

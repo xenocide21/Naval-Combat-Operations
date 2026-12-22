@@ -39,6 +39,7 @@
 #include "perf.h"
 #include "audio.h"
 #include "damage.h"
+#include "sub.h"
 
 /* frame timing and profiler (perf.h) */
 bool show_perf = false;
@@ -151,8 +152,9 @@ int main(void)
         {
             static int last_state = ST_TITLE;
 #if !defined(PERFTEST) && !defined(SHOWCASE)
-            if (game_state == ST_OVER && last_state == ST_PLAY) save_record_battle();
+            if (game_state == ST_OVER && last_state == ST_PLAY) { report_page = 0; save_record_battle(); }
 #endif
+            if (game_state == ST_TITLE && last_state != ST_TITLE) g_night = false;   /* menus by day */
             last_state = game_state;
         }
         if (game_state == ST_TITLE) {
@@ -166,6 +168,8 @@ int main(void)
         uint64_t sim_t0 = get_ticks_us();
 
         if (game_state == ST_OVER) {
+            if (p1.d_right || p1.r || p1.c_right) hud_report_input(1);       /* the report's pages */
+            if (p1.d_left || p1.l || p1.c_left) hud_report_input(-1);
             if (p1.start) {
                 if (net_role == NET_HOST) net_back_to_setup();
                 else if (net_role == NET_OFF) game_state = ST_TITLE;

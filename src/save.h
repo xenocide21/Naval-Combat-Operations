@@ -71,6 +71,17 @@ typedef struct __attribute__((packed)) {
 
 extern profile_t profiles[SAVE_PROFILES];
 extern int cur_profile;                     /* -1: none chosen (nothing is recorded) */
+/* Whether the battle being fought pays credits: only those started from
+ * the captain's Dashboard (the campaign and NetCart battles) do. */
+extern bool battle_pays;
+/* The last battle's credits, item by item, for the battle report. */
+typedef struct {
+    uint32_t result, damage, sunk, hits, human, online, bonus, total;
+    int pct;                                /* the campaign's difficulty, percent */
+    bool none;                              /* not a Dashboard battle: nothing paid */
+    bool unlocked;                          /* a first campaign win: its reward ship unlocked */
+} payout_t;
+extern payout_t last_pay;
 
 void save_init(void);
 bool save_chip(void);                       /* a save chip is present */

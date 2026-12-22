@@ -10,7 +10,7 @@
 #include <stdbool.h>
 #include "netcart.h"
 
-#define NET_VERSION 12
+#define NET_VERSION 13
 #define NET_GAME_ID 0x4E434F31u     /* "NCO1": NetCart lists only lobbies of this game */
 
 /* The host runs the battle; guests send commands and show the host's state.
@@ -25,6 +25,7 @@ extern int setup_class[NET_MAX_NODES];
 extern unsigned setup_conf;
 extern bool setup_mine_conf;
 extern uint8_t setup_round;
+extern bool net_night;                  /* NetCart: the host chose a night battle */
 extern int my_node;
 extern char net_msg[40];
 extern float net_msg_timer;

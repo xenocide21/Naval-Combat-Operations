@@ -128,14 +128,51 @@ void sub_update(ship_t *s, float dt)
 
 bool ship_visible(int team, const ship_t *s)
 {
-    if (s->team == team || !ship_submerged(s)) return true;
+    if (s->team == team) return true;
+    if (!ship_submerged(s)) return !g_night || s->lit[team];
     return s->seen_t < 1.0f;                 /* her periscope, sighted */
 }
 
 bool ship_targetable(int team, const ship_t *s)
 {
-    (void)team;
-    return !ship_submerged(s);
+    if (ship_submerged(s)) return false;
+    return !g_night || s->team == team || s->lit[team];
+}
+
+/* Night (campaign battles fought in the dark). A side sees a ship when one
+ * of its ships has her within its lookouts' reach (7 km; 3 km for a
+ * submarine on the surface, low in the water) or its radar's, or when she
+ * gives herself away: her guns' flashes (for 20 s after she fires) or her
+ * fires can be seen 15 km off. Game figures; see CAMPAIGN.md. */
+bool g_night;
+#define NIGHT_LOOKOUT  700.0f
+#define NIGHT_LOOK_SUB 300.0f
+#define NIGHT_FLASH   1500.0f
+void night_update(float dt)
+{
+    for (int i = 0; i < num_ships; i++) {
+        if (ships[i].flash_t > 0.0f) ships[i].flash_t -= dt;
+        if (ships[i].blind_t > 0.0f) ships[i].blind_t -= dt;
+    }
+    if (!g_night) return;
+    for (int i = 0; i < num_ships; i++) {
+        ship_t *s = &ships[i];
+        for (int team = 0; team < 2; team++) {
+            if (team == s->team) { s->lit[team] = true; continue; }
+            bool seen = false;
+            float give = (s->flash_t > 0.0f || s->fire_t > 0.0f) ? NIGHT_FLASH : 0.0f;
+            for (int j = 0; j < num_ships && !seen; j++) {
+                const ship_t *o = &ships[j];
+                if (o->team != team || !ship_alive(o)) continue;
+                float dx = o->x - s->x, dz = o->z - s->z, d2 = dx * dx + dz * dz;
+                float r = is_sub(s) ? NIGHT_LOOK_SUB : NIGHT_LOOKOUT;
+                if (o->c->radar_km > 0.0f && !ship_submerged(o) && o->blind_t <= 0.0f) r = fmaxf(r, o->c->radar_km * 100.0f);
+                r = fmaxf(r, give);
+                seen = d2 < r * r;
+            }
+            s->lit[team] = seen;
+        }
+    }
 }
 
 /* ---------------------------------------------------------------- sonar */

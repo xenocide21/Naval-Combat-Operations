@@ -39,6 +39,7 @@ typedef struct {
     float aloft;            /* seconds since it took off */
     float hurt;             /* damage toward the next plane shot down, 0..1 */
     float act_t;            /* seconds to its next drop, launch or landing */
+    bool ghost;             /* campaign: a scripted strike from other carriers; it never lands here */
 } flight_t;
 extern flight_t flights[MAX_FLIGHTS];
 
@@ -52,6 +53,7 @@ void air_ship_reset(ship_t *s);         /* her air group, all ready on deck */
 /* Order from carrier si: launch a strike, escort or CAP to (tx, tz), or
  * recall her flights. Says what happened in her damage report line. */
 bool air_order(int si, int order, float tx, float tz);
+int  air_spawn_strike(int ci, int role, int n, float x, float z, int ti);   /* campaign: a strike already flying */
 /* Planes ready on deck, airborne, and rearming, in squadron q. */
 void air_counts(const ship_t *s, int q, int *ready, int *aloft, int *rearm);
 /* Flights, anti-aircraft fire, launches, landings and rearming; once a frame. */

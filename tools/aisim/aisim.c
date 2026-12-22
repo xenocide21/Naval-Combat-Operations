@@ -22,6 +22,9 @@
  *   -d KM       start the fleets KM apart (default: the map's own, 45 km)
  *   -o          the Axis fleet uses the AI as it was before the rework (ai_old.c)
  *   -U HEX      the Allied ships' upgrades (src/game.h upg_t), e.g. -U 1fffff fully upgraded and refitted
+ *   -c B        campaign battle B (index in CAMP[], src/campaign_data.c), every ship sailed by the
+ *               computer to her side's objective; prints who won, how, and the battle's log
+ *   -C          every campaign battle in turn (with -n seeds each): a table of results
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,6 +40,8 @@ profile_t profiles[SAVE_PROFILES];
 int save_first_hull(int cls) { (void)cls; return 0; }
 
 static upg_t upg_allies;
+upg_t save_upg_of(int cls, int hull) { (void)cls; (void)hull; return 0; }
+#include "../../src/campaign.h"
 #include "../../src/ai.h"
 #include "../../src/netplay.h"
 #include "../../src/audio.h"
@@ -106,8 +111,62 @@ static int parse_indices(const char *s, int *out)
     return n;
 }
 
+/* One campaign battle, every ship the computer's: the winner (2 a draw, 3 unfinished). */
+static int trace;
+static int run_campaign(int b, int seed, bool print_log, float *len)
+{
+    srand(seed);
+    camp_start(b, 0, 0);
+    for (int i = 0; i < num_ships; i++) ships[i].ai = true;
+    const float dt = 1.0f / 60.0f;
+    float tmax = CAMP[b].limit_min * 60.0f + 5.0f;
+    while (game_state == ST_PLAY && battle_time < tmax) {
+        choose_targets();
+        for (int i = 0; i < num_ships; i++) if (ships[i].ai) ai_update(i, dt);
+        for (int i = 0; i < num_ships; i++) update_ship(&ships[i], dt);
+        update_shells(dt);
+        battle_time += dt;
+        int afloat[2] = { 0, 0 };
+        for (int i = 0; i < num_ships; i++)
+            if (!(ships[i].sinking && ships[i].sink_t > 8.0f)) afloat[ships[i].team]++;
+        if (afloat[0] == 0 || afloat[1] == 0) {
+            game_state = ST_OVER;
+            winner = afloat[0] == 0 && afloat[1] == 0 ? 2 : (afloat[0] == 0 ? 1 : 0);
+        }
+        camp_update();
+        static float next_tr;
+        if (battle_time < 1.0f / 60.0f + 1e-4f) next_tr = 60.0f;
+        if (print_log && trace && battle_time >= next_tr) {
+            next_tr += 60.0f;
+            char a[48], x[48];
+            camp_progress_text(0, a, sizeof(a)); camp_progress_text(1, x, sizeof(x));
+            printf("    %4.1f min | Allies %-22s | Axis %-22s |", battle_time / 60.0f, a, x);
+            for (int i = 0; i < num_ships; i++)
+                printf(" %s %.0f%%@%.0f,%.0f d%d/%d%s", ships[i].c->short_name, 100.0f * ships[i].hp / ships[i].c->hp,
+                       -ships[i].x * 0.01f, ships[i].z * 0.01f, ships[i].st.dcs, (int)ships[i].depth, ships[i].sinking ? "x" : "");
+            printf("\n");
+            for (int f = 0; f < MAX_FLIGHTS; f++)
+                if (flights[f].active)
+                    printf("      flight %d of %d m%d s%d planes %d tgt %d at %.0f,%.0f%s\n", f, flights[f].owner, flights[f].mission, flights[f].state,
+                           flights[f].planes, flights[f].target, -flights[f].x * 0.01f, flights[f].z * 0.01f, flights[f].ghost ? " ghost" : "");
+        }
+    }
+    *len = battle_time / 60.0f;
+    if (print_log) {
+        char a[48], x[48];
+        camp_progress_text(0, a, sizeof(a)); camp_progress_text(1, x, sizeof(x));
+        printf("  seed %d: %s after %.1f min%s | Allies %s | Axis %s\n", seed,
+               game_state != ST_OVER ? "unfinished" : winner == 0 ? "ALLIES" : winner == 1 ? "AXIS" : "DRAW",
+               *len, camp_timeout ? " (time)" : "", a, x);
+        for (int k = 0; k < blog_n; k++) printf("      %5.1f min  %s\n", blog[k].t / 60.0f, blog[k].text);
+    }
+    return game_state != ST_OVER ? 3 : winner;
+}
+
 int main(int argc, char **argv)
 {
+    int camp = -1;
+    bool camp_all = false;
     int battles = 20, seed0 = 1, map = -1, verbose = 0, lines = 0, old_axis = 0;
     float tmax = 900.0f, start_km = -1.0f;
     int fleet[2][MAX_SHIPS / 2], nf[2];
@@ -128,7 +187,39 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "-o")) old_axis = 1;
         else if (!strcmp(a, "-U")) { upg_allies = (upg_t)strtoul(v, NULL, 16) & UPG_BITS; i++; }
         else if (!strcmp(a, "-d")) { start_km = (float)atof(v); i++; }
+        else if (!strcmp(a, "-c")) { camp = atoi(v); i++; }
+        else if (!strcmp(a, "-C")) camp_all = true;
+        else if (!strcmp(a, "-T")) trace = 1;
+        else if (!strcmp(a, "-L")) {           /* list the campaign: fleets, objectives, rewards */
+            ships_init();
+            for (int k = 0; k < CAMP_N; k++) {
+                const cbattle_t *cb = &CAMP[k];
+                printf("%s|%s|%s|%d|", cb->name, cb->date, cb->night ? "night" : "day", (int)cb->limit_min);
+                for (int t = 0; t < 2; t++) {
+                    for (int j = 0; j < cb->n[t]; j++) printf("%s%s", j ? ", " : "", hull_name(cb->ships[t][j].cls, cb->ships[t][j].hull));
+                    printf("|%s|", cb->obj[t].text);
+                }
+                printf("%s|%s|%d\n", hull_name(cb->reward[0].cls, cb->reward[0].hull), hull_name(cb->reward[1].cls, cb->reward[1].hull), cb->bonus);
+            }
+            return 0;
+        }
         else { fprintf(stderr, "unknown option %s (see the comment at the top of aisim.c)\n", a); return 2; }
+    }
+    if (camp >= 0 || camp_all) {
+        ships_init();
+        for (int b = camp_all ? 0 : camp; b < (camp_all ? CAMP_N : camp + 1); b++) {
+            int res[4] = { 0, 0, 0, 0 }, tout = 0;
+            float sum = 0.0f;
+            if (!camp_all) printf("%s (%s): Allies '%s' / Axis '%s'\n", CAMP[b].name, CAMP[b].date, CAMP[b].obj[0].text, CAMP[b].obj[1].text);
+            for (int k = 0; k < battles; k++) {
+                float len;
+                res[run_campaign(b, seed0 + k, !camp_all && (verbose || battles <= 5), &len)]++;
+                tout += camp_timeout; sum += len;
+            }
+            printf("%-24s Allies %2d  Axis %2d  draws %2d  (time-outs %2d)  mean %.1f min of %.0f  history: %s\n", CAMP[b].name,
+                   res[0], res[1], res[2], tout, sum / battles, CAMP[b].limit_min, CAMP[b].hist == 0 ? "Allies" : CAMP[b].hist == 1 ? "Axis" : "-");
+        }
+        return 0;
     }
     if (nf[0] != nf[1]) { fprintf(stderr, "both fleets need the same number of ships\n"); return 2; }
     int per_team = nf[0];

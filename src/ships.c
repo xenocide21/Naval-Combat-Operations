@@ -44,12 +44,22 @@
 #define G_JP_20CM    SECGUN("20 cm/50 3rd Year Type No. 1", 200.0f, 110.0f, 22.6f, 4.0f, false)
 #define G_UK_4INV    SECGUN("4-in QF Mk V", 102.0f, 14.06f, 14.9f, 12.0f, true)
 #define G_JP_15CM41  SECGUN("15 cm/50 41st Year Type", 152.0f, 45.36f, 18.0f, 6.0f, false)
+#define G_UK_6IN12   SECGUN("6-in/45 BL Mk XII", 152.0f, 45.4f, 12.6f, 5.0f, false)
+#define G_UK_6IN22   SECGUN("6-in/50 BL Mk XXII", 152.0f, 50.8f, 23.6f, 5.0f, false)
+#define G_UK_47AA    SECGUN("4.7-in/43 QF Mk VIII", 120.0f, 22.7f, 14.9f, 10.0f, true)
+#define G_US_5IN25   SECGUN("5-in/25 Mk 10", 127.0f, 24.5f, 13.3f, 15.0f, true)
 
 /* Torpedoes, from NavWeaps (speed settings, fastest first, with their ranges;
  * warhead). See SHIPS.md. */
 #define TT(zz, xx, yy, n)  { .z = zz, .x = xx, .y = yy, .tubes = n }
 static const torptype_t T_US_MK15 = { "Mark 15 Mod 0", 224.0f, 3, { 45.0f, 33.5f, 26.5f }, { 5500.0f, 9150.0f, 13700.0f }, false };
 static const torptype_t T_UK_MK9 = { "Mark IX", 340.0f, 2, { 36.0f, 30.0f }, { 9600.0f, 12350.0f }, false };
+/* Mark VII (Exeter, Ajax, Jamaica, Sheffield): no figures could be read, so
+ * an estimate, two grades below the Mark IX: 4 knots slower at each
+ * setting, a fifth less range and a fifth less warhead */
+static const torptype_t T_UK_MK7 = { "Mark VII (est.)", 272.0f, 2, { 32.0f, 26.0f }, { 7680.0f, 9880.0f }, false };
+/* Nelson class's 24.5-in Mark I (NavWeaps, unverified here: see SHIPS.md) */
+static const torptype_t T_UK_245 = { "24.5-in Mark I", 337.0f, 2, { 35.0f, 30.0f }, { 13700.0f, 18300.0f }, false };
 static const torptype_t T_UK_MK9SS = { "Mark IX**", 327.0f, 2, { 41.0f, 35.0f }, { 10050.0f, 13700.0f }, false };
 /* G7a: the 44-knot setting overloaded the engine and was not used early in the war */
 static const torptype_t T_DE_G7A = { "G7a (T1)", 280.0f, 2, { 40.0f, 30.0f }, { 8000.0f, 14000.0f }, false };
@@ -555,7 +565,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .sec_def = { PAIR(0.0f, 0.6f, 0.9f, 0, 1), PAIR(-1.0f, 0.6f, 0.9f, 0, 1) },
         .aa = { AAG(2, 1, 40.0f, "2-pdr pom-pom") },
         .tt_tubes = 6, .tt_mounts = 2, .tt_caliber_mm = 533.0f,
-        .torp = &T_UK_MK9, .tt = { TT(-0.8f, 0.75f, 0.0f, 3), TT(-0.8f, -0.75f, 0.0f, 3) },
+        .torp = &T_UK_MK7, .tt = { TT(-0.8f, 0.75f, 0.0f, 3), TT(-0.8f, -0.75f, 0.0f, 3) },
     },
     [CL_LEANDER] = {
         .name = "HMS AJAX", .short_name = "AJAX", .hull_id = "22", .guns = "8 x 6-in/50 Mark XXIII",
@@ -573,7 +583,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .sec_def = { PAIR(0.8f, 0.6f, 0.86f, 0, 1), PAIR(-0.4f, 0.6f, 0.86f, 0, 1) },
         .aa = { AAG(12, 4, 12.7f, "0.5-in Vickers MG") },
         .tt_tubes = 8, .tt_mounts = 2, .tt_caliber_mm = 533.0f,
-        .torp = &T_UK_MK9, .tt = { TT(-1.6f, 0.75f, 0.0f, 4), TT(-1.6f, -0.75f, 0.0f, 4) },
+        .torp = &T_UK_MK7, .tt = { TT(-1.6f, 0.75f, 0.0f, 4), TT(-1.6f, -0.75f, 0.0f, 4) },
     },
     [CL_FIJI] = {
         .name = "HMS JAMAICA", .short_name = "JAMAICA", .radar = "TYPE 273", .radar_km = 41.6f, .hull_id = "44", .guns = "12 x 6-in/50 Mark XXIII",
@@ -591,7 +601,7 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .sec_def = { PAIR(0.0f, 0.6f, 0.86f, 0, 2), PAIR(-1.2f, 0.6f, 0.86f, 0, 2) },
         .aa = { AAG(8, 4, 40.0f, "2-pdr pom-pom"), AAG(10, 1, 20.0f, "20 mm Oerlikon") },
         .tt_tubes = 6, .tt_mounts = 2, .tt_caliber_mm = 533.0f,
-        .torp = &T_UK_MK9, .tt = { TT(-1.4f, 0.8f, 0.0f, 3), TT(-1.4f, -0.8f, 0.0f, 3) },
+        .torp = &T_UK_MK7, .tt = { TT(-1.4f, 0.8f, 0.0f, 3), TT(-1.4f, -0.8f, 0.0f, 3) },
     },
     [CL_COUNTY] = {
         .name = "HMS NORFOLK", .short_name = "NORFOLK", .radar = "TYPE 273", .radar_km = 41.6f, .hull_id = "78", .guns = "8 x 8-in/50 Mark VIII",
@@ -772,6 +782,232 @@ shipclass_t SHIPS[NUM_CLASSES] = {
         .sec_def = { PAIR(5.0f, 1.2f, 0.9f, 0, 2), PAIR(-3.0f, 1.2f, 0.9f, 0, 2), PAIR(-5.0f, 1.2f, 0.9f, 0, 2) },
         .aa = { AAG(21, 3, 25.0f, "25 mm Type 96 triple"), AAG(10, 2, 25.0f, "25 mm Type 96 twin") },
     },
+    /* ============== the campaign's classes, round 2 (SHIPS.md) ============== */
+    [CL_REVENGE] = {
+        .name = "HMS ROYAL OAK", .short_name = "ROYAL OAK", .hull_id = "08", .guns = "8 x 15-in/42 Mark I",
+        .nation = NAT_UK, .type = TYPE_BB, .playable = true,
+        /* 20 degrees' elevation, as her turrets were never modified: 23,734 yd */
+        .length_m = 189.2f, .beam_m = 27.0f, .disp_t = 31630.0f, .max_knots = 22.0f,
+        .range_km = 21.7f, .reload_s = 36.0f, .shell_kg = 871.0f, .caliber_mm = 381.0f, .belt_mm = 330.0f, .traverse_dps = 2.0f,
+        .turret_letters = "ABXY", .nturrets = 4,
+        .tur = { TUR(6.2f, 0.0f, FWD, 2, 1.8f, 2.1f), TUR(4.5f, 0.9f, FWD, 2, 1.8f, 2.1f), TUR(-4.3f, 0.9f, AFT, 2, 1.8f, 2.1f),
+                 TUR(-6.0f, 0.0f, AFT, 2, 1.8f, 2.1f) },
+        .barrel_len = 3.1f, .turn_radius = 60.0f,
+        .super_z0 = -2.6f, .super_z1 = 3.2f, .super_h = 4.4f, .funnels = 1, .funnel_z = { 0.0f },
+        .hull = UK_HULL, .deck = UK_DECK, .superstructure = UK_SUP, .turret = UK_TUR,
+        .fit = "Scapa Flow, 14 October 1939",
+        .sec_gun = { G_UK_6IN12, G_UK_4IN }, .nsec_defs = 8,
+        .sec_def = { PAIR(3.4f, 1.3f, 0.1f, 0, 1), PAIR(2.6f, 1.35f, 0.1f, 0, 1), PAIR(1.8f, 1.35f, 0.1f, 0, 1), PAIR(1.0f, 1.35f, 0.1f, 0, 1),
+                     PAIR(0.2f, 1.35f, 0.1f, 0, 1), PAIR(-0.6f, 1.35f, 0.1f, 0, 1),
+                     PAIR(-1.4f, 1.0f, 1.0f, 1, 2), PAIR(-2.2f, 1.0f, 1.0f, 1, 2) },
+        .aa = { AAG(16, 8, 40.0f, "2-pdr pom-pom"), AAG(8, 4, 12.7f, "0.5-in Vickers MG") },
+    },
+    [CL_NELSON] = {
+        .name = "HMS RODNEY", .short_name = "RODNEY", .radar = "TYPE 279", .radar_km = 13.0f, .hull_id = "29", .guns = "9 x 16-in/45 Mark I",
+        .nation = NAT_UK, .type = TYPE_BB, .playable = true,
+        .length_m = 216.5f, .beam_m = 32.3f, .disp_t = 38000.0f, .max_knots = 23.0f,
+        .range_km = 34.7f, .reload_s = 35.0f, .shell_kg = 929.0f, .caliber_mm = 406.0f, .belt_mm = 356.0f, .traverse_dps = 2.0f,
+        /* all three turrets forward of the bridge: X, behind B and lower, can't fire dead ahead */
+        .turret_letters = "ABX", .nturrets = 3,
+        .tur = { TUR(7.6f, 0.0f, FWD, 3, 2.4f, 2.6f), TUR(5.7f, 0.9f, FWD, 3, 2.4f, 2.6f), TUR(3.6f, 0.2f, AFT, 3, 2.4f, 2.6f) },
+        .barrel_len = 3.3f, .turn_radius = 70.0f,
+        .super_z0 = -3.4f, .super_z1 = 2.0f, .super_h = 5.0f, .funnels = 1, .funnel_z = { -2.2f },
+        .hull = UK_HULL, .deck = UK_DECK, .superstructure = UK_SUP, .turret = UK_TUR,
+        .fit = "The last battle of Bismarck, 27 May 1941",
+        .sec_gun = { G_UK_6IN22, G_UK_47AA }, .nsec_defs = 6,
+        .sec_def = { PAIR(-4.0f, 1.2f, 0.6f, 0, 2), PAIR(-5.6f, 1.2f, 0.6f, 0, 2), PAIR(-7.2f, 1.1f, 0.3f, 0, 2),
+                     PAIR(-1.0f, 1.2f, 1.2f, 1, 1), PAIR(-2.0f, 1.2f, 1.2f, 1, 1), PAIR(-3.0f, 1.2f, 1.2f, 1, 1) },
+        .aa = { AAG(16, 8, 40.0f, "2-pdr pom-pom"), AAG(16, 4, 12.7f, "0.5-in Vickers MG") },
+        /* two submerged 24.5-in bow tubes: she torpedoed Bismarck */
+        .tt_tubes = 2, .tt_mounts = 1, .tt_caliber_mm = 622.0f,
+        .torp = &T_UK_245, .tt = { BOWTT(9.0f, 2) }, .tt_spare = 10, .tt_reload_min = 3.0f,
+    },
+    [CL_O_CLASS] = {
+        .name = "HMS ONSLOW", .short_name = "ONSLOW", .hull_id = "G17", .guns = "4 x 4.7-in/45 QF Mark IX",
+        .nation = NAT_UK, .type = TYPE_DD, .playable = true,
+        .length_m = 105.2f, .beam_m = 10.7f, .disp_t = 2270.0f, .max_knots = 37.0f,
+        .range_km = 15.5f, .reload_s = 4.0f, .shell_kg = 22.7f, .caliber_mm = 120.0f, .belt_mm = 10.0f, .traverse_dps = 20.0f,
+        .turret_letters = "ABXY", .nturrets = 4,
+        .tur = { TUR(3.4f, 0.0f, FWD, 1, 0.6f, 0.8f), TUR(2.6f, 0.4f, FWD, 1, 0.6f, 0.8f), TUR(-2.4f, 0.3f, AFT, 1, 0.6f, 0.8f),
+                 TUR(-3.4f, 0.0f, AFT, 1, 0.6f, 0.8f) },
+        .barrel_len = 0.9f, .turn_radius = 36.0f,
+        .super_z0 = -0.4f, .super_z1 = 2.0f, .super_h = 2.1f, .funnels = 1, .funnel_z = { 0.4f },
+        .hull = UK_HULL, .deck = UK_DECK, .superstructure = UK_SUP, .turret = UK_TUR,
+        .fit = "Battle of the Barents Sea, 31 December 1942",
+        .sec_gun = { G_UK_4INV }, .nsec_defs = 1,
+        .sec_def = { TRAIN(-1.3f, 0.0f, 0.6f, AFT, 0, 1) },
+        .aa = { AAG(4, 4, 40.0f, "2-pdr pom-pom"), AAG(4, 1, 20.0f, "20 mm Oerlikon") },
+        .tt_tubes = 4, .tt_mounts = 1, .tt_caliber_mm = 533.0f,
+        .torp = &T_UK_MK9, .tt = { TT(-0.6f, 0.0f, 0.0f, 4) },
+        .sonar_km = SONAR_KM, .dc = &DC_UK_MK7, .dc_load = 70, .dc_racks = 2, .dc_per_rack = 3,
+        .dc_throwers = 4, .dc_throw_m = 61.0f,
+    },
+    [CL_SOUTHAMPTON] = {
+        .name = "HMS SHEFFIELD", .short_name = "SHEFFIELD", .radar = "TYPE 273", .radar_km = 41.6f, .hull_id = "C24", .guns = "12 x 6-in/50 Mark XXIII",
+        .nation = NAT_UK, .type = TYPE_CR, .playable = true,
+        .length_m = 180.3f, .beam_m = 19.0f, .disp_t = 11532.0f, .max_knots = 32.0f,
+        .range_km = 23.3f, .reload_s = 8.0f, .shell_kg = 51.0f, .caliber_mm = 152.0f, .belt_mm = 114.0f, .traverse_dps = 10.0f,
+        .turret_letters = "ABXY", .nturrets = 4,
+        .tur = { TUR(5.1f, 0.0f, FWD, 3, 1.3f, 1.5f), TUR(3.7f, 0.6f, FWD, 3, 1.3f, 1.5f), TUR(-3.8f, 0.6f, AFT, 3, 1.3f, 1.5f),
+                 TUR(-5.2f, 0.0f, AFT, 3, 1.3f, 1.5f) },
+        .barrel_len = 1.6f, .turn_radius = 44.0f,
+        .super_z0 = -2.0f, .super_z1 = 2.6f, .super_h = 3.0f, .funnels = 2, .funnel_z = { 0.7f, -1.0f },
+        .hull = UK_HULL, .deck = UK_DECK, .superstructure = UK_SUP, .turret = UK_TUR,
+        .fit = "Battle of the Barents Sea, 31 December 1942",
+        .sec_gun = { G_UK_4IN }, .nsec_defs = 2,
+        .sec_def = { PAIR(0.0f, 0.6f, 0.9f, 0, 2), PAIR(-1.2f, 0.6f, 0.9f, 0, 2) },
+        .aa = { AAG(8, 4, 40.0f, "2-pdr pom-pom"), AAG(8, 4, 12.7f, "0.5-in Vickers MG") },
+        .tt_tubes = 6, .tt_mounts = 2, .tt_caliber_mm = 533.0f,
+        .torp = &T_UK_MK7, .tt = { TT(-1.5f, 0.8f, 0.0f, 3), TT(-1.5f, -0.8f, 0.0f, 3) },
+    },
+    [CL_LIBERTY] = {
+        .name = "SS JOHN H. B. LATROBE", .short_name = "LATROBE", .hull_id = "", .guns = "1 x 4-in/50 stern gun",
+        .notes = "Liberty ship of convoy JW 51B: 10,000 tons of war supplies; 11 kn",
+        .nation = NAT_US, .type = TYPE_DD, .playable = true, .merchant = true,
+        .length_m = 134.6f, .beam_m = 17.3f, .disp_t = 14474.0f, .max_knots = 11.0f,
+        .range_km = 14.5f, .reload_s = 7.0f, .shell_kg = 15.0f, .caliber_mm = 102.0f, .belt_mm = 0.0f, .traverse_dps = 10.0f,
+        .turret_letters = "S", .nturrets = 1,
+        .tur = { TUR(-6.0f, 0.2f, AFT, 1, 0.5f, 0.6f) },
+        .barrel_len = 0.8f, .turn_radius = 50.0f,
+        .super_z0 = -1.2f, .super_z1 = 1.2f, .super_h = 2.0f, .funnels = 1, .funnel_z = { 0.0f },
+        .hull = { 0.30f, 0.30f, 0.32f }, .deck = { 0.40f, 0.36f, 0.30f }, .superstructure = { 0.62f, 0.62f, 0.60f }, .turret = { 0.40f, 0.42f, 0.45f },
+        .fit = "Convoy JW 51B, December 1942",
+        .aa = { AAG(8, 1, 20.0f, "20 mm Oerlikon") },
+    },
+    [CL_EDSALL] = {
+        .name = "USS PILLSBURY", .short_name = "PILLSBURY", .radar = "SC", .radar_km = 18.0f, .hull_id = "DE-133", .guns = "3 x 3-in/50",
+        .nation = NAT_US, .type = TYPE_DD, .playable = true, .main_aa = true,
+        .length_m = 93.3f, .beam_m = 11.2f, .disp_t = 1615.0f, .max_knots = 21.0f,
+        .range_km = 13.3f, .reload_s = 3.0f, .shell_kg = 5.9f, .caliber_mm = 76.2f, .belt_mm = 10.0f, .traverse_dps = 25.0f,
+        .turret_letters = "123", .nturrets = 3,
+        .tur = { TUR(3.2f, 0.0f, FWD, 1, 0.45f, 0.55f), TUR(2.4f, 0.4f, FWD, 1, 0.45f, 0.55f), TUR(-3.4f, 0.0f, AFT, 1, 0.45f, 0.55f) },
+        .barrel_len = 0.7f, .turn_radius = 34.0f,
+        .super_z0 = -0.4f, .super_z1 = 1.8f, .super_h = 1.8f, .funnels = 1, .funnel_z = { 0.2f },
+        .hull = US_HULL, .deck = US_DECK, .superstructure = US_SUP, .turret = US_TUR,
+        .fit = "Capture of U-505, 4 June 1944",
+        .aa = { AAG(2, 2, 40.0f, "40 mm Bofors"), AAG(8, 1, 20.0f, "20 mm Oerlikon") },
+        .tt_tubes = 3, .tt_mounts = 1, .tt_caliber_mm = 533.0f,
+        .torp = &T_US_MK15, .tt = { TT(-1.0f, 0.0f, 0.0f, 3) },
+        /* 8 K-gun projectors and 2 racks (the Hedgehog is not modelled) */
+        .sonar_km = SONAR_KM, .dc = &DC_US_MK6, .dc_load = 40, .dc_racks = 2, .dc_per_rack = 2,
+        .dc_throwers = 8, .dc_throw_m = 100.0f,
+    },
+    [CL_IXC] = {
+        .name = "U-505", .short_name = "U-505", .hull_id = "", .guns = "None (deck gun removed in 1943)",
+        .notes = "Type IXC: 6 x 53.3 cm tubes (4 bow, 2 stern), 22 torpedoes; 18.2 kn surfaced, 7.3 submerged",
+        .nation = NAT_DE, .type = TYPE_SS, .playable = true,
+        .length_m = 76.76f, .beam_m = 6.76f, .disp_t = 1232.0f, .max_knots = 18.2f,
+        .range_km = 0.0f, .reload_s = 0.0f, .shell_kg = 0.0f, .caliber_mm = 0.0f, .belt_mm = 0.0f,
+        .turret_letters = "", .nturrets = 0,
+        .turn_radius = 22.0f,
+        .super_z0 = -0.2f, .super_z1 = 0.8f, .super_h = 0.5f,
+        .hull = DE_HULL, .deck = DE_DECK, .superstructure = DE_SUP, .turret = DE_TUR,
+        .fit = "Capture of U-505, 4 June 1944",
+        .aa = { AAG(1, 1, 37.0f, "3.7 cm SK C/30"), AAG(4, 2, 20.0f, "2 cm C/38 twin") },
+        .tt_tubes = 6, .tt_mounts = 2, .tt_caliber_mm = 533.0f,
+        .torp = &T_DE_G7E, .tt = { BOWTT(3.6f, 4), STERNTT(-3.6f, 2) }, .tt_spare = 16, .tt_reload_min = 10.0f,
+        .sub_knots = 7.3f, .dive_s = 35.0f, .test_depth_m = 230.0f, .batt_kn = 4.0f, .batt_h = 16.0f,
+    },
+    [CL_AOBA] = {
+        .name = "AOBA", .short_name = "AOBA", .hull_id = "", .guns = "6 x 20.3 cm/50 3rd Year Type No. 2",
+        .nation = NAT_JP, .type = TYPE_CR, .playable = true,
+        .length_m = 185.17f, .beam_m = 17.56f, .disp_t = 9000.0f, .max_knots = 33.43f,
+        .range_km = 29.0f, .reload_s = 15.0f, .shell_kg = 126.0f, .caliber_mm = 203.0f, .belt_mm = 76.0f, .traverse_dps = 6.0f,
+        .turret_letters = "123", .nturrets = 3,
+        .tur = { TUR(5.8f, 0.0f, FWD, 2, 1.2f, 1.4f), TUR(4.5f, 0.5f, FWD, 2, 1.2f, 1.4f), TUR(-5.4f, 0.0f, AFT, 2, 1.2f, 1.4f) },
+        .barrel_len = 1.9f, .turn_radius = 44.0f,
+        .super_z0 = -1.0f, .super_z1 = 3.4f, .super_h = 3.8f, .funnels = 2, .funnel_z = { 0.8f, -0.4f },
+        .hull = JP_HULL, .deck = JP_DECK, .superstructure = JP_SUP, .turret = JP_TUR,
+        .fit = "Battle of Savo Island, 9 August 1942",
+        .sec_gun = { G_JP_12CM }, .nsec_defs = 2,
+        .sec_def = { PAIR(0.0f, 0.7f, 0.9f, 0, 1), PAIR(-1.0f, 0.7f, 0.9f, 0, 1) },
+        .aa = { AAG(8, 2, 25.0f, "25 mm Type 96"), AAG(2, 2, 13.2f, "13.2 mm Type 93") },
+        .tt_tubes = 8, .tt_mounts = 2, .tt_caliber_mm = 610.0f,
+        .torp = &T_JP_T93, .tt = { TT(-2.4f, 0.8f, 0.0f, 4), TT(-2.4f, -0.8f, 0.0f, 4) }, .tt_spare = 8, .tt_reload_min = 18.0f,
+    },
+    [CL_FURUTAKA] = {
+        .name = "FURUTAKA", .short_name = "FURUTAKA", .hull_id = "", .guns = "6 x 20.3 cm/50 3rd Year Type No. 2",
+        .nation = NAT_JP, .type = TYPE_CR, .playable = true,
+        .length_m = 185.1f, .beam_m = 16.55f, .disp_t = 9297.0f, .max_knots = 33.0f,
+        .range_km = 29.0f, .reload_s = 15.0f, .shell_kg = 126.0f, .caliber_mm = 203.0f, .belt_mm = 76.0f, .traverse_dps = 6.0f,
+        .turret_letters = "123", .nturrets = 3,
+        .tur = { TUR(5.8f, 0.0f, FWD, 2, 1.2f, 1.4f), TUR(4.5f, 0.5f, FWD, 2, 1.2f, 1.4f), TUR(-5.4f, 0.0f, AFT, 2, 1.2f, 1.4f) },
+        .barrel_len = 1.9f, .turn_radius = 44.0f,
+        .super_z0 = -1.0f, .super_z1 = 3.2f, .super_h = 3.6f, .funnels = 2, .funnel_z = { 0.8f, -0.4f },
+        .hull = JP_HULL, .deck = JP_DECK, .superstructure = JP_SUP, .turret = JP_TUR,
+        .fit = "Battle of Savo Island, 9 August 1942",
+        .sec_gun = { G_JP_12CM }, .nsec_defs = 2,
+        .sec_def = { PAIR(0.0f, 0.7f, 0.9f, 0, 1), PAIR(-1.0f, 0.7f, 0.9f, 0, 1) },
+        .aa = { AAG(8, 2, 25.0f, "25 mm Type 96") },
+        .tt_tubes = 8, .tt_mounts = 2, .tt_caliber_mm = 610.0f,
+        .torp = &T_JP_T93, .tt = { TT(-2.4f, 0.8f, 0.0f, 4), TT(-2.4f, -0.8f, 0.0f, 4) }, .tt_spare = 8, .tt_reload_min = 18.0f,
+    },
+    [CL_NEW_ORLEANS] = {
+        .name = "USS MINNEAPOLIS", .short_name = "MINNEAPLS", .radar = "SC", .radar_km = 18.0f, .hull_id = "CA-36", .guns = "9 x 8-in/55",
+        .nation = NAT_US, .type = TYPE_CR, .playable = true,
+        .length_m = 179.2f, .beam_m = 18.8f, .disp_t = 12663.0f, .max_knots = 32.7f,
+        .range_km = 29.1f, .reload_s = 18.0f, .shell_kg = 118.0f, .caliber_mm = 203.0f, .belt_mm = 127.0f, .traverse_dps = 5.0f,
+        .turret_letters = "123", .nturrets = 3,
+        .tur = { TUR(5.4f, 0.0f, FWD, 3, 1.3f, 1.5f), TUR(3.9f, 0.6f, FWD, 3, 1.3f, 1.5f), TUR(-5.0f, 0.0f, AFT, 3, 1.3f, 1.5f) },
+        .barrel_len = 1.9f, .turn_radius = 46.0f,
+        .super_z0 = -1.8f, .super_z1 = 2.8f, .super_h = 3.4f, .funnels = 2, .funnel_z = { 0.6f, -0.8f },
+        .hull = US_HULL, .deck = US_DECK, .superstructure = US_SUP, .turret = US_TUR,
+        .fit = "Battle of Tassafaronga, 30 November 1942",
+        .sec_gun = { G_US_5IN25 }, .nsec_defs = 4,
+        .sec_def = { PAIR(1.4f, 0.8f, 0.9f, 0, 1), PAIR(0.6f, 0.8f, 0.9f, 0, 1), PAIR(-0.2f, 0.8f, 0.9f, 0, 1), PAIR(-1.0f, 0.8f, 0.9f, 0, 1) },
+        .aa = { AAG(16, 4, 28.0f, "1.1-in/75"), AAG(8, 1, 12.7f, "0.50-cal MG") },
+    },
+    [CL_FUSO] = {
+        .name = "FUSO", .short_name = "FUSO", .radar = "TYPE 21", .radar_km = 15.0f, .hull_id = "", .guns = "12 x 35.6 cm/45 41st Year Type",
+        .nation = NAT_JP, .type = TYPE_BB, .playable = true,
+        .length_m = 212.75f, .beam_m = 33.1f, .disp_t = 39154.0f, .max_knots = 24.7f,
+        .range_km = 35.45f, .reload_s = 30.0f, .shell_kg = 673.5f, .caliber_mm = 356.0f, .belt_mm = 305.0f, .traverse_dps = 3.0f,
+        /* six twin turrets: two forward, two amidships either side of the funnel, two aft */
+        .turret_letters = "123456", .nturrets = 6,
+        .tur = { TUR(7.6f, 0.0f, FWD, 2, 1.8f, 2.1f), TUR(6.0f, 0.9f, FWD, 2, 1.8f, 2.1f), TUR(0.4f, 0.5f, FWD, 2, 1.8f, 2.1f),
+                 TUR(-2.2f, 0.5f, AFT, 2, 1.8f, 2.1f), TUR(-6.0f, 0.9f, AFT, 2, 1.8f, 2.1f), TUR(-7.6f, 0.0f, AFT, 2, 1.8f, 2.1f) },
+        .barrel_len = 3.0f, .turn_radius = 60.0f,
+        .super_z0 = 2.0f, .super_z1 = 4.6f, .super_h = 7.0f, .funnels = 1, .funnel_z = { -0.9f },
+        .hull = JP_HULL, .deck = JP_DECK, .superstructure = JP_SUP, .turret = JP_TUR,
+        .fit = "Battle of Surigao Strait, 25 October 1944",
+        .sec_gun = { G_JP_15CM41, G_JP_127HA }, .nsec_defs = 9,
+        .sec_def = { PAIR(5.0f, 1.5f, 0.2f, 0, 1), PAIR(4.2f, 1.6f, 0.2f, 0, 1), PAIR(3.4f, 1.6f, 0.2f, 0, 1), PAIR(2.6f, 1.6f, 0.2f, 0, 1),
+                     PAIR(1.8f, 1.6f, 0.2f, 0, 1), PAIR(-3.6f, 1.6f, 0.2f, 0, 1), PAIR(-4.4f, 1.5f, 0.2f, 0, 1),
+                     PAIR(3.0f, 1.2f, 1.6f, 1, 2), PAIR(-3.8f, 1.2f, 1.6f, 1, 2) },
+        .aa = { AAG(95, 3, 25.0f, "25 mm Type 96") },
+    },
+    [CL_TENNESSEE] = {
+        .name = "USS TENNESSEE", .short_name = "TENNESSEE", .radar = "SG", .radar_km = 28.0f, .hull_id = "BB-43", .guns = "12 x 14-in/50 Mark 11",
+        .nation = NAT_US, .type = TYPE_BB, .playable = true,
+        .length_m = 190.2f, .beam_m = 34.7f, .disp_t = 41000.0f, .max_knots = 20.6f,
+        .range_km = 31.4f, .reload_s = 40.0f, .shell_kg = 680.0f, .caliber_mm = 356.0f, .belt_mm = 343.0f, .traverse_dps = 4.0f,
+        .turret_letters = "1234", .nturrets = 4,
+        .tur = { TUR(6.2f, 0.0f, FWD, 3, 2.0f, 2.3f), TUR(4.5f, 0.9f, FWD, 3, 2.0f, 2.3f), TUR(-4.3f, 0.9f, AFT, 3, 2.0f, 2.3f),
+                 TUR(-6.0f, 0.0f, AFT, 3, 2.0f, 2.3f) },
+        .barrel_len = 3.0f, .turn_radius = 58.0f,
+        .super_z0 = -2.4f, .super_z1 = 3.0f, .super_h = 4.6f, .funnels = 1, .funnel_z = { 0.0f },
+        .hull = US_HULL, .deck = US_DECK, .superstructure = US_SUP, .turret = US_TUR,
+        .fit = "Battle of Surigao Strait, 25 October 1944 (after her 1942-43 rebuild)",
+        .sec_gun = { G_US_5IN38 }, .nsec_defs = 4,
+        .sec_def = { PAIR(2.0f, 1.3f, 1.2f, 0, 2), PAIR(0.8f, 1.4f, 1.2f, 0, 2), PAIR(-0.4f, 1.4f, 1.2f, 0, 2), PAIR(-1.6f, 1.3f, 1.2f, 0, 2) },
+        .aa = { AAG(40, 4, 40.0f, "40 mm Bofors"), AAG(43, 1, 20.0f, "20 mm Oerlikon") },
+    },
+    [CL_COLORADO] = {
+        .name = "USS WEST VIRGINIA", .short_name = "W.VIRGINIA", .radar = "SG", .radar_km = 28.0f, .hull_id = "BB-48", .guns = "8 x 16-in/45 Mark 5",
+        .nation = NAT_US, .type = TYPE_BB, .playable = true,
+        .length_m = 190.2f, .beam_m = 34.7f, .disp_t = 41000.0f, .max_knots = 21.0f,
+        .range_km = 31.4f, .reload_s = 40.0f, .shell_kg = 1016.0f, .caliber_mm = 406.0f, .belt_mm = 343.0f, .traverse_dps = 4.0f,
+        .turret_letters = "1234", .nturrets = 4,
+        .tur = { TUR(6.2f, 0.0f, FWD, 2, 2.0f, 2.3f), TUR(4.5f, 0.9f, FWD, 2, 2.0f, 2.3f), TUR(-4.3f, 0.9f, AFT, 2, 2.0f, 2.3f),
+                 TUR(-6.0f, 0.0f, AFT, 2, 2.0f, 2.3f) },
+        .barrel_len = 3.1f, .turn_radius = 58.0f,
+        .super_z0 = -2.4f, .super_z1 = 3.0f, .super_h = 4.6f, .funnels = 1, .funnel_z = { 0.0f },
+        .hull = US_HULL, .deck = US_DECK, .superstructure = US_SUP, .turret = US_TUR,
+        .fit = "Battle of Surigao Strait, 25 October 1944 (after her 1943-44 rebuild)",
+        .sec_gun = { G_US_5IN38 }, .nsec_defs = 4,
+        .sec_def = { PAIR(2.0f, 1.3f, 1.2f, 0, 2), PAIR(0.8f, 1.4f, 1.2f, 0, 2), PAIR(-0.4f, 1.4f, 1.2f, 0, 2), PAIR(-1.6f, 1.3f, 1.2f, 0, 2) },
+        .aa = { AAG(40, 4, 40.0f, "40 mm Bofors"), AAG(50, 1, 20.0f, "20 mm Oerlikon") },
+    },
 };
 
 
@@ -784,7 +1020,9 @@ shipclass_t SHIPS[NUM_CLASSES] = {
 static const hull_t SIS_IOWA[]   = { H("USS NEW JERSEY", "NEW JERSEY", "BB-62"), H("USS MISSOURI", "MISSOURI", "BB-63"), H("USS WISCONSIN", "WISCONSIN", "BB-64") };
 static const hull_t SIS_BALT[]   = { H("USS BOSTON", "BOSTON", "CA-69"), H("USS CANBERRA", "CANBERRA", "CA-70"), H("USS QUINCY", "QUINCY", "CA-71") };
 static const hull_t SIS_FLET[]   = { H("USS JOHNSTON", "JOHNSTON", "DD-557"), H("USS HOEL", "HOEL", "DD-533"), H("USS HEERMANN", "HEERMANN", "DD-532"),
-                                     H("USS O'BANNON", "O'BANNON", "DD-450"), H("USS NICHOLAS", "NICHOLAS", "DD-449") };
+                                     H("USS O'BANNON", "O'BANNON", "DD-450"), H("USS NICHOLAS", "NICHOLAS", "DD-449"),
+                                     H("USS NEWCOMB", "NEWCOMB", "DD-586"), H("USS RICHARD P. LEARY", "R.P.LEARY", "DD-664"),
+                                     H("USS ALBERT W. GRANT", "A.W.GRANT", "DD-649") };
 static const hull_t SIS_ESSEX[]  = { H("USS YORKTOWN", "YORKTOWN", "CV-10"), H("USS INTREPID", "INTREPID", "CV-11"), H("USS HORNET", "HORNET", "CV-12"),
                                      H("USS LEXINGTON", "LEXINGTON", "CV-16") };
 static const hull_t SIS_GATO[]   = { H("USS WAHOO", "WAHOO", "SS-238"), H("USS FLASHER", "FLASHER", "SS-249"), H("USS BARB", "BARB", "SS-220") };
@@ -795,7 +1033,9 @@ static const hull_t SIS_TRIBAL[] = { H("HMS COSSACK", "COSSACK", "F03"), H("HMS 
 static const hull_t SIS_UCLASS[] = { H("HMS URGE", "URGE", "N17"), H("HMS UNBEATEN", "UNBEATEN", "N93"), H("HMS UTMOST", "UTMOST", "N19") };
 static const hull_t SIS_BISM[]   = { H("TIRPITZ", "TIRPITZ", "") };
 static const hull_t SIS_HIPPER[] = { H("ADMIRAL HIPPER", "HIPPER", ""), H("BLUECHER", "BLUECHER", "") };
-static const hull_t SIS_Z1[]     = { H("Z2 GEORG THIELE", "Z2 THIELE", ""), H("Z3 MAX SCHULTZ", "Z3 SCHULTZ", ""), H("Z4 RICHARD BEITZEN", "Z4 BEITZEN", "") };
+/* Z6 and Z16 were of the 1934A type, slightly longer: built to the same plan */
+static const hull_t SIS_Z1[]     = { H("Z2 GEORG THIELE", "Z2 THIELE", ""), H("Z3 MAX SCHULTZ", "Z3 SCHULTZ", ""), H("Z4 RICHARD BEITZEN", "Z4 BEITZEN", ""),
+                                     H("Z6 THEODOR RIEDEL", "Z6 RIEDEL", ""), H("Z16 FRIEDRICH ECKOLDT", "Z16 ECKOLDT", "") };
 /* Flugzeugtraeger B: Graf Zeppelin's sister, laid down in 1938 at Kiel and
  * broken up on the slip in 1940; never named. Built to the same design. */
 static const hull_t SIS_GZ[]     = { H("FLUGZEUGTRAEGER B", "FLZ.TR. B", "") };
@@ -803,7 +1043,8 @@ static const hull_t SIS_VIIB[]   = { H("U-48", "U-48", ""), H("U-99", "U-99", ""
 static const hull_t SIS_YAMATO[] = { H("MUSASHI", "MUSASHI", "") };
 static const hull_t SIS_MOGAMI[] = { H("MIKUMA", "MIKUMA", ""), H("SUZUYA", "SUZUYA", ""), H("KUMANO", "KUMANO", "") };
 static const hull_t SIS_KAGERO[] = { H("ISOKAZE", "ISOKAZE", ""), H("HAMAKAZE", "HAMAKAZE", ""), H("TANIKAZE", "TANIKAZE", ""),
-                                     H("URAKAZE", "URAKAZE", ""), H("NOWAKI", "NOWAKI", ""), H("ARASHI", "ARASHI", ""), H("HAGIKAZE", "HAGIKAZE", "") };
+                                     H("URAKAZE", "URAKAZE", ""), H("NOWAKI", "NOWAKI", ""), H("ARASHI", "ARASHI", ""), H("HAGIKAZE", "HAGIKAZE", ""),
+                                     H("KAGERO", "KAGERO", ""), H("KUROSHIO", "KUROSHIO", ""), H("OYASHIO", "OYASHIO", "") };
 static const hull_t SIS_B3[]     = { H("I-54", "I-54", ""), H("I-56", "I-56", "") };
 static const hull_t SIS_DEUT[]   = { H("ADMIRAL SCHEER", "A. SCHEER", ""), H("LUETZOW", "LUETZOW", "") };
 static const hull_t SIS_SCHARN[] = { H("GNEISENAU", "GNEISENAU", "") };
@@ -812,7 +1053,21 @@ static const hull_t SIS_LEANDER[]= { H("HMS ACHILLES", "ACHILLES", "70"), H("HMS
                                      H("HMS NEPTUNE", "NEPTUNE", "20") };
 static const hull_t SIS_FIJI[]   = { H("HMS FIJI", "FIJI", "58"), H("HMS KENYA", "KENYA", "14"), H("HMS NIGERIA", "NIGERIA", "60"),
                                      H("HMS MAURITIUS", "MAURITIUS", "80"), H("HMS TRINIDAD", "TRINIDAD", "46") };
-static const hull_t SIS_NORF[]   = { H("HMS DORSETSHIRE", "DORSETSHRE", "40") };
+static const hull_t SIS_NELSON[] = { H("HMS NELSON", "NELSON", "28") };
+static const hull_t SIS_OCLASS[] = { H("HMS OBEDIENT", "OBEDIENT", "G48"), H("HMS OBDURATE", "OBDURATE", "G39"), H("HMS ORWELL", "ORWELL", "G98") };
+static const hull_t SIS_LIBERTY[]= { H("SS RALPH WALDO EMERSON", "R.W.EMERSON", "") };
+static const hull_t SIS_EDSALL[] = { H("USS CHATELAIN", "CHATELAIN", "DE-149"), H("USS POPE", "POPE", "DE-134"), H("USS FLAHERTY", "FLAHERTY", "DE-135") };
+static const hull_t SIS_AOBA[]   = { H("KINUGASA", "KINUGASA", "") };
+static const hull_t SIS_FURU[]   = { H("KAKO", "KAKO", "") };
+static const hull_t SIS_NORL[]   = { H("USS NEW ORLEANS", "N.ORLEANS", "CA-32"), H("USS ASTORIA", "ASTORIA", "CA-34"), H("USS VINCENNES", "VINCENNES", "CA-44"),
+                                     H("USS QUINCY", "QUINCY", "CA-39") };
+static const hull_t SIS_FUSO[]   = { H("YAMASHIRO", "YAMASHIRO", "") };
+static const hull_t SIS_TENN[]   = { H("USS CALIFORNIA", "CALIFORNIA", "BB-44") };
+/* Maryland was not rebuilt as West Virginia was: in 1944 she still had her
+ * 5-in/51s and 5-in/25s (SHIPS.md) */
+static const hull_t SIS_COLO[]   = { H("USS MARYLAND", "MARYLAND", "BB-46") };
+/* Canberra was of the first (Kent) group: 1 m narrower, the same guns */
+static const hull_t SIS_NORF[]   = { H("HMS DORSETSHIRE", "DORSETSHRE", "40"), H("HMAS CANBERRA", "CANBERRA", "D33") };
 static const hull_t SIS_SCLASS[] = { H("HMS SCORPION", "SCORPION", "G72"), H("HNOMS STORD", "STORD", "G26"), H("HMS SERAPIS", "SERAPIS", "G94"),
                                      H("HMS SWIFT", "SWIFT", "G46") };
 static const hull_t SIS_NC[]     = { H("USS WASHINGTON", "WASHINGTON", "BB-56") };
@@ -820,7 +1075,7 @@ static const hull_t SIS_SD[]     = { H("USS INDIANA", "INDIANA", "BB-58"), H("US
 static const hull_t SIS_YKTN[]   = { H("USS ENTERPRISE", "ENTERPRISE", "CV-6"), H("USS HORNET", "HORNET", "CV-8") };
 static const hull_t SIS_CASA[]   = { H("USS ST. LO", "ST. LO", "CVE-63"), H("USS FANSHAW BAY", "FANSHAW B", "CVE-70"),
                                      H("USS KALININ BAY", "KALININ B", "CVE-68"), H("USS KITKUN BAY", "KITKUN B", "CVE-71"),
-                                     H("USS WHITE PLAINS", "WHITE PLNS", "CVE-66") };
+                                     H("USS WHITE PLAINS", "WHITE PLNS", "CVE-66"), H("USS GUADALCANAL", "GUADALCNL", "CVE-60") };
 static const hull_t SIS_KONGO[]  = { H("HIEI", "HIEI", ""), H("HARUNA", "HARUNA", ""), H("KIRISHIMA", "KIRISHIMA", "") };
 static const hull_t SIS_TAKAO[]  = { H("ATAGO", "ATAGO", ""), H("MAYA", "MAYA", ""), H("CHOKAI", "CHOKAI", "") };
 #undef H
@@ -837,7 +1092,9 @@ static const struct { int cls; const hull_t *h; int n; } SISTERS[] = {
     SIS(CL_DEUTSCHLAND, SIS_DEUT), SIS(CL_SCHARNHORST, SIS_SCHARN), SIS(CL_YORK, SIS_YORK), SIS(CL_LEANDER, SIS_LEANDER),
     SIS(CL_FIJI, SIS_FIJI), SIS(CL_COUNTY, SIS_NORF), SIS(CL_S_CLASS, SIS_SCLASS), SIS(CL_NORTH_CAROLINA, SIS_NC),
     SIS(CL_SOUTH_DAKOTA, SIS_SD), SIS(CL_YORKTOWN, SIS_YKTN), SIS(CL_CASABLANCA, SIS_CASA), SIS(CL_KONGO, SIS_KONGO),
-    SIS(CL_TAKAO, SIS_TAKAO),
+    SIS(CL_TAKAO, SIS_TAKAO), SIS(CL_NELSON, SIS_NELSON), SIS(CL_O_CLASS, SIS_OCLASS), SIS(CL_LIBERTY, SIS_LIBERTY),
+    SIS(CL_EDSALL, SIS_EDSALL), SIS(CL_AOBA, SIS_AOBA), SIS(CL_FURUTAKA, SIS_FURU), SIS(CL_NEW_ORLEANS, SIS_NORL),
+    SIS(CL_FUSO, SIS_FUSO), SIS(CL_TENNESSEE, SIS_TENN), SIS(CL_COLORADO, SIS_COLO),
 };
 #undef SIS
 

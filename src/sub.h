@@ -39,6 +39,8 @@ void  sub_update(ship_t *s, float dt);
 bool  ship_visible(int team, const ship_t *s);
 /* Can ship s be fired on with guns or torpedoes? (Surfaced and seen.) */
 bool  ship_targetable(int team, const ship_t *s);
+extern bool g_night;                 /* a battle fought in the dark (campaign.c) */
+void  night_update(float dt);
 
 /* Sonar: each side's contacts on the other side's submerged submarines.
  * A ship with sonar pings once a game second; a contact is the position

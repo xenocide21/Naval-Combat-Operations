@@ -23,7 +23,7 @@ typedef uint32_t upg_t;   /* a ship's upgrades (see class_fit below) */
 #define GRAVITY       40.0f       /* with 4x time: real maximum gun ranges, about 1/4 of real flight times */
 #define KNOTS_TO_UPS  0.2f        /* knots -> units per second (4x time compression) */
 
-#define MAX_TURRETS   5
+#define MAX_TURRETS   6         /* Fuso and Yamashiro have six */
 #define MAX_BARRELS   4         /* guns per turret: King George V's quad turrets */
 #define MAX_GUNS      16        /* main battery guns per ship (Belfast has 12) */
 #define MAX_SHIPS     10        /* up to 5 per team */
@@ -48,7 +48,8 @@ typedef struct {
 extern const map_t *g_map;
 extern const int NUM_MAPS;
 const map_t *map_get(int i);
-int next_quick_map(int i, int dir);   /* the next map for quick battles, skipping the campaign's */
+int next_quick_map(int i, int dir);
+int next_any_map(int i, int dir);     /* every map, the campaign's real seas included (NetCart) */   /* the next map for quick battles, skipping the campaign's */
 
 /* Rendering is relative to the camera (the RSP's 16-bit vertices only reach
  * about +/-1024 units) and scaled down for long views: render space =
@@ -165,6 +166,19 @@ enum {
     CL_KAGA,
     CL_SORYU,
     CL_HIRYU,
+    CL_REVENGE,                          /* Royal Oak */
+    CL_NELSON,                           /* Rodney, Nelson */
+    CL_O_CLASS,                          /* Onslow, Obedient, Obdurate, Orwell */
+    CL_SOUTHAMPTON,                      /* Sheffield */
+    CL_LIBERTY,                          /* a merchantman of convoy JW 51B */
+    CL_EDSALL,                           /* Pillsbury, Chatelain, Pope, Flaherty */
+    CL_IXC,                              /* U-505 */
+    CL_AOBA,                             /* Aoba, Kinugasa */
+    CL_FURUTAKA,                         /* Furutaka, Kako */
+    CL_NEW_ORLEANS,                      /* Minneapolis, New Orleans, Astoria, Vincennes, Quincy */
+    CL_FUSO,                             /* Fuso, Yamashiro */
+    CL_TENNESSEE,                        /* Tennessee, California */
+    CL_COLORADO,                         /* West Virginia, Maryland */
     NUM_CLASSES
 };
 #define MAX_CLASSES 64                   /* room in the save */
@@ -174,7 +188,7 @@ enum {
 typedef struct {
     const char *name, *short_name, *hull_id;
 } hull_t;
-#define MAX_HULLS 8
+#define MAX_HULLS 16
 #define SIDE_OF_NATION(n) ((n) >= NAT_DE)          /* 0 = Allies, 1 = Axis */
 
 typedef struct {
@@ -189,6 +203,7 @@ typedef struct {
     int   nsisters;
     int   nation, type;
     bool  playable;               /* has a model and the systems it needs */
+    bool  merchant;               /* a merchantman (a convoy's), not a warship: she runs, never closes */
     float length_m, beam_m;
     float disp_t;                 /* full load displacement, tonnes */
     float max_knots;
@@ -316,7 +331,16 @@ typedef struct {
     uint8_t want_tele;         /* telegraph the captain wants (0 = full ahead) */
     uint8_t dc_try;            /* patterns dropped on this contact (their depth settings alternate) */
     bool  aim_ok;              /* the target is in range */
+    /* campaign orders (campaign.c); all zero in any other battle */
+    uint8_t ord;               /* AO_*: AO_FIGHT fights as usual */
+    int8_t  guard;             /* AO_ESCORT: the ship she screens */
+    uint16_t prio;             /* ships to go for first, a bit per ship index */
+    float   ord_x, ord_z;      /* AO_GOTO: where she is making for (units) */
 } ai_state_t;
+/* Campaign orders for a computer ship: fight as usual; make for a place
+ * (fighting on the way: guns and torpedoes still fire); lie stopped (at
+ * anchor); screen another ship (fight what comes near her, else keep station). */
+enum { AO_FIGHT, AO_GOTO, AO_HOLD, AO_ESCORT };
 
 typedef struct {
     const shipclass_t *c;
@@ -366,6 +390,10 @@ typedef struct {
     bool ai;
     ai_state_t brain;
     /* damage (damage.c) */
+    float flash_t;                    /* seconds her gun flashes still give her away at night */
+    bool  lit[2];                     /* night: each side can see her (lookouts, radar, flashes, fire) */
+    float blind_t;                    /* campaign: seconds her radar sees nothing (land echoes, a fault) */
+    float hp_floor;                   /* campaign (OBJ_CAPTURE): damage stops here; 0 elsewhere */
     uint8_t tur_state[MAX_TURRETS];   /* TUR_OK, TUR_OUT, TUR_WRECKED */
     float tur_fix[MAX_TURRETS];       /* seconds until a knocked-out turret is back in action */
     float sect_dmg[NUM_SECTIONS];     /* damage taken in each section */

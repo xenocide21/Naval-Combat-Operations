@@ -78,7 +78,7 @@ static void cube(float x, float y, float z, float hw, float h, float r, float g,
 
 /* World geometry recorded once into display lists (see ships.c). */
 #define SEA_SEG_MAX 12
-#define MAX_MAPS 12
+#define MAX_MAPS 16
 static GLuint dl_sea[SEA_SEG_MAX], dl_island[MAX_MAPS][MAX_ISLANDS], dl_island_far[MAX_MAPS][MAX_ISLANDS], dl_island_min[MAX_MAPS][MAX_ISLANDS], dl_post;
 static void emit_island(const island_t *is, int seg, int lod);
 
@@ -986,12 +986,14 @@ static view_t compute_view(const ship_t *s)
     return v;
 }
 
-const GLfloat SKY[4] = { 0.67f, 0.75f, 0.83f, 1.0f };
+GLfloat SKY[4] = { 0.67f, 0.75f, 0.83f, 1.0f };
+static const GLfloat SKY_DAY[4] = { 0.67f, 0.75f, 0.83f, 1.0f }, SKY_NIGHT[4] = { 0.05f, 0.07f, 0.13f, 1.0f };
 
 void render_begin_3d(void)
 {
     glDisable(GL_SCISSOR_TEST);
     glViewport(0, 0, 320, 240);
+    memcpy(SKY, g_night ? SKY_NIGHT : SKY_DAY, sizeof(SKY));
     glClearColor(SKY[0], SKY[1], SKY[2], SKY[3]);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_SCISSOR_TEST);
@@ -1010,6 +1012,7 @@ void render_begin_3d_window(int x, int y, int w, int h)
     glEnable(GL_SCISSOR_TEST);
     glViewport(x, y, w, h);
     glScissor(x, y, w, h);
+    memcpy(SKY, g_night ? SKY_NIGHT : SKY_DAY, sizeof(SKY));
     glClearColor(SKY[0], SKY[1], SKY[2], SKY[3]);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
@@ -1148,6 +1151,9 @@ void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t *out)
     gluLookAt(0.0f, v.eye[1] * g_irs, 0.0f,
               (v.at[0] - g_ro_x) * g_irs, v.at[1] * g_irs, (v.at[2] - g_ro_z) * g_irs, 0.0f, 1.0f, 0.0f);
 
+    /* night: a dark sky, and the sea and ships fade into it some 8 km off */
+    memcpy(SKY, g_night ? SKY_NIGHT : SKY_DAY, sizeof(SKY));
+    if (g_night) { v.fog_end = fminf(v.fog_end, 800.0f); v.fog_start = fminf(v.fog_start, 200.0f); }
     glFogf(GL_FOG_START, v.fog_start * g_irs);
     glFogf(GL_FOG_END, v.fog_end * g_irs);
     glFogfv(GL_FOG_COLOR, SKY);

@@ -381,7 +381,7 @@ Aerial torpedoes:
 
 ## Campaign ships
 
-These 17 classes came with the campaign ([CAMPAIGN.md](CAMPAIGN.md)). Each one is armed as she was in the battle she fights in, shown as "as fought" below. Figures are from each ship's and gun's Wikipedia article. Rates of fire come from NavWeaps where Wikipedia gives none. Displacements are full load unless marked otherwise.
+These 30 classes came with the campaign ([CAMPAIGN.md](CAMPAIGN.md)), 17 with the first six battles and 13 with the next eight. Each one is armed as she was in the battle she fights in, shown as "as fought" below. Figures are from each ship's and gun's Wikipedia article. Rates of fire come from NavWeaps where Wikipedia gives none. Displacements are full load unless marked otherwise.
 
 | Ship | As fought | Main guns | Gun range | Shell | Reload | Belt | Speed | Displacement |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -402,6 +402,23 @@ These 17 classes came with the campaign ([CAMPAIGN.md](CAMPAIGN.md)). Each one i
 | Kaga | Midway | 10 x 20 cm/50 casemates | 29 km | 110 kg | 15 s | 152 mm | 28 kn | 38,813 t (standard) |
 | Sōryū | Midway | 12 x 12.7 cm/40 Type 89 | 14.8 km | 23 kg | 5 s | 25 mm | 34 kn | 19,100 t (normal) |
 | Hiryū | Midway | 12 x 12.7 cm/40 Type 89 | 14.8 km | 23 kg | 5 s | 90 mm | 34 kn | 20,575 t (normal) |
+| HMS Royal Oak (Revenge class) | Scapa Flow, Oct 1939 | 8 x 15-in/42 Mk I | 21.7 km (20° elevation, never modified) | 871 kg | 36 s | 330 mm | 22 kn (as worn) | 31,630 t |
+| HMS Rodney (Nelson class) | Bismarck's last battle, May 1941 | 9 x 16-in/45 Mk I, all forward | 34.7 km | 929 kg | 35 s | 356 mm | 23 kn | 38,000 t |
+| HMS Onslow (O class; Obedient, Obdurate, Orwell) | Barents Sea, Dec 1942 | 4 x 4.7-in/45 QF Mk IX | 15.5 km | 22.7 kg | 4 s | - | 37 kn | 2,270 t |
+| HMS Sheffield (Southampton class) | Barents Sea | 12 x 6-in/50 Mk XXIII | 23.3 km | 51 kg | 8 s | 114 mm | 32 kn | 11,532 t |
+| SS John H. B. Latrobe (Liberty ship; Ralph Waldo Emerson) | Convoy JW 51B, Dec 1942 | 1 x 4-in/50 stern gun | 14.5 km | 15 kg | 7 s | - | 11 kn | 14,474 t |
+| USS Pillsbury (Edsall class; Chatelain, Pope, Flaherty) | U-505, Jun 1944 | 3 x 3-in/50 | 13.3 km | 5.9 kg | 3 s | - | 21 kn | 1,615 t |
+| U-505 (Type IXC) | U-505, Jun 1944 | none: her deck gun was removed in 1943 | - | - | - | - | 18.2 kn | 1,232 t (surfaced) |
+| Aoba (Kinugasa) | Savo Island, Aug 1942 | 6 x 20.3 cm/50 3rd Year Type No. 2 | 29 km | 126 kg | 15 s | 76 mm | 33.4 kn | 9,000 t |
+| Furutaka (Kako) | Savo Island | 6 x 20.3 cm/50 3rd Year Type No. 2 | 29 km | 126 kg | 15 s | 76 mm | 33 kn | 9,297 t |
+| USS Minneapolis (New Orleans class; New Orleans, Astoria, Vincennes, Quincy) | Tassafaronga, Nov 1942, and Surigao | 9 x 8-in/55 | 29.1 km | 118 kg | 18 s | 127 mm | 32.7 kn | 12,663 t |
+| Fusō (Yamashiro) | Surigao Strait, Oct 1944 | 12 x 35.6 cm/45 41st Year Type, six turrets | 35.45 km | 673.5 kg | 30 s | 305 mm | 24.7 kn | 39,154 t |
+| USS Tennessee (California) | Surigao Strait, after her 1942–43 rebuild | 12 x 14-in/50 Mk 11 | 31.4 km | 680 kg | 40 s | 343 mm | 20.6 kn | 41,000 t |
+| USS West Virginia (Colorado class; Maryland) | Surigao Strait, after her 1943–44 rebuild | 8 x 16-in/45 Mk 5 | 31.4 km | 1,016 kg | 40 s | 343 mm | 21 kn | 41,000 t |
+
+Sisters added with these battles: Z6 Theodor Riedel and Z16 Friedrich Eckoldt (Z1 class), Admiral Hipper (Prinz Eugen's figures), Lützow (Graf Spee's), Tirpitz (Bismarck's), Musashi (Yamato's), U-48 (U-47's), HMAS Canberra and HMS Dorsetshire (County class, Norfolk's figures), Cossack and Eskimo (Tribal class), Guadalcanal (Casablanca class), Kagerō, Kuroshio and Oyashio (Kagerō class), and Newcomb, Richard P. Leary and Albert W. Grant (Fletcher class).
+
+Torpedoes: Rodney's two 24.5-inch bow tubes fire the 24.5-in Mark I. The Japanese cruisers and the Kagerōs carry the Type 93 (Long Lance); U-505 the G7e; the Edsalls the Mark 15.
 
 Air groups at Midway, as each carrier's article gives them: Yorktown had 25 F4F-4 Wildcats, 37 SBD-3 Dauntlesses and 13 TBD-1 Devastators. Kaga had 18 Zeros, 18 Vals and 27 Kates, Sōryū 18, 16 and 18, and Hiryū 18 each. At Samar, Gambier Bay carried 13 FM-2 Wildcats and 13 TBM Avengers; the battle's article gives "12 to 14" of each. The new aircraft (F4F, FM-2, SBD with its 454 kg bomb, TBD with the Mark 13) use the figures from their articles, as the earlier ones do.
 
@@ -411,7 +428,14 @@ Radar on the day: Hood and Duke of York had the Type 284, Jamaica and Norfolk th
 
 ### Gaps and approximations
 
-- **Torpedoes:** Exeter, Ajax and Jamaica carried the 21-inch Mark VII. NavWeaps' torpedo page couldn't be read (it serves a script check), so they carry the Mark IX's figures for now. Hood's and Norfolk's torpedo tubes are not modelled.
+- **Torpedoes:** Exeter, Ajax, Jamaica and Sheffield carried the 21-inch Mark VII. NavWeaps' torpedo page couldn't be read (it serves a script check), so the Mark VII is an **estimate, two grades below the Mark IX**: 4 knots slower at each setting (32 and 26 kn), 20% less range (7,680 and 9,880 m) and a 272 kg warhead (80% of the Mark IX's 340 kg). Rodney's 24.5-in Mark I (337 kg, 35/30 kn, 13,700/18,300 m) is unverified against a second source. Hood's and Norfolk's torpedo tubes are not modelled.
+- **Royal Oak:** her beam (27.0 m, before her bulges) and her 22 knots as worn in 1939 (21 as built, less with fouling) are as her article gives them; her guns' range is the unmodified turrets' 23,734 yards at 20°.
+- **Rodney:** her light AA as of May 1941 and her Type 279 radar's range against a ship (13 km here) are uncertain; the sources disagree on when her pom-poms were added.
+- **Onslow:** her displacement is the O class's deep load; the Type 286/290 radar some of the class carried isn't modelled.
+- **Maryland** sails with West Virginia's 1944 figures, but she wasn't rebuilt the same way (she kept her cage mainmast and older secondaries). Likewise California shares Tennessee's.
+- **HMAS Canberra** was a Kent-group County class cruiser; she sails with Norfolk's (London group) figures, which differ a little in armour and AA.
+- **Z6 and Z16** were Type 1934A ships, which the game treats as Z1's Type 1934 figures.
+- **Liberty ships** are merchantmen: they never close an enemy, and they aren't playable outside the campaign or offered for sale.
 - **Radar ranges:** the FMG 39 G (14 km) and FuMO 27 (19 km) ranges are approximate; no source gave a firm figure against a ship.
 - **Displacements:** Kongō and Kaga are standard and Sōryū and Hiryū normal, not full load, because those are the figures their articles give. Their hit points are a little low as a result.
 - **Light AA:** South Dakota carries her November 1942 fit (28 x 1.1-in and 34 x 20 mm). Washington (North Carolina class) carries her as-built fit.

@@ -25,6 +25,8 @@ _Static_assert(sizeof(profile_t) == 2048, "profile layout changed: bump SAVE_VER
 _Static_assert(SRAM_BYTES <= 32768, "profiles don't fit 32 KB of SRAM");
 
 profile_t profiles[SAVE_PROFILES];
+bool battle_pays;
+payout_t last_pay;
 int cur_profile = -1;
 
 static bool chip;
@@ -230,13 +232,13 @@ const char *save_buy_tier(int k, int tier, int choice)
     return NULL;
 }
 
-/* For sale: any ship of a class the captain already has in the fleet (her
- * sisters), and the ships of the campaign battles the captain has won. */
+/* For sale: the ships the captain's campaign wins have unlocked, each
+ * battle's reward (campaign.h), not yet in the fleet. */
 bool save_for_sale(const profile_t *p, int cls, int hull)
 {
     if (cls < 0 || cls >= NUM_CLASSES || !SHIPS[cls].playable || hull < 0 || hull >= class_hulls(cls)) return false;
     if (save_owned(p, cls, hull) >= 0) return false;
-    return save_owned(p, cls, -1) >= 0 || camp_ship_unlocked(p, cls, hull);
+    return camp_ship_unlocked(p, cls, hull);
 }
 
 const char *save_buy_ship(int cls, int hull)
@@ -343,17 +345,27 @@ void save_record_battle(void)
     r->shots = add32(r->shots, shots);
     r->hits = add32(r->hits, hits);
 
-    /* credits: the result, damage done for her size, ships sunk and hits */
-    uint32_t pay = res == RES_WIN ? 1000 : res == RES_DRAW ? 600 : 300;
+    /* credits, only for battles fought from the captain's Dashboard (the
+     * campaign and NetCart): the result, damage done for her size, ships
+     * sunk and hits */
+    payout_t *q = &last_pay;
+    memset(q, 0, sizeof(*q));
+    q->result = res == RES_WIN ? 1000 : res == RES_DRAW ? 600 : 300;
     float rel = SHIPS[cls].hp > 0.0f ? st->dealt / SHIPS[cls].hp : 0.0f;       /* her own hull's worth of damage = 1 */
-    pay += (uint32_t)(fminf(rel, 3.0f) * 1000.0f);
-    pay += 400u * st->kills + 5u * hits;
+    q->damage = (uint32_t)(fminf(rel, 3.0f) * 1000.0f);
+    q->sunk = 400u * st->kills;
+    q->hits = 5u * hits;
     /* ships commanded by people pay double for damage and three times for sinking */
     float rel_h = SHIPS[cls].hp > 0.0f ? st->dealt_h / SHIPS[cls].hp : 0.0f;
-    pay += (uint32_t)(fminf(rel_h, 3.0f) * 1000.0f) + 800u * st->kills_h;
-    if (net_role != NET_OFF) pay += pay / 2;                   /* online battles: half as much again */
-    if (first_win) pay += CAMP[camp_battle].bonus;
-    if (campaign_active) pay = pay * camp_pay_pct(p) / 100;    /* the campaign: by difficulty */
+    q->human = (uint32_t)(fminf(rel_h, 3.0f) * 1000.0f) + 800u * st->kills_h;
+    uint32_t pay = q->result + q->damage + q->sunk + q->hits + q->human;
+    if (net_role != NET_OFF) { q->online = pay / 2; pay += q->online; }       /* online battles: half as much again */
+    if (first_win) { q->bonus = CAMP[camp_battle].bonus; pay += q->bonus; }
+    q->pct = campaign_active ? camp_pay_pct(p) : 100;                         /* the campaign: by difficulty */
+    pay = pay * q->pct / 100;
+    q->unlocked = first_win;
+    if (!battle_pays) { q->none = true; pay = 0; }
+    q->total = pay;
     p->credits = add32(p->credits, pay);
     p->earned = add32(p->earned, pay);
     last_payout = (int)pay;

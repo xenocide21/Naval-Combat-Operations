@@ -92,6 +92,13 @@ void set_p1_side(int side);
 void plan_fleets(int per_team, const int *human);
 void start_battle(int per_team);
 void battle_clear(void);
+/* The battle's log for the report's timeline: ships sunk, the campaign's
+ * story. Times are battle seconds. */
+#define BLOG_N 16
+typedef struct { float t; char text[46]; } blog_t;
+extern blog_t blog[BLOG_N];
+extern int blog_n;
+void battle_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void battle_spawn(int idx, int cls, int hull, upg_t u, int team, float x, float z, float h, float kn, bool ai);
 void battle_go(void);
 /* difficulty, by team: the AI's gunnery error (1 = as it is), and the damage her ships take */

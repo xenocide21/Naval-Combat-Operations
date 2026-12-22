@@ -13,6 +13,7 @@
 #include "gfx.h"
 #include "save.h"
 #include "campaign.h"
+#include "sub.h"
 #include "render.h"
 #include <GL/gl.h>
 #include <GL/gl_integration.h>
@@ -574,24 +575,24 @@ static void draw_camp(void)
     snprintf(line, sizeof(line), "%s%s%s", camp_th == TH_ATLANTIC ? "^01< ATLANTIC >^00   " : "ATLANTIC   ",
              camp_th == TH_PACIFIC ? "^01< PACIFIC >^00" : "PACIFIC", "");
     centre(58, "%s", line);
-    gfx_panel(20, 66, 300, 70 + 16 * camp_count(camp_th) + 6);
+    gfx_panel(14, 66, 306, 72 + 10 * camp_count(camp_th) + 4);
     for (int k = 0; k < camp_count(camp_th); k++) {
         int b = camp_index(camp_th, k);
         bool open = camp_open(p, b);
-        snprintf(line, sizeof(line), "%c %-18s %-18s %s%s", k == camp_sel ? '>' : ' ', CAMP[b].name, CAMP[b].date,
+        snprintf(line, sizeof(line), "%c %-22.22s %-19.19s %s%s", k == camp_sel ? '>' : ' ', CAMP[b].name, CAMP[b].date,
                  camp_won(p, b, 0) ? "A" : "-", camp_won(p, b, 1) ? "X" : "-");
-        rdpq_text_printf(NULL, FONT_HUD, 28, 80 + 16 * k, open ? (k == camp_sel ? "^01%s" : "%s") : "^04%s", line);
+        rdpq_text_printf(NULL, FONT_HUD, 22, 79 + 10 * k, open ? (k == camp_sel ? "^01%s" : "%s") : "^04%s", line);
     }
     int b = camp_cur();
-    if (b >= 0 && !camp_open(p, b)) centre(140, "^02%s", "WIN THE BATTLE BEFORE IT TO OPEN THIS ONE");
-    else if (b >= 0) centre(140, "^04%s", CAMP[b].place);
+    if (b >= 0 && !camp_open(p, b)) centre(152, "^02%s", "WIN THE BATTLE BEFORE IT TO OPEN THIS ONE");
+    else if (b >= 0) centre(152, "^04%s", CAMP[b].place);
     snprintf(line, sizeof(line), "SIDE: %s     DIFFICULTY: %s", camp_side_sel ? "AXIS" : "ALLIES", DIFF_NAME[p->difficulty < NUM_DIFF ? p->difficulty : 1]);
-    centre(156, "%s", line);
+    centre(163, "%s", line);
     static const char *DIFF_TEXT[NUM_DIFF] = { "THE ENEMY SHOOTS WORSE, YOU TAKE LESS: PAY 75%",
                                                "AS IN ANY BATTLE: PAY 100%", "THE ENEMY SHOOTS BETTER, YOU TAKE MORE: PAY 150%" };
-    centre(168, "^04%s", DIFF_TEXT[p->difficulty < NUM_DIFF ? p->difficulty : 1]);
-    centre(182, "^04%s", "A WIN OPENS ITS SHIPS IN THE SHIPYARD (A/X: WON AS)");
-    draw_menu_message(190);
+    centre(173, "^04%s", DIFF_TEXT[p->difficulty < NUM_DIFF ? p->difficulty : 1]);
+    centre(183, "^04%s", "A WIN UNLOCKS ONE SHIP TO BUY (A/X: WON AS)");
+    draw_menu_message(192);
     footer("LEFT/RIGHT THEATER  UP/DN BATTLE", "R SIDE   Z DIFFICULTY", "A BRIEFING   B BACK");
 }
 
@@ -606,16 +607,21 @@ static void draw_camp_brief(void)
     gfx_panel(8, 63, 312, 101);
     for (int i = 0; i < 3; i++) if (cb->brief[camp_side_sel][i]) centre(74 + 10 * i, "%s", cb->brief[camp_side_sel][i]);
     camp_objective_text(b, camp_side_sel, line, sizeof(line));
-    centre(112, "^01OBJECTIVE: %s", line);
-    rdpq_text_printf(NULL, FONT_HUD, 12, 125, "%s", camp_side_sel ? "^02YOUR FLEET (AXIS)" : "YOUR FLEET (ALLIES)");
-    rdpq_text_printf(NULL, FONT_HUD, 172, 125, "%s", camp_side_sel ? "ENEMY" : "^02ENEMY");
+    centre(110, "^01OBJECTIVE: %s", line);
+    {
+        const cship_t *r = &cb->reward[camp_side_sel];
+        snprintf(line, sizeof(line), "%sWIN TO UNLOCK %s", cb->night ? "AT NIGHT.  " : "", hull_name(r->cls, r->hull));
+        centre(120, "^04%s", line);
+    }
+    rdpq_text_printf(NULL, FONT_HUD, 12, 131, "%s", camp_side_sel ? "^02YOUR FLEET (AXIS)" : "YOUR FLEET (ALLIES)");
+    rdpq_text_printf(NULL, FONT_HUD, 172, 131, "%s", camp_side_sel ? "ENEMY" : "^02ENEMY");
     for (int t = 0; t < 2; t++) {
         int side = t == 0 ? camp_side_sel : camp_side_sel ^ 1;
         for (int k = 0; k < cb->n[side]; k++) {
             const cship_t *c = &cb->ships[side][k];
             bool me = t == 0 && k == camp_pick;
             snprintf(line, sizeof(line), "%c%s", me ? '>' : ' ', hull_short(c->cls, c->hull));
-            rdpq_text_printf(NULL, FONT_HUD, t ? 172 : 12, 136 + 9 * k, me ? "^01%s" : "%s", line);
+            rdpq_text_printf(NULL, FONT_HUD, t ? 172 : 12, 141 + 8 * k, me ? "^01%s" : "%s", line);
         }
     }
     const cship_t *mine = &cb->ships[camp_side_sel][camp_pick];
@@ -659,6 +665,7 @@ static void camp_input(joypad_buttons_t pr)
 /* Back from a campaign battle: to its briefing, on the quick battles' map. */
 static void camp_back(void)
 {
+    g_night = false;
     campaign_active = false;
     set_map(camp_saved_map >= 0 ? camp_saved_map : 0);
     menu = M_CAMP_BRIEF;
@@ -666,9 +673,9 @@ static void camp_back(void)
 
 static const char *DASH_ITEM[] = { "CAMPAIGN", "SHIPYARD: UPGRADES", "BUY SHIPS", "NETCART BATTLE", "SERVICE RECORD", "CHANGE CAPTAIN" };
 static const char *DASH_TEXT[] = {
-    "REAL BATTLES, ATLANTIC AND PACIFIC: WIN TO UNLOCK SHIPS",
+    "14 REAL BATTLES: EACH WIN UNLOCKS A SHIP",
     "YOUR SHIPS: CREW TRAINING, REFITS AND DOCKYARD TIERS",
-    "SISTERS OF YOUR SHIPS, AND SHIPS OF BATTLES WON",
+    "SHIPS YOUR CAMPAIGN WINS HAVE UNLOCKED",
     "HOST OR JOIN A BATTLE OVER THE NETCART",
     "BATTLES, KILLS AND BEST BATTLES, SHIP BY SHIP",
     "LOAD, MAKE OR MANAGE A CAPTAIN" };
@@ -718,10 +725,10 @@ static void dash_input(joypad_buttons_t pr)
     if (pr.b) { menu = M_MAIN; in_dash = false; return; }
     if (!(pr.a || pr.start)) return;
     switch (dash_sel) {
-    case 0: camp_side_sel = p1_side; menu = M_CAMP; break;
+    case 0: camp_side_sel = p1_side; menu = M_CAMP; battle_pays = true; break;
     case 1: yard_top = 0; menu = M_YARD; break;
     case 2: open_buy(true); break;
-    case 3: menu = M_NC; nc_sel = 0; break;
+    case 3: menu = M_NC; nc_sel = 0; battle_pays = true; break;
     case 4: rec_slot = cur_profile; rec_page = 0; menu = M_RECORDS; break;
     case 5: in_dash = false; menu = M_CAPTAINS; after_capt = -1; capt_sel = cur_profile; break;
     }
@@ -899,10 +906,11 @@ static void render_menu(void)
     case M_NC_SETUP: {
         menu_bg("BATTLE SETUP");
         bool host = net_role == NET_HOST;
-        map_line(52, host && !setup_mine_conf);
+        map_line(54, host && !setup_mine_conf);
+        centre(64, net_night ? "^01%s" : "%s", net_night ? "NIGHT: RADAR, STAR SHELL AND GUN FLASHES" : "DAY");
         unsigned peers = net_peers();
         for (int n = 0; n < NET_MAX_NODES; n++) {
-            int y = 68 + n * 22;
+            int y = 76 + n * 21;
             if (!(peers & (1u << n))) { rdpq_text_printf(NULL, FONT_HUD, 16, y, "%d %s  -", n + 1, seat_side(n)); continue; }
             bool conf = n == my_node ? setup_mine_conf : (setup_conf >> n) & 1;
             const shipclass_t *c = &SHIPS[setup_class[n]];
@@ -914,7 +922,7 @@ static void render_menu(void)
         if (host) centre(162, all ? "^01%s" : "%s", all ? "ALL CONFIRMED: PRESS START" : "WAITING FOR EVERYONE TO CONFIRM");
         else centre(162, "%s", setup_mine_conf ? "WAITING FOR THE HOST" : "CHOOSE YOUR SHIP AND CONFIRM");
         draw_menu_message(176);
-        if (host) footer(setup_mine_conf ? "B CHANGE" : "A CHOOSE AND CONFIRM  LT/RT MAP", "START BEGIN THE BATTLE",
+        if (host) footer(setup_mine_conf ? "B CHANGE" : "A CHOOSE  LT/RT MAP  R DAY/NIGHT", "START BEGIN THE BATTLE",
                          setup_mine_conf ? NULL : "B BACK TO THE LOBBY");
         else footer(setup_mine_conf ? "B CHANGE" : "A CHOOSE AND CONFIRM", setup_mine_conf ? NULL : "B LEAVE THE GAME", NULL);
         break;
@@ -977,7 +985,7 @@ void menu_update(void)
 #ifdef PERFTEST
         joined[0] = true; new_game(5);
 #elif defined(CAMPTEST)
-        joined[0] = true; camp_saved_map = 0; camp_start(CAMPTEST - 1, CAMPSIDE, 0);
+        joined[0] = true; camp_saved_map = 0; battle_pays = true; camp_start(CAMPTEST - 1, CAMPSIDE, 0);
 #else
         start_single();
 #endif
@@ -1001,6 +1009,7 @@ void menu_update(void)
         if (pr.d_down) menu_sel = (menu_sel + 1) % 4;
         if (pr.a || pr.start) {
             in_dash = false;
+            battle_pays = false;               /* only the Dashboard's battles pay credits */
             if (menu_sel == 0) {
                 if (cur_profile >= 0) { in_dash = true; menu = M_DASH; }
                 else {
@@ -1104,8 +1113,12 @@ void menu_update(void)
             if (pr.d_up)   { next_ship(0, side, -1); setup_class[my_node] = player_class[0]; }
             if (pr.d_down) { next_ship(0, side, +1); setup_class[my_node] = player_class[0]; }
             if (host && (pr.d_left || pr.d_right)) {
-                set_map(next_quick_map(g_map_index, pr.d_left ? -1 : 1));
+                set_map(next_any_map(g_map_index, pr.d_left ? -1 : 1));
                 setup_round++; setup_conf = 0;        /* a new map: everyone confirms again */
+            }
+            if (host && pr.r) {                       /* day or night */
+                net_night = !net_night;
+                setup_round++; setup_conf = 0;
             }
             if (pr.a) shipsel_open(0, side, &player_class[0], &player_hull[0]);    /* choosing there confirms */
             else if (pr.b) start_cmd(host ? NC_END_GAME : NC_LEAVE, 0);
