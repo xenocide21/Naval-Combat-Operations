@@ -96,11 +96,20 @@ static const cevent_t EV_BARENTS[] = {
 static const cevent_t EV_NORTH_CAPE[] = {
     MSG(AT(0.0f), 2, "16:17  DUKE OF YORK HAS HER ON RADAR"),
     MSG(AT(0.3f), 0, "BELFAST WILL ILLUMINATE WITH STAR SHELL"),
+    /* Fraser held his destroyers with Duke of York until her shells had
+     * slowed Scharnhorst, then sent them in with torpedoes */
+    EV(ON_HIT(2.0f, 1, 0), CE_ORDER, 0, 4, 0, 0, AO_FIGHT, -1, "FRASER: DESTROYERS, ATTACK WITH TORPEDOES"),
+    EV(ON_HIT(2.0f, 1, 0), CE_ORDER, 0, 5, 0, 0, AO_FIGHT, -1, NULL),
+    EV(ON_HIT(2.0f, 1, 0), CE_ORDER, 0, 6, 0, 0, AO_FIGHT, -1, NULL),
 };
 static const cevent_t EV_U505[] = {
     MSG(AT(0.0f), 2, "11:09  CHATELAIN HAS A SONAR CONTACT"),
     MSG(AT(0.2f), 0, "GALLERY: AWAY ALL BOARDERS WHEN SHE SURFACES"),
-    EV(AT(2.5f), CE_HOLE, 1, 0, 0, 0, 0, 0, "11:21  U-505 IS HOLED: SHE MUST SURFACE"),
+    /* 11:21: Chatelain's depth charges caught her before she could get deep
+     * and holed her. Here they hole her only if she is still shallower than
+     * 100 m: at her 230 m test depth no US charge of 1944 could reach her
+     * (Mark 6 to 91 m, Mark 9 to 183 m: NavWeaps) */
+    EV(AT(2.5f), CE_HOLE, 1, 0, 0, 0, 100.0f, 0, "11:21  U-505 IS HOLED: SHE MUST SURFACE"),
 };
 static const cevent_t EV_MIDWAY[] = {
     MSG(AT(0.0f), 2, "07:00  STRIKES ARE LAUNCHING ON BOTH SIDES"),
@@ -123,6 +132,15 @@ static const cevent_t EV_SAVO[] = {
 };
 static const cevent_t EV_GUADALCANAL[] = {
     MSG(AT(0.0f), 2, "23:00  WASHINGTON HAS RADAR CONTACT"),
+    /* Lee held his battleships' fire while the contacts merged with Savo's
+     * echo; Washington opened on Kirishima at 8,400 yards */
+    EV(AT(0.0f), CE_BLIND, 0, 0, 0, 0, 4.6f, 0, NULL),
+    MSG(AT(0.3f), 0, "LEE: HOLD FIRE UNTIL THE TARGET IS CLEAR"),
+    /* 23:33: a breaker tripped and South Dakota lost power: her radar, her
+     * turrets' power, her lights. Illuminated, she took 26 hits */
+    EV(AT(4.6f), CE_TURRET, 0, 1, 0, 0, 0, 2.5f, "23:33  SOUTH DAKOTA LOSES ALL POWER"),
+    EV(AT(4.6f), CE_TURRET, 0, 1, 0, 0, 1, 2.5f, NULL),
+    EV(AT(4.6f), CE_TURRET, 0, 1, 0, 0, 2, 2.5f, NULL),
 };
 static const cevent_t EV_TASSAFARONGA[] = {
     MSG(AT(0.0f), 2, "23:06  RADAR CONTACT AT 23,000 YARDS"),
@@ -135,7 +153,12 @@ static const cevent_t EV_SURIGAO[] = {
     EV(AT(0.4f), CE_TORP, 1, 1, 0, 0, 224.0f, 0.55f, "03:09  MELVIN'S TORPEDO HITS FUSO"),
     EV(AT(0.5f), CE_TORP, 1, 1, 0, 0, 224.0f, 0.35f, NULL),
     EV(AT(0.5f), CE_SPEED, 1, 1, 0, 0, 0.3f, 0, "FUSO FALLS OUT OF LINE, BURNING"),
+    /* Oldendorf held his battle line's fire until 03:51, at 20,800 yards */
+    EV(AT(0.0f), CE_BLIND, 0, 0, 0, 0, 3.0f, 0, NULL),
     MSG(AT(1.0f), 0, "OLDENDORF'S BATTLE LINE IS CROSSING THE T"),
+    /* DesRon 56 went in with torpedoes once the battle line had opened fire */
+    EV(ON_HIT(1.0f, 1, 0), CE_ORDER, 0, 5, 0, 0, AO_FIGHT, -1, "DESRON 56: NEWCOMB AND LEARY ATTACK"),
+    EV(ON_HIT(1.0f, 1, 0), CE_ORDER, 0, 6, 0, 0, AO_FIGHT, -1, NULL),
 };
 static const cevent_t EV_SAMAR[] = {
     MSG(AT(0.0f), 2, "06:59  YAMATO OPENS FIRE"),
@@ -234,14 +257,16 @@ const cbattle_t CAMP[] = {
       .brief = { { "SCHARNHORST IS OUT AFTER CONVOY JW 55B.", "DUKE OF YORK CLOSES FROM THE SOUTH-", "WEST IN THE ARCTIC NIGHT. SINK HER." },
                  { "THE CONVOY WAS A TRAP. A BATTLESHIP", "AND FOUR CRUISERS ARE CLOSING.", "RUN FOR ALTENFJORD." } },
       .obj = { SINK(B(0), 1, "SINK SCHARNHORST"),
-               REACH(0, 0, 0.0f, -10.0f, -22.0f, 6.0f, "RUN SOUTH FOR ALTENFJORD") },
+               /* Altenfjord lay to the south-west, past Duke of York: Scharnhorst
+                * turned away east and for a time outran her */
+               REACH(0, 0, 0.0f, 26.0f, -15.5f, 6.0f, "BREAK AWAY SOUTH-EAST TO THE COAST") },
       .limit_min = 14.0f, .tout = 1, .hist = 0,
       .epi = { { "SCHARNHORST SANK AT 19:45. 36 OF HER", "1,968 MEN WERE PULLED FROM THE SEA." },
                { "SCHARNHORST REACHED ALTENFJORD. THE", "ARCTIC CONVOYS STILL HAD HER TO FEAR." } },
       .n = { 7, 1 },
-      .ships = { { S(KGV, 2, -8, -18, 20, 24), S(CL_FIJI, 0, -8.5f, -19, 20, 24), S(BELFAST, 0, 12, 18, 180, 24),
-                   S(CL_COUNTY, 0, 13, 19, 180, 24), S(CL_S_CLASS, 0, -12, -12, 30, 30), S(CL_S_CLASS, 1, -3, -10, 30, 30),
-                   S(CL_S_CLASS, 2, -2.4f, -10.5f, 30, 30) },
+      .ships = { { S(KGV, 2, -24, -18, 60, 24), S(CL_FIJI, 0, -24.5f, -19, 60, 24), S(BELFAST, 0, 12, 22, 180, 24),
+                   S(CL_COUNTY, 0, 13, 23, 180, 24), SO(CL_S_CLASS, 0, -26, -16, 60, 24, AO_ESCORT, 0, 0),
+                   SO(CL_S_CLASS, 1, -23, -20, 60, 24, AO_ESCORT, 0, 0), SO(CL_S_CLASS, 2, -22, -16, 60, 24, AO_ESCORT, 0, 0) },
                  { S(CL_SCHARNHORST, 0, 0, 5, 160, 26) } },
       NEV(EV_NORTH_CAPE), .reward = { R(KGV, 2), R(CL_SCHARNHORST, 0) }, .bonus = 3000 },
     { .id = 9, .name = "U-505", .date = "4 JUNE 1944", .place = "OFF CAPE BLANCO, FRENCH WEST AFRICA",
@@ -301,7 +326,7 @@ const cbattle_t CAMP[] = {
                { "KIRISHIMA'S SHELLS FELL ON HENDERSON", "FIELD. THE MARINES' AIRCRAFT BURNED." } },
       .n = { 2, 3 },
       .ships = { { S(CL_NORTH_CAROLINA, 1, -4, -6, 270, 23), S(CL_SOUTH_DAKOTA, 0, -3.2f, -5.6f, 270, 23) },
-                 { S(CL_KONGO, 3, 9, 14, 200, 18), S(CL_TAKAO, 1, 8, 12, 200, 18), S(CL_TAKAO, 0, 8.5f, 13, 200, 18) } },
+                 { S(CL_KONGO, 3, 9, 20, 200, 18), S(CL_TAKAO, 1, 8, 18, 200, 18), S(CL_TAKAO, 0, 8.5f, 19, 200, 18) } },
       NEV(EV_GUADALCANAL), .reward = { R(CL_NORTH_CAROLINA, 1), R(CL_KONGO, 3) }, .bonus = 3500 },
     { .id = 11, .name = "TASSAFARONGA", .date = "30 NOVEMBER 1942", .place = "OFF TASSAFARONGA POINT, AT NIGHT",
       .theater = TH_PACIFIC, .map = MAP_IRONBOTTOM, .night = true,
@@ -321,14 +346,14 @@ const cbattle_t CAMP[] = {
       .brief = { { "NISHIMURA IS COMING UP THE STRAIT.", "OLDENDORF'S BATTLESHIPS, RAISED FROM", "PEARL HARBOR, WAIT ACROSS ITS MOUTH." },
                  { "BREAK THROUGH TO LEYTE GULF AND THE", "LANDING BEACHES. DESTROYERS AND PT", "BOATS LURK IN THE DARK AHEAD." } },
       .obj = { SINK(B(0), 1, "SINK YAMASHIRO"),
-               REACH(0, 0, 0.0f, 0.0f, 40.0f, 6.0f, "BREAK THROUGH TO LEYTE GULF") },
+               REACH(0, 0, 0.0f, 0.0f, 20.0f, 6.0f, "BREAK THROUGH TO LEYTE GULF") },
       .limit_min = 18.0f, .tout = 0, .hist = 0,
       .epi = { { "THE LAST BATTLESHIP DUEL: OLDENDORF", "CROSSED THE T. YAMASHIRO AND FUSO SANK." },
                { "YAMASHIRO BROKE INTO LEYTE GULF AMONG", "THE TRANSPORTS OFF THE BEACHES." } },
       .n = { 7, 3 },
-      .ships = { { S(CL_COLORADO, 0, -2, 30, 90, 15), S(CL_COLORADO, 1, -5, 30, 90, 15), S(CL_TENNESSEE, 0, 1, 30, 90, 15),
-                   S(CL_TENNESSEE, 1, 4, 30, 90, 15), S(CL_NEW_ORLEANS, 0, -10, 25, 90, 15), S(FLETCHER, 6, 6, 10, 180, 30),
-                   S(FLETCHER, 7, 7, 11, 180, 30) },
+      .ships = { { SO(CL_COLORADO, 0, -2, 30, 90, 15, AO_HOLD, 0, 0), SO(CL_COLORADO, 1, -5, 30, 90, 15, AO_HOLD, 0, 0),
+                   SO(CL_TENNESSEE, 0, 1, 30, 90, 15, AO_HOLD, 0, 0), SO(CL_TENNESSEE, 1, 4, 30, 90, 15, AO_HOLD, 0, 0), S(CL_NEW_ORLEANS, 0, -10, 25, 90, 15), SO(FLETCHER, 6, 3, 26, 180, 30, AO_ESCORT, 0, 0),
+                   SO(FLETCHER, 7, 4, 27, 180, 30, AO_ESCORT, 2, 0) },
                  { S(CL_FUSO, 1, 0, -6, 0, 18), S(CL_FUSO, 0, 0, -10, 0, 18), S(MOGAMI, 0, -1.5f, -3, 0, 18) } },
       NEV(EV_SURIGAO), .reward = { R(CL_COLORADO, 0), R(CL_FUSO, 1) }, .bonus = 4000 },
     { .id = 5, .name = "OFF SAMAR", .date = "25 OCTOBER 1944", .place = "THE PHILIPPINE SEA, EAST OF SAMAR",

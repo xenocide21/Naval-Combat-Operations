@@ -265,8 +265,10 @@ static void fire_event(const cevent_t *e)
     case CE_BLIND:
         for (int k = 0; k < num_ships; k++) if (ships[k].team == e->side) ships[k].blind_t = e->a * 60.0f;
         break;
-    case CE_HOLE:
-        if (alive(i)) ships[i].holed = true;
+    case CE_HOLE:                                   /* a = 0: always; else only if she is shallower than a metres */
+        if (!alive(i)) return;
+        if (e->a > 0.0f && ships[i].depth >= e->a) { say(2, "THE PATTERN BURSTS ABOVE HER: SHE IS DEEP"); return; }
+        ships[i].holed = true;
         break;
     case CE_TURRET:
         if (alive(i) && (int)e->a < ships[i].c->nturrets && ships[i].tur_state[(int)e->a] == TUR_OK) {

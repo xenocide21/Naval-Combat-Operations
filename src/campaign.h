@@ -69,6 +69,7 @@ typedef struct {
  *              (side, ship), and only that target (her fire shifted)
  *   CE_TURRET  ship's turret a (0 = A, forward first) knocked out for b minutes
  *   CE_HOLE    (side, ship), a submarine: her pressure hull holed, she must surface
+ *              (a > 0: only if she is shallower than a metres; the pattern missed her deep)
  *   CE_BLIND   every ship of side: her radar sees nothing for a minutes (night battles) */
 enum { W_TIME, W_SUNK, W_HIT };
 enum { CE_MSG, CE_JAM, CE_SPEED, CE_TORP, CE_STRIKE, CE_ORDER, CE_PRIO, CE_HOLE, CE_BLIND, CE_TURRET };

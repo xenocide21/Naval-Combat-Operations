@@ -122,7 +122,7 @@ static int run_campaign(int b, int seed, bool print_log, float *len)
     srand(seed);
     camp_start(b, camp_pside, 0);
     for (int i = 0; i < num_ships; i++) ships[i].ai = true;
-    const float dt = 1.0f / 60.0f;
+    const float dt = 1.0f / 30.0f;   /* the game steps battles at 30 fps */
     float tmax = CAMP[b].limit_min * 60.0f + 5.0f;
     while (game_state == ST_PLAY && battle_time < tmax) {
         choose_targets();
@@ -139,9 +139,10 @@ static int run_campaign(int b, int seed, bool print_log, float *len)
         }
         camp_update(dt);
         static float next_tr;
-        if (battle_time < 1.0f / 60.0f + 1e-4f) next_tr = 60.0f;
+        static float tr_step = 60.0f;
+        if (battle_time < dt + 1e-4f) { const char *e = getenv("AISIM_TRACE_S"); tr_step = e ? (float)atof(e) : 60.0f; next_tr = tr_step; }
         if (print_log && trace && battle_time >= next_tr) {
-            next_tr += 60.0f;
+            next_tr += tr_step;
             char a[48], x[48];
             camp_progress_text(0, a, sizeof(a)); camp_progress_text(1, x, sizeof(x));
             printf("    %4.1f min | Allies %-22s | Axis %-22s |", battle_time / 60.0f, a, x);
@@ -200,6 +201,26 @@ int main(int argc, char **argv)
             i++;
         }
         else if (!strcmp(a, "-T")) trace = 1;
+        else if (!strcmp(a, "-G")) {           /* check every campaign ship starts clear of land */
+            ships_init();
+            int bad = 0;
+            for (int k = 0; k < CAMP_N; k++) {
+                camp_start(k, 0, 0);
+                for (int i = 0; i < num_ships; i++) {
+                    const ship_t *s = &ships[i];
+                    for (int j = 0; j < NUM_ISLANDS; j++) {
+                        float dx = s->x - ISLANDS[j].x, dz = s->z - ISLANDS[j].z, r = ISLANDS[j].r + s->c->length * 0.5f;
+                        if (dx * dx + dz * dz < r * r) {
+                            printf("%s: %s at %.1f, %.1f km is on land\n", CAMP[k].name, s->c->short_name, -s->x * 0.01f, s->z * 0.01f);
+                            bad++;
+                            break;
+                        }
+                    }
+                }
+            }
+            printf("%d ships on land\n", bad);
+            return bad ? 1 : 0;
+        }
         else if (!strcmp(a, "-L")) {           /* list the campaign: fleets, objectives, rewards */
             ships_init();
             for (int k = 0; k < CAMP_N; k++) {
@@ -273,7 +294,7 @@ int main(int argc, char **argv)
         memset(st_main_hits, 0, sizeof(st_main_hits)); memset(st_sec_hits, 0, sizeof(st_sec_hits));
         memset(st_dmg_taken, 0, sizeof(st_dmg_taken));
 
-        const float dt = 1.0f / 60.0f;
+        const float dt = 1.0f / 30.0f;   /* the game steps battles at 30 fps */
         float t = 0.0f, minr = 1e9f, next_log = 10.0f;
         int groundings = 0, edges = 0, rams = 0;
         float prev_speed[MAX_SHIPS];
