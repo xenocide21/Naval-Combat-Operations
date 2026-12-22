@@ -601,6 +601,7 @@ static void net_poll(void)
 /* Battle setup starts: everyone's ship back to their seat's default pick. */
 static void setup_begin(void)
 {
+    set_p1_side(0);                         /* online, seats keep their sides: odd seats Axis */
     for (int n = 0; n < NET_MAX_NODES; n++) setup_class[n] = player_class[n];
     if (my_node >= 0) setup_class[my_node] = player_class[0] = player_class[my_node & 3];
     setup_conf = 0;

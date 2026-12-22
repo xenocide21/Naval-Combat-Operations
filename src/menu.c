@@ -11,6 +11,8 @@
 #include "audio.h"
 #include "shipsel.h"
 #include "gfx.h"
+#include "save.h"
+#include <string.h>
 
 int menu = M_MAIN;
 int pending_cmd;
@@ -77,7 +79,269 @@ static void draw_menu_message(int y)
     if (net_msg_timer > 0.0f) centre(y, "^02%s", net_msg);
 }
 
-static const char *seat_side(int n) { return (n & 1) ? "^02AXIS  " : "ALLIES"; }
+static const char *side_name(int side) { return side ? "^02AXIS  " : "ALLIES"; }
+static const char *seat_side(int n) { return side_name(n & 1); }          /* online seats */
+
+/* ---------------------------------------------------------------- captains
+ * CAPTAINS (from the title, or before a mode when no captain is chosen):
+ * three slots. A on a slot opens its choices: sail as this captain, the
+ * service record, rename, copy to the Controller Pak, delete; on an empty
+ * slot, a new captain or one loaded from the Controller Pak. */
+static int capt_sel, act_sel, after_capt = -1;   /* after_capt: the menu to go on to once a captain is chosen */
+static bool del_confirm;
+static char name_buf[SAVE_NAME_LEN + 1];
+static int name_len, name_cx, name_cy, name_slot, name_rename;
+static int rec_page, rec_slot;
+static char pak_names[16][SAVE_NAME_LEN + 1];
+static int pak_n, pak_sel;
+static const char NAME_GRID[3][14] = { "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "0123456789 .-" };
+
+static const char *pname(const profile_t *p)
+{
+    static char b[SAVE_NAME_LEN + 1];
+    memcpy(b, p->name, SAVE_NAME_LEN); b[SAVE_NAME_LEN] = 0;
+    return b;
+}
+
+static int capt_actions(int slot, const char **items)
+{
+    if (profiles[slot].used) {
+        items[0] = "SAIL AS THIS CAPTAIN"; items[1] = "SERVICE RECORD"; items[2] = "RENAME";
+        items[3] = "COPY TO CONTROLLER PAK"; items[4] = "DELETE";
+        return 5;
+    }
+    items[0] = "NEW CAPTAIN"; items[1] = "LOAD FROM CONTROLLER PAK";
+    return 2;
+}
+
+static void open_name(int slot, bool rename)
+{
+    name_slot = slot; name_rename = rename;
+    memset(name_buf, 0, sizeof(name_buf));
+    name_len = 0;
+    if (rename) { snprintf(name_buf, sizeof(name_buf), "%s", pname(&profiles[slot])); name_len = (int)strlen(name_buf); }
+    name_cx = name_cy = 0;
+    menu = M_NAME;
+}
+
+/* A captain is chosen: on to the mode that asked for one, or the title. */
+static void captain_chosen(void)
+{
+    menu = after_capt >= 0 ? after_capt : M_MAIN;
+    if (menu == M_SPLIT) joined[0] = true;
+    after_capt = -1;
+}
+
+static void draw_captains(void)
+{
+    menu_bg("CAPTAINS");
+    if (!save_chip()) centre(56, "^02%s", "NO SAVE CHIP: RECORDS LAST UNTIL POWER OFF");
+    else centre(56, "%s", after_capt >= 0 ? "CHOOSE A CAPTAIN TO KEEP YOUR RECORD" : "THREE CAPTAINS, EACH WITH A RECORD");
+    for (int i = 0; i < SAVE_PROFILES; i++) {
+        int y = 72 + i * 26;
+        bool on = capt_sel == i;
+        if (on) gfx_panel(36, y - 10, 284, y + 18);
+        const profile_t *p = &profiles[i];
+        if (!p->used) {
+            rdpq_text_printf(NULL, FONT_HUD, 48, y, "%s%d  - EMPTY -", on ? "^01" : "", i + 1);
+            continue;
+        }
+        class_rec_t t; save_totals(p, &t);
+        rdpq_text_printf(NULL, FONT_HUD, 48, y, "%s%d  %s%s", on ? "^01" : "", i + 1, pname(p), i == cur_profile ? "  ^03(SAILING)" : "");
+        rdpq_text_printf(NULL, FONT_HUD, 66, y + 10, "BATTLES %u  WON %u  SUNK %u", t.battles, t.wins, t.sunk);
+    }
+    if (menu == M_CAPT_ACT) {
+        const char *items[5]; int n = capt_actions(capt_sel, items);
+        gfx_panel(70, 144, 250, 150 + n * 11 + 2);
+        for (int i = 0; i < n; i++) {
+            const char *t = items[i];
+            if (del_confirm && i == act_sel) t = "DELETE? A YES  B NO";
+            centre(156 + i * 11, act_sel == i ? "^01%s" : "%s", t);
+        }
+    } else {
+        draw_menu_message(170);
+    }
+    if (save_busy()) rdpq_text_printf(NULL, FONT_HUD, 264, 30, "^01SAVING");
+    footer(NULL, "UP/DN CHOOSE   A SELECT", "B BACK");
+}
+
+static void draw_name(void)
+{
+    menu_bg(name_rename ? "RENAME CAPTAIN" : "NEW CAPTAIN");
+    char shown[SAVE_NAME_LEN + 2];
+    snprintf(shown, sizeof(shown), "%s%s", name_buf, name_len < SAVE_NAME_LEN ? "_" : "");
+    gfx_panel(100, 62, 220, 82);
+    centre(75, "^01%s", shown);
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 13; c++) {
+            char ch = NAME_GRID[r][c];
+            int x = 82 + c * 12, y = 106 + r * 16;
+            bool on = r == name_cy && c == name_cx;
+            if (on) gfx_panel(x - 3, y - 9, x + 9, y + 4);
+            rdpq_text_printf(NULL, FONT_HUD, x, y, on ? "^01%c" : "%c", ch == ' ' ? '_' : ch);
+        }
+    draw_menu_message(170);
+    footer("D-PAD CHOOSE   A ADD A LETTER   B RUB OUT", "START DONE", "Z CANCEL");
+}
+
+static void draw_records(void)
+{
+    const profile_t *p = &profiles[rec_slot];
+    char line[56];
+    menu_bg("SERVICE RECORD");
+    int sailed[NUM_CLASSES], ns = 0;
+    for (int c = 0; c < NUM_CLASSES; c++) if (p->rec[c].battles) sailed[ns++] = c;
+    int pages = 1 + (ns + 7) / 8;
+    if (rec_page >= pages) rec_page = pages - 1;
+    snprintf(line, sizeof(line), "CAPTAIN %s   PAGE %d/%d", pname(p), rec_page + 1, pages);
+    centre(56, "^01%s", line);
+    if (rec_page == 0) {
+        class_rec_t t; save_totals(p, &t);
+        int fav = -1; for (int c = 0; c < NUM_CLASSES; c++) if (p->rec[c].battles && (fav < 0 || p->rec[c].battles > p->rec[fav].battles)) fav = c;
+        snprintf(line, sizeof(line), "BATTLES %u   WON %u   LOST %u   DRAWN %u", t.battles, t.wins, t.losses,
+                 t.battles - t.wins - t.losses);
+        centre(70, "%s", line);
+        snprintf(line, sizeof(line), "SHIPS SUNK %u   DAMAGE DONE %lu", t.sunk, (unsigned long)t.dealt);
+        centre(81, "%s", line);
+        snprintf(line, sizeof(line), "HITS %lu OF %lu (%lu%%)", (unsigned long)t.hits, (unsigned long)t.shots,
+                 t.shots ? (unsigned long)(t.hits * 100ull / t.shots) : 0ul);
+        centre(92, "%s", line);
+        if (fav >= 0) { snprintf(line, sizeof(line), "MOST SAILED: %s", SHIPS[fav].name); centre(103, "%s", line); }
+        gfx_panel(16, 112, 304, 192);
+        rdpq_text_printf(NULL, FONT_HUD, 24, 123, "^01BEST BATTLES   RESULT MAP           DMG SUNK");
+        int shown = 0;
+        for (int k = 0; k < SAVE_BEST; k++) {
+            const best_t *b = &p->best[k];
+            if (!b->number) continue;
+            static const char *RES[3] = { "LOST", "^03WON ", "DRAW" };
+            const map_t *m = map_get(b->map < NUM_MAPS ? b->map : 0);
+            rdpq_text_printf(NULL, FONT_HUD, 24, 136 + shown * 11, "%d %-13.13s %s^00   %-13.13s %4u %3u",
+                             k + 1, SHIPS[b->cls < NUM_CLASSES ? b->cls : 0].name, RES[b->result % 3], m->name, b->dealt, b->sunk);
+            shown++;
+        }
+        if (!shown) rdpq_text_printf(NULL, FONT_HUD, 24, 136, "NO BATTLES YET");
+    } else {
+        rdpq_text_printf(NULL, FONT_HUD, 16, 72, "^01SHIP              BTL  WON  SUNK  DAMAGE  HIT%%");
+        for (int i = 0; i < 8; i++) {
+            int k = (rec_page - 1) * 8 + i;
+            if (k >= ns) break;
+            const class_rec_t *r = &p->rec[sailed[k]];
+            rdpq_text_printf(NULL, FONT_HUD, 16, 86 + i * 12, "%-17.17s %4u %4u %5u %7lu  %3lu",
+                             SHIPS[sailed[k]].name, r->battles, r->wins, r->sunk, (unsigned long)r->dealt,
+                             r->shots ? (unsigned long)(r->hits * 100ull / r->shots) : 0ul);
+        }
+    }
+    footer(NULL, "LEFT/RIGHT PAGE", "B BACK");
+}
+
+static void draw_pak_list(void)
+{
+    menu_bg("LOAD FROM PAK");
+    if (pak_n <= 0) centre(80, "%s", "NO CAPTAINS ON THIS CONTROLLER PAK");
+    for (int i = 0; i < pak_n; i++) {
+        char line[32];
+        snprintf(line, sizeof(line), pak_sel == i ? "> %s <" : "%s", pak_names[i]);
+        centre(74 + i * 12, pak_sel == i ? "^01%s" : "%s", line);
+    }
+    draw_menu_message(190);
+    footer(NULL, "UP/DN CHOOSE   A LOAD", "B BACK");
+}
+
+/* Input for the captain screens. */
+static void captains_input(joypad_buttons_t pr)
+{
+    switch (menu) {
+    case M_CAPTAINS:
+        if (pr.d_up)   capt_sel = (capt_sel + SAVE_PROFILES - 1) % SAVE_PROFILES;
+        if (pr.d_down) capt_sel = (capt_sel + 1) % SAVE_PROFILES;
+        if (pr.a) { menu = M_CAPT_ACT; act_sel = 0; del_confirm = false; }
+        else if (pr.b) { menu = M_MAIN; after_capt = -1; }
+        break;
+    case M_CAPT_ACT: {
+        const char *items[5]; int n = capt_actions(capt_sel, items);
+        if (del_confirm) {
+            if (pr.a) { save_delete(capt_sel); del_confirm = false; menu = M_CAPTAINS; net_message("CAPTAIN DELETED"); }
+            else if (pr.b) del_confirm = false;
+            break;
+        }
+        if (pr.d_up)   act_sel = (act_sel + n - 1) % n;
+        if (pr.d_down) act_sel = (act_sel + 1) % n;
+        if (pr.b) { menu = M_CAPTAINS; break; }
+        if (!pr.a) break;
+        if (!profiles[capt_sel].used) {
+            if (act_sel == 0) open_name(capt_sel, false);
+            else {
+                pak_n = save_cpak_list(pak_names, 16); pak_sel = 0;
+                if (pak_n < 0) { menu = M_CAPTAINS; net_message("NO CONTROLLER PAK IN P1'S CONTROLLER"); }
+                else menu = M_PAK_LIST;
+            }
+            break;
+        }
+        switch (act_sel) {
+        case 0: save_select(capt_sel); captain_chosen(); break;
+        case 1: rec_slot = capt_sel; rec_page = 0; menu = M_RECORDS; break;
+        case 2: open_name(capt_sel, true); break;
+        case 3: { const char *e = save_cpak_export(capt_sel); menu = M_CAPTAINS; net_message(e ? e : "COPIED TO THE CONTROLLER PAK"); break; }
+        case 4: del_confirm = true; break;
+        }
+        break;
+    }
+    case M_NAME: {
+        if (pr.d_left)  name_cx = (name_cx + 12) % 13;
+        if (pr.d_right) name_cx = (name_cx + 1) % 13;
+        if (pr.d_up)    name_cy = (name_cy + 2) % 3;
+        if (pr.d_down)  name_cy = (name_cy + 1) % 3;
+        if (pr.a && name_len < SAVE_NAME_LEN) { name_buf[name_len++] = NAME_GRID[name_cy][name_cx]; name_buf[name_len] = 0; }
+        if (pr.b && name_len > 0) name_buf[--name_len] = 0;
+        if (pr.z) { menu = M_CAPTAINS; break; }
+        if (pr.start) {
+            while (name_len > 0 && name_buf[name_len - 1] == ' ') name_buf[--name_len] = 0;
+            int lead = 0; while (name_buf[lead] == ' ') lead++;
+            if (!name_buf[lead]) { net_message("GIVE YOUR CAPTAIN A NAME"); break; }
+            if (name_rename) { save_rename(name_slot, name_buf + lead); menu = M_CAPTAINS; }
+            else { save_new(name_slot, name_buf + lead); captain_chosen(); }
+        }
+        break;
+    }
+    case M_RECORDS:
+        if (pr.d_left && rec_page > 0) rec_page--;
+        if (pr.d_right) rec_page++;            /* draw_records holds it to the last page */
+        if (pr.b) menu = M_CAPTAINS;
+        break;
+    case M_PAK_LIST:
+        if (pak_n > 0) {
+            if (pr.d_up)   pak_sel = (pak_sel + pak_n - 1) % pak_n;
+            if (pr.d_down) pak_sel = (pak_sel + 1) % pak_n;
+            if (pr.a) {
+                const char *e = save_cpak_import(capt_sel, pak_names[pak_sel]);
+                if (e) net_message(e);
+                else { net_message("CAPTAIN LOADED"); captain_chosen(); }
+                break;
+            }
+        }
+        if (pr.b) menu = M_CAPTAINS;
+        break;
+    }
+}
+
+/* Going into a mode: a captain first, unless one is sailing or there's no save chip. */
+static void go_mode(int m)
+{
+#ifdef AUTOTEST
+    const bool ask = false;             /* test builds (the NetCart harness) go straight in */
+#else
+    const bool ask = true;
+#endif
+    if (ask && cur_profile < 0 && save_chip()) {
+        after_capt = m;
+        menu = M_CAPTAINS;
+        for (capt_sel = 0; capt_sel < SAVE_PROFILES - 1 && profiles[capt_sel].used; capt_sel++) {}
+        if (profiles[capt_sel].used) capt_sel = 0;
+        return;
+    }
+    menu = m;
+    if (m == M_SPLIT) joined[0] = true;
+}
 
 static void render_menu(void)
 {
@@ -93,14 +357,15 @@ static void render_menu(void)
         } else {
             menu_bg(NULL);
         }
-        static const char *ITEM[3] = { "SINGLE PLAYER", "SPLIT SCREEN", "NETCART" };
-        gfx_panel(92, 98, 228, 146);
-        for (int i = 0; i < 3; i++) {
+        static const char *ITEM[4] = { "SINGLE PLAYER", "SPLIT SCREEN", "NETCART", "CAPTAINS" };
+        gfx_panel(92, 98, 228, 159);
+        for (int i = 0; i < 4; i++) {
             snprintf(line, sizeof(line), menu_sel == i ? "> %s <" : "%s", ITEM[i]);
             centre(113 + i * 13, menu_sel == i ? "^01%s" : "%s", line);
         }
-        if (menu_sel == 2 && !net_present()) centre(160, "^02%s", "NO NETCART CONNECTED");
-        draw_menu_message(160);
+        if (cur_profile >= 0) { snprintf(line, sizeof(line), "CAPTAIN %s", pname(&profiles[cur_profile])); centre(172, "^04%s", line); }
+        if (menu_sel == 2 && !net_present()) centre(184, "^02%s", "NO NETCART CONNECTED");
+        else draw_menu_message(184);
         gfx_panel(78, 216, 242, 234);
         centre(228, "%s", "UP/DN CHOOSE   A SELECT");
         break;
@@ -108,11 +373,11 @@ static void render_menu(void)
     case M_SINGLE:
         menu_bg("SINGLE PLAYER");
         map_line(54, true);
-        ship_line(66, player_class[0], true);
-        centre(78, "%s", "YOUR FLEET AGAINST AN AI FLEET");
+        centre(64, "SIDE < %s >", p1_side ? "AXIS" : "ALLIES");
+        ship_line(74, player_class[0], true);
         draw_controls_panel(85, 84);
         rdpq_set_mode_standard();
-        footer(NULL, NULL, "A SHIP SELECT  LT/RT MAP  START GO  B BACK");
+        footer(NULL, NULL, "A SHIPS  LT/RT MAP  R SIDE  START GO  B BACK");
         break;
     case M_SPLIT: {
         menu_bg("SPLIT SCREEN");
@@ -120,17 +385,17 @@ static void render_menu(void)
         for (int p = 0; p < MAX_PLAYERS; p++) {
             int y = 72 + p * 22;
             if (!joined[p]) {
-                rdpq_text_printf(NULL, FONT_HUD, 24, y, "P%d %s  PRESS START TO JOIN", p + 1, seat_side(p));
+                rdpq_text_printf(NULL, FONT_HUD, 24, y, "P%d %s  PRESS START TO JOIN", p + 1, side_name(seat_side_of(p)));
                 continue;
             }
             const shipclass_t *c = &SHIPS[player_class[p]];
-            rdpq_text_printf(NULL, FONT_HUD, 24, y, "P%d %s  %s%s%s", p + 1, seat_side(p), c->name, c->hull_id[0] ? " " : "", c->hull_id);
+            rdpq_text_printf(NULL, FONT_HUD, 24, y, "P%d %s  %s%s%s", p + 1, side_name(seat_side_of(p)), c->name, c->hull_id[0] ? " " : "", c->hull_id);
             rdpq_text_printf(NULL, FONT_HUD, 96, y + 10, "%.0fKN  RANGE %.1fKM", c->max_knots, c->range_km);
         }
         int n = 0; for (int p = 0; p < MAX_PLAYERS; p++) n += joined[p];
         if (n < 2) centre(170, "%s", "PLAYERS 2-4: PRESS START TO JOIN");
         draw_menu_message(182);
-        footer("EACH PLAYER: A SHIP SELECT, UP/DN NEXT SHIP", "P1: LT/RT MAP  START BEGIN  B BACK", "P2-P4: START TO JOIN OR LEAVE");
+        footer("EACH PLAYER: A SHIP SELECT, UP/DN NEXT SHIP", "P1: LT/RT MAP  R SIDES  START BEGIN  B BACK", "P2-P4: START TO JOIN OR LEAVE");
         break;
     }
     case M_NC:
@@ -207,6 +472,11 @@ static void render_menu(void)
         else footer("A READY / NOT READY", "B LEAVE", NULL);
         break;
     }
+    case M_CAPTAINS:
+    case M_CAPT_ACT: draw_captains(); break;
+    case M_NAME:     draw_name(); break;
+    case M_RECORDS:  draw_records(); break;
+    case M_PAK_LIST: draw_pak_list(); break;
     case M_NC_SETUP: {
         menu_bg("BATTLE SETUP");
         bool host = net_role == NET_HOST;
@@ -266,6 +536,7 @@ static void start_cmd(int cmd, uint32_t a0)
 
 static void start_single(void)
 {
+    save_settings();
     joined[0] = true;
     for (int p = 1; p < MAX_PLAYERS; p++) joined[p] = false;
     new_game(1);
@@ -303,21 +574,26 @@ void menu_update(void)
     }
     switch (menu) {
     case M_MAIN:
-        if (pr.d_up)   menu_sel = (menu_sel + 2) % 3;
-        if (pr.d_down) menu_sel = (menu_sel + 1) % 3;
+        if (pr.d_up)   menu_sel = (menu_sel + 3) % 4;
+        if (pr.d_down) menu_sel = (menu_sel + 1) % 4;
         if (pr.a || pr.start) {
-            if (menu_sel == 0) menu = M_SINGLE;
-            else if (menu_sel == 1) { menu = M_SPLIT; joined[0] = true; }
-            else { menu = M_NC; nc_sel = 0; }
+            if (menu_sel == 0) go_mode(M_SINGLE);
+            else if (menu_sel == 1) go_mode(M_SPLIT);
+            else if (menu_sel == 2) { go_mode(M_NC); nc_sel = 0; }
+            else { menu = M_CAPTAINS; after_capt = -1; capt_sel = cur_profile >= 0 ? cur_profile : 0; }
         }
+        break;
+    case M_CAPTAINS: case M_CAPT_ACT: case M_NAME: case M_RECORDS: case M_PAK_LIST:
+        captains_input(pr);
         break;
     case M_SINGLE:
         if (pr.d_left)  set_map(g_map_index - 1);
         if (pr.d_right) set_map(g_map_index + 1);
-        if (pr.d_up)    player_class[0] = next_class(0, player_class[0], -1);
-        if (pr.d_down)  player_class[0] = next_class(0, player_class[0], +1);
-        if (pr.b) menu = M_MAIN;
-        else if (pr.a) shipsel_open(0, 0, &player_class[0]);
+        if (pr.r)       set_p1_side(p1_side ^ 1);
+        if (pr.d_up)    player_class[0] = next_class(p1_side, player_class[0], -1);
+        if (pr.d_down)  player_class[0] = next_class(p1_side, player_class[0], +1);
+        if (pr.b) { save_settings(); menu = M_MAIN; }
+        else if (pr.a) shipsel_open(0, p1_side, &player_class[0]);
         else if (pr.start) start_single();
         break;
     case M_SPLIT: {
@@ -327,15 +603,16 @@ void menu_update(void)
             joypad_buttons_t b = p ? joypad_get_buttons_pressed((joypad_port_t)p) : pr;
             if (p > 0 && b.start) joined[p] = !joined[p];
             if (!joined[p]) continue;
-            if (b.d_up)   player_class[p] = next_class(p & 1, player_class[p], -1);
-            if (b.d_down) player_class[p] = next_class(p & 1, player_class[p], +1);
-            if (b.a && !shipsel_is_open()) shipsel_open(p, p & 1, &player_class[p]);
+            if (b.d_up)   player_class[p] = next_class(seat_side_of(p), player_class[p], -1);
+            if (b.d_down) player_class[p] = next_class(seat_side_of(p), player_class[p], +1);
+            if (b.a && !shipsel_is_open()) shipsel_open(p, seat_side_of(p), &player_class[p]);
         }
+        if (pr.r) set_p1_side(p1_side ^ 1);
         int n = 0; for (int p = 0; p < MAX_PLAYERS; p++) n += joined[p];
-        if (pr.b) menu = M_MAIN;
+        if (pr.b) { save_settings(); menu = M_MAIN; }
         else if (pr.start) {
             if (n < 2) net_message("NEED 2 OR MORE PLAYERS");
-            else new_game(1);
+            else { save_settings(); new_game(1); }
         }
         break;
     }
@@ -410,7 +687,7 @@ void menu_update(void)
             for (int p = 1; p < MAX_PLAYERS; p++) join |= joypad_get_buttons_pressed((joypad_port_t)p).start;
         if (pr.b) sfx_ui(UI_BACK);
         else if (pr.a || pr.start || join) sfx_ui(UI_SELECT);
-        else if (pr.d_up || pr.d_down || pr.d_left || pr.d_right) sfx_ui(UI_MOVE);
+        else if (pr.d_up || pr.d_down || pr.d_left || pr.d_right || ((menu == M_SINGLE || menu == M_SPLIT) && pr.r)) sfx_ui(UI_MOVE);
     }
     if (shipsel_is_open()) return;          /* it draws from its next frame */
     if (game_state == ST_TITLE) render_menu();

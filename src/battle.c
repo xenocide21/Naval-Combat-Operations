@@ -73,11 +73,11 @@ static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float
 
 /* Spawn two teams facing each other. Royal Navy ships (King George V class)
  * start in the south heading north, Kriegsmarine (Bismarck class) in the
- * north heading south, in line abreast. Players take ships in join order:
- * P1 and P3 Royal Navy, P2 and P4 Kriegsmarine. AI fills the rest. */
+ * north heading south, in line abreast. */
 /* ---- fleets ----
  * Teams: Allies (US and UK ships) vs Axis (German and Japanese). Players 1
- * and 3 sail Allied ships, 2 and 4 Axis ships, each picking their own. AI
+ * and 3 sail for the side P1 chose, 2 and 4 for the other, each picking
+ * their own ship. AI
  * ships fill each fleet: an AI ship facing a human gets that ship's
  * counterpart (same type, the opposing navy: US against Japan, UK against
  * Germany); others go battleship, carrier, destroyer, cruiser, submarine. */
@@ -91,6 +91,19 @@ int player_class[MAX_PLAYERS] = {
 int fleet_class[MAX_SHIPS];
 
 static int counterpart(int cls) { return (NAT_JP - cls / NUM_TYPES) * NUM_TYPES + cls % NUM_TYPES; }
+
+int p1_side;
+void set_p1_side(int side)
+{
+    side &= 1;
+    if (side == p1_side) return;
+    p1_side = side;
+    for (int p = 0; p < MAX_PLAYERS; p++) {
+        int c = counterpart(player_class[p]);
+        if (!SHIPS[c].playable) c = next_class(seat_side_of(p), c, 1);
+        player_class[p] = c;
+    }
+}
 
 /* Next playable class on a side after cls, stepping by dir (D-pad). */
 int next_class(int side, int cls, int dir)
@@ -177,20 +190,20 @@ void start_battle(int per_team)
 void new_game(int per_team)
 {
     int humans[2] = { 0, 0 };
-    for (int p = 0; p < MAX_PLAYERS; p++) if (joined[p]) humans[p & 1]++;
+    for (int p = 0; p < MAX_PLAYERS; p++) if (joined[p]) humans[seat_side_of(p)]++;
     if (per_team < humans[0]) per_team = humans[0];
     if (per_team < humans[1]) per_team = humans[1];
     if (per_team > MAX_SHIPS / 2) per_team = MAX_SHIPS / 2;
     int human[MAX_SHIPS];
     for (int i = 0; i < MAX_SHIPS; i++) human[i] = -1;
     for (int p = 0; p < MAX_PLAYERS; p++)
-        if (joined[p]) human[(p & 1) * per_team + (p >> 1)] = player_class[p];
+        if (joined[p]) human[seat_side_of(p) * per_team + (p >> 1)] = player_class[p];
     plan_fleets(per_team, human);
     start_battle(per_team);
-    /* hand ships to joined players: P1 -> Allied ship 0, P2 -> Axis ship 0, P3 -> Allied 1, P4 -> Axis 1 */
+    /* hand ships to joined players: P1 -> ship 0 of P1's side, P2 -> ship 0 of the other, P3 -> 1 of P1's, P4 -> 1 of the other */
     for (int p = 0; p < MAX_PLAYERS; p++) {
         if (!joined[p]) continue;
-        int idx = (p & 1) * per_team + (p >> 1);
+        int idx = seat_side_of(p) * per_team + (p >> 1);
         ships[idx].ai = false;
         ships[idx].player = num_players;
         player_ship[num_players++] = idx;
@@ -225,6 +238,12 @@ void new_game(int per_team)
 #endif
 #ifdef AUTOTEST_KILLCAM
     ships[per_team].hp = 20.0f;   /* test build: Bismarck starts nearly sunk */
+#endif
+#ifdef AUTOTEST_SAVE
+    /* test build (SAVETEST=1): P1's enemies start nearly sunk, so the battle ends soon
+     * and its record is saved */
+    for (int i = 0; i < num_ships; i++)
+        if (ships[i].team != seat_side_of(0)) ships[i].hp = 20.0f;
 #endif
 #ifdef SHOWCASE
     /* test build: every playable ship parked in a row, for checking models */

@@ -73,6 +73,14 @@ extern int player_class[MAX_PLAYERS];   /* each player's ship pick */
 extern int fleet_class[MAX_SHIPS];
 
 int next_class(int side, int cls, int dir);
+/* Which side player 1 sails for (0 Allies, 1 Axis), in single player and
+ * split screen. Seats follow: P1 and P3 on P1's side, P2 and P4 on the
+ * other. Online, seats keep their fixed sides (odd seats Axis). */
+extern int p1_side;
+static inline int seat_side_of(int p) { return (p & 1) ^ p1_side; }
+/* Change P1's side; every player's ship becomes her counterpart in the
+ * other navy (same type: US for Japan, UK for Germany). */
+void set_p1_side(int side);
 void plan_fleets(int per_team, const int *human);
 void start_battle(int per_team);
 void new_game(int per_team);

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Sides: player 1 now picks Allies or Axis (R on the single player and split-screen setup), so one player can sail every ship. In split screen, player 3 sails with player 1 and players 2 and 4 take the other side. Switching sides swaps every player's ship for its counterpart on the other side. Online games keep their fixed seats (odd seats Axis)
+- Saves, on a 16 Kbit cartridge EEPROM:
+  - Three captains, each named on a letter grid. Each keeps the side, ships and map it last chose, and a service record: per ship class, battles, wins, losses, ships sunk, damage done (as the battle report counts it) and hits out of rounds fired; and the five best battles by damage done
+  - CAPTAINS on the title screen: pick (SAIL AS THIS CAPTAIN), see the SERVICE RECORD (totals, most-sailed ship, best battles, then a page per eight classes sailed), RENAME, COPY TO CONTROLLER PAK, DELETE. An empty slot offers NEW CAPTAIN or LOAD FROM CONTROLLER PAK. The title shows the captain sailing; starting a mode with none asks for one
+  - Recorded when a battle ends, for player 1 (online, this console's player). A battle quit from the pause screen isn't recorded
+  - The EEPROM is written in the background, and only the 8-byte blocks that changed. Each captain has a checksum; one that fails it reads as an empty slot. 116 bytes per captain are kept for credits and upgrades
+  - Controller Pak: a captain is one note (`NCO <NAME>`) in player 1's controller, so it can be taken to another cartridge
+  - With no save chip, captains last until power off. The ROM header asks for EEPROM 16K, so flash carts and emulators that read it set it up
+  - The game reads the EEPROM itself with the standard 8-byte read: libdragon's own read asks for a ninth (status) byte, which mupen64plus answers with nothing, so every save read back empty there
+  - Test build: `SAVETEST=1` (with `AUTOTEST=1`) sails as captain TEST in slot 1 and starts P1's enemies nearly sunk, so the battle ends and is recorded
 - Graphics, second round:
   - Islands: each has its own shape, with rings from the shallows up wobbled so no two are alike and the summit off centre, and runs from beach to grass, forest and, on tall ones, bare rock, lit from one side. They are drawn out to 36 km and come out of the haze as you close them, instead of popping up a few kilometres off as flat domes. Islands still hide ships behind them. Ships still ground on the same circle as before, and the maps are unchanged
   - Shell splashes: a column of water that rises, collapses and falls back, spray blown from its foot and a ring of foam that spreads and fades. Explosions leave smoke

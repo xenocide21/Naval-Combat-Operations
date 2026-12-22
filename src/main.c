@@ -33,6 +33,7 @@
 #include "hud.h"
 #include "gfx.h"
 #include "menu.h"
+#include "save.h"
 #include "netplay.h"
 #include "perf.h"
 #include "audio.h"
@@ -114,6 +115,11 @@ int main(void)
     world_build_lists();
     joypad_init();
     debugf("NCO: joypad ok\n");
+    save_init();
+#ifdef AUTOTEST_SAVE
+    if (!profiles[0].used) save_new(0, "TEST");
+    save_select(0);
+#endif
 
     gfx_init();
     audio_start();
@@ -140,6 +146,14 @@ int main(void)
         net_frame_begin(dt);
         audio_frame(dt);
 
+        /* a battle has just ended: into the captain's record (not a quit) */
+        {
+            static int last_state = ST_TITLE;
+#if !defined(PERFTEST) && !defined(SHOWCASE)
+            if (game_state == ST_OVER && last_state == ST_PLAY) save_record_battle();
+#endif
+            last_state = game_state;
+        }
         if (game_state == ST_TITLE) {
             menu_update();
             continue;

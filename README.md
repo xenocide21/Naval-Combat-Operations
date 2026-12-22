@@ -10,11 +10,15 @@ Pick one from the main menu:
 
 | Mode | Players | How it works |
 | --- | --- | --- |
-| **Single Player** | 1 | Choose your ship in Ship Select and the map, then fight an AI fleet |
-| **Split Screen** | 2 to 4 on one console | Players 2 to 4 press Start to join; each picks a ship in Ship Select (one player at a time), player 1 picks the map. Allies are players 1 and 3, Axis players 2 and 4; AI ships even out the fleets |
+| **Single Player** | 1 | Choose your side (R: Allies or Axis), your ship in Ship Select and the map, then fight an AI fleet |
+| **Split Screen** | 2 to 4 on one console | Players 2 to 4 press Start to join; each picks a ship in Ship Select (one player at a time), player 1 picks the map and the sides (R swaps them). Players 1 and 3 sail for player 1's side, 2 and 4 for the other; AI ships even out the fleets |
 | **NetCart** | 2 to 4 consoles, one player and screen each | Host or join a lobby, mark ready, then everyone picks a ship in Ship Select (choosing it confirms) and the host picks the map. Needs a [NetCart](https://github.com/xenocide21/N64-NetCart) adapter, or an emulator that models one. See [NETPLAY.md](NETPLAY.md) |
 
 Without a NetCart plugged in, the NetCart menu says so and the other two modes play as usual.
+
+### Captains and saves
+
+The cartridge (a 16 Kbit EEPROM) keeps three captains. Each one keeps the side, ships and map it last chose and a service record: battles, wins, losses, ships sunk, damage done and hits for every ship class sailed, and its five best battles (most damage done). CAPTAINS on the title screen picks, names, renames and deletes them and shows the record; the first time you start a mode you're asked to pick one. A finished battle goes on the record of player 1's captain (online, of this console's player); a battle you quit doesn't. A captain can be copied to a Controller Pak in player 1's controller, as one note, and loaded from one into an empty slot, to take it to another cartridge. Without a save chip (some flash carts and emulators need the save type set to EEPROM 16K), everything still works but is lost at power off.
 
 ### Features
 
@@ -96,7 +100,7 @@ Results in Ares, alpha 0.5, 10 ships in combat (measured on the N64's own clock;
 
 ## Not in yet
 
-- Credits and upgrades
+- Credits and upgrades (each captain's save has room kept for them)
 - Deck armour against bombs (a bomb is never stopped by armour yet)
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each build.
@@ -135,7 +139,8 @@ Recommended for testing: Ares, or real hardware via a flash cart. libdragon's Op
 | `src/hud.c` | 2D overlay (HUD, scope, warnings, controls diagram) and the whole battle frame |
 | `src/tacmap.c` | The full map (L), the HUD minimap and the radar scope; carriers' air orders |
 | `src/air.c` | Aircraft: flights, launches and landings, strikes, fighters, air combat, anti-aircraft fire, the AI air officer |
-| `src/menu.c` | Menus |
+| `src/menu.c` | Menus, the captains and service record screens |
+| `src/save.c` | Saves: the three captains on the EEPROM, battle records, Controller Pak copies |
 | `src/shipsel.c` | Ship Select: tabs by ship type, close-up of the ship in the water, its particulars |
 | `src/netplay.c` | Online play: the game's packets over NetCart (see NETPLAY.md) |
 | `src/netcart.c` | NetCart driver |
