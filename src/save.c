@@ -10,8 +10,10 @@
 #include <string.h>
 #include <stdio.h>
 #include <errno.h>
+#include <math.h>
 #include <joybus.h>
 #include "save.h"
+#include "netplay.h"
 #include "battle.h"
 
 #define SAVE_MAGIC   0x4E43             /* "NC" */
@@ -31,6 +33,8 @@ static uint8_t hdr[HDR_BYTES];
 
 bool save_chip(void) { return chip; }
 bool save_busy(void) { return chip && eeprom_is_busy(); }
+
+static void starter_fleet(profile_t *p);
 
 static uint16_t checksum(const profile_t *p)
 {
@@ -93,6 +97,7 @@ void save_init(void)
         memcpy(&profiles[i], image + HDR_BYTES + i * sizeof(profile_t), sizeof(profile_t));
         /* not a profile: what the chip holds there is unknown (a new chip can read back other
          * than it holds), so the first save writes all of it */
+        if (valid(&profiles[i]) && profiles[i].nowned == 0) starter_fleet(&profiles[i]);   /* saved before ships were owned */
         if (!valid(&profiles[i])) {
             memset(&profiles[i], 0, sizeof(profile_t));
             memset(image + HDR_BYTES + i * sizeof(profile_t), 0xEE, sizeof(profile_t));
@@ -132,6 +137,91 @@ static void set_name(profile_t *p, const char *name)
     strncpy(p->name, name, SAVE_NAME_LEN);
 }
 
+/* A new captain's ships: one of each class in the game. */
+static void starter_fleet(profile_t *p)
+{
+    p->nowned = 0;
+    for (int c = 0; c < NUM_CLASSES && p->nowned < SAVE_OWNED; c++)
+        if (SHIPS[c].playable) p->owned[p->nowned++] = (owned_t){ .cls = (uint8_t)c };
+}
+
+int save_ship_of(const profile_t *p, int cls)
+{
+    for (int k = 0; k < p->nowned && k < SAVE_OWNED; k++) if (p->owned[k].cls == cls) return k;
+    return -1;
+}
+
+upg_t save_upg_of(int cls)
+{
+    if (cur_profile < 0) return 0;
+    int k = save_ship_of(&profiles[cur_profile], cls);
+    return k >= 0 ? owned_upg(&profiles[cur_profile].owned[k]) : 0;
+}
+
+void save_load_upgrades(void)
+{
+    for (int k = 0; k < MAX_PLAYERS; k++) player_upg[k] = 0;
+    stock_ships = false;
+    if (cur_profile < 0) return;
+    const profile_t *p = &profiles[cur_profile];
+    stock_ships = p->stock != 0;
+    int k = save_ship_of(p, player_class[0]);
+    if (k >= 0) player_upg[0] = owned_upg(&p->owned[k]);
+}
+
+static const char *spend(profile_t *p, uint32_t cost)
+{
+    if (p->credits < cost) return "NOT ENOUGH CREDITS";
+    p->credits -= cost;
+    return NULL;
+}
+
+const char *save_buy_crew(int k, int track)
+{
+    if (cur_profile < 0) return "NO CAPTAIN";
+    profile_t *p = &profiles[cur_profile];
+    if (k < 0 || k >= p->nowned || track < 0 || track >= NUM_CREW) return "NO SUCH SHIP";
+    int lv = upg_crew(owned_upg(&p->owned[k]), track);
+    if (lv >= 3) return "FULLY TRAINED";
+    const char *e = spend(p, COST_CREW(lv + 1));
+    if (e) return e;
+    owned_set_upg(&p->owned[k], upg_set_crew(owned_upg(&p->owned[k]), track, lv + 1));
+    flush();
+    return NULL;
+}
+
+const char *save_buy_refit(int k)
+{
+    if (cur_profile < 0) return "NO CAPTAIN";
+    profile_t *p = &profiles[cur_profile];
+    if (k < 0 || k >= p->nowned) return "NO SUCH SHIP";
+    if (!has_refit[p->owned[k].cls]) return "SHE HAD NO LATER REFIT";
+    if (owned_upg(&p->owned[k]) & UPG_REFIT) return "ALREADY REFITTED";
+    const char *e = spend(p, COST_REFIT);
+    if (e) return e;
+    owned_set_upg(&p->owned[k], owned_upg(&p->owned[k]) | UPG_REFIT);
+    flush();
+    return NULL;
+}
+
+const char *save_buy_tier(int k, int tier, int choice)
+{
+    if (cur_profile < 0) return "NO CAPTAIN";
+    profile_t *p = &profiles[cur_profile];
+    if (k < 0 || k >= p->nowned || tier < 0 || tier >= NUM_TIERS) return "NO SUCH SHIP";
+    if (choice < 1 || choice > MAX_TIER_CHOICES || !TIER_CHOICE[tier][choice - 1].name) return "NO SUCH FIT";
+    upg_t u = owned_upg(&p->owned[k]);
+    if (tier > 0 && !upg_tier(u, tier - 1)) return "FIT THE TIER BEFORE FIRST";
+    if (upg_tier(u, tier) == choice) return "ALREADY FITTED";
+    const char *e = spend(p, TIER_COST[tier]);
+    if (e) return e;
+    owned_set_upg(&p->owned[k], upg_set_tier(u, tier, choice));
+    flush();
+    return NULL;
+}
+
+int last_payout = -1;
+
 void save_new(int i, const char *name)
 {
     if (i < 0 || i >= SAVE_PROFILES) return;
@@ -139,6 +229,7 @@ void save_new(int i, const char *name)
     memset(p, 0, sizeof(*p));
     p->magic = SAVE_MAGIC; p->version = SAVE_VERSION; p->used = 1;
     set_name(p, name);
+    starter_fleet(p);
     cur_profile = i;
     save_settings();                    /* starts from what's on the menus now */
     set_header();
@@ -186,10 +277,11 @@ static uint32_t add32(uint32_t a, uint32_t b) { uint32_t s = a + b; return s < a
 
 void save_record_battle(void)
 {
+    last_payout = -1;
     if (cur_profile < 0 || num_players < 1) return;
     profile_t *p = &profiles[cur_profile];
     const ship_t *s = &ships[player_ship[0]];
-    int cls = (int)(s->c - SHIPS);
+    int cls = s->c->idx;
     if (cls < 0 || cls >= NUM_CLASSES) return;
     const battle_stats_t *st = &s->st;
     int res = winner == 2 ? RES_DRAW : winner == s->team ? RES_WIN : RES_LOSS;
@@ -205,6 +297,19 @@ void save_record_battle(void)
     r->dealt = add32(r->dealt, dealt);
     r->shots = add32(r->shots, shots);
     r->hits = add32(r->hits, hits);
+
+    /* credits: the result, damage done for her size, ships sunk and hits */
+    uint32_t pay = res == RES_WIN ? 1000 : res == RES_DRAW ? 600 : 300;
+    float rel = SHIPS[cls].hp > 0.0f ? st->dealt / SHIPS[cls].hp : 0.0f;       /* her own hull's worth of damage = 1 */
+    pay += (uint32_t)(fminf(rel, 3.0f) * 1000.0f);
+    pay += 400u * st->kills + 5u * hits;
+    /* ships commanded by people pay double for damage and three times for sinking */
+    float rel_h = SHIPS[cls].hp > 0.0f ? st->dealt_h / SHIPS[cls].hp : 0.0f;
+    pay += (uint32_t)(fminf(rel_h, 3.0f) * 1000.0f) + 800u * st->kills_h;
+    if (net_role != NET_OFF) pay += pay / 2;                   /* online battles: half as much again */
+    p->credits = add32(p->credits, pay);
+    p->earned = add32(p->earned, pay);
+    last_payout = (int)pay;
 
     class_rec_t tot;
     save_totals(p, &tot);

@@ -293,15 +293,16 @@ void fire_main(int si)
         float bz = tz + cosf(tyaw) * c->barrel_len;
         /* dispersion: drawn one at a time, so the order is fixed (the
          * order of evaluating function arguments is not) */
-        float d_yaw = srand1() * 0.006f;
-        float d_elev = srand1() * 0.004f;
-        float d_speed = srand1() * 0.008f;
+        float kd = s->k_disp * s->k_rf * c->fc;                   /* crew training and fire control */
+        float d_yaw = srand1() * 0.006f * kd;
+        float d_elev = srand1() * 0.004f * kd;
+        float d_speed = srand1() * 0.008f * kd;
         int idx = spawn_shell(si, bx, ty + sinf(s->cur_elev) * c->barrel_len, bz,
                               tyaw + d_yaw, s->cur_elev + d_elev, c->shell_speed * (1.0f + d_speed),
-                              c->main_damage, true, c->pen0, c->maxr);
+                              c->main_damage * s->k_dmg, true, c->pen0 * s->k_pen, c->maxr);
         spawn_particle(P_FLASH, bx, ty + 0.5f, bz);
         sfx_gun(si, bx, bz, c->caliber_mm, true);
-        s->tur[i].reload[b] = c->main_reload;
+        s->tur[i].reload[b] = c->main_reload * s->k_reload * s->k_main_reload;
         s->st.shots++;
         if (idx >= 0 && s->player >= 0) consider_bullet_cam(si, idx, idx);
         return;
@@ -367,13 +368,13 @@ void fire_secondary(int si)
         float m_elev = el[mt->gun] * (1.0f + rerr);
         float m_yaw = yaw[mt->gun] + srand1() * (0.004f + 0.006f * dist / g->maxr);
         for (int b = 0; b < mt->barrels; b++) {
-            float d_yaw = srand1() * 0.012f;
-            float d_elev = srand1() * 0.006f;
+            float d_yaw = srand1() * 0.012f * s->k_disp;
+            float d_elev = srand1() * 0.006f * s->k_disp;
             spawn_shell(si, mx, y, mz, m_yaw + d_yaw, m_elev + d_elev, g->speed, g->damage, false,
                         g->pen0, g->maxr);
         }
         s->st.sec_shots += mt->barrels;
-        s->sec_reload[m] = g->reload;
+        s->sec_reload[m] = g->reload * s->k_reload * s->k_sec_reload;
         sfx_gun(si, mx, mz, g->caliber_mm, false);
 #ifdef SIMCHECK
         sim_sec_shots += mt->barrels;
@@ -395,7 +396,7 @@ void predict_collision(ship_t *s)
     /* own path: rotate the heading vector by a fixed step each iteration
      * instead of calling sin/cos inside the loop */
     float fx = sinf(s->h), fz = cosf(s->h);
-    float dh = -s->rudder * v / s->c->turn_radius * STEP;
+    float dh = -s->rudder * v / (s->c->turn_radius * s->k_turn) * STEP;
     float cr = cosf(dh), sr = sinf(dh);
     float x = s->x, z = s->z;
     float hl = s->c->length * 0.5f * 0.95f;
@@ -466,7 +467,7 @@ void update_ship(ship_t *s, float dt)
     if (s->jam_t > 0.0f) s->rudder = s->jam_rudder;      /* steering gear jammed */
     float v = ship_speed_ups(s);
     float ox = s->x, oz = s->z;
-    s->h = wrap_angle(s->h - s->rudder * v / c->turn_radius * dt);
+    s->h = wrap_angle(s->h - s->rudder * v / (c->turn_radius * s->k_turn) * dt);
     if (fabsf(wrap_angle(s->h - s->steady_h)) > DEG2RAD(5.0f)) { s->steady_h = s->h; s->steady_t = 0.0f; }
     else s->steady_t += dt;
     s->x += sinf(s->h) * v * dt;
@@ -509,7 +510,7 @@ void update_ship(ship_t *s, float dt)
             if (s->tur[i].reload[b] > 0.0f) s->tur[i].reload[b] -= dt;
         if (s->tur_state[i] != TUR_OK) continue;      /* out of action: doesn't train */
         float want = clampf(wrap_angle(s->aim_rel - c->tur[i].facing), -2.6f, 2.6f);
-        float step = c->turret_rate * dt;
+        float step = c->turret_rate * s->k_turret * dt;
         float d = want - s->tur[i].rel;
         s->tur[i].rel += clampf(d, -step, step);
     }

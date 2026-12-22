@@ -20,6 +20,18 @@ Without a NetCart plugged in, the NetCart menu says so and the other two modes p
 
 The cartridge (a 16 Kbit EEPROM) keeps three captains. Each one keeps the side, ships and map it last chose and a service record: battles, wins, losses, ships sunk, damage done and hits for every ship class sailed, and its five best battles (most damage done). CAPTAINS on the title screen picks, names, renames and deletes them and shows the record; the first time you start a mode you're asked to pick one. A finished battle goes on the record of player 1's captain (online, of this console's player); a battle you quit doesn't. A captain can be copied to a Controller Pak in player 1's controller, as one note, and loaded from one into an empty slot, to take it to another cartridge. Without a save chip (some flash carts and emulators need the save type set to EEPROM 16K), everything still works but is lost at power off.
 
+### Credits and the Shipyard
+
+Every finished battle pays the captain credits: 1000 for a win, 600 for a draw, 300 for a loss, plus up to 3000 for damage done (a whole hull of your own ship's size pays 1000), 400 for each ship sunk and 5 for each hit. Damage to ships commanded by people pays double and sinking one pays 800 more; an online battle pays half as much again on top. A battle quit from the pause screen pays nothing. The battle report shows what was paid.
+
+A new captain owns one ship of each class, and each ship keeps her own upgrades: if a captain one day owns two of a class (the campaign will bring more ships), each is upgraded separately. SHIPYARD on the title screen lists them with their ratings (100 stock); A opens a ship's yard:
+
+- **Refit (historical):** where the real ship had a later wartime refit, she can be given it, and nothing she never had: King George V as in 1945 (Type 277 and Type 274 gunnery radar, 64 pom-poms, Bofors), Belfast as in May 1945, Tartar with her Type 285 gunnery radar, Fletcher's 1943 Bofors, Prinz Eugen's and Yamato's 1945 light AA, and Yukikaze as in 1945, X turret landed for 25 mm guns and radar fitted. Ships whose fit was already their last get none. Sources in [SHIPS.md](SHIPS.md#refits). 5000 credits
+- **Crew training (game upgrade):** gunnery, loading, damage control and engineering, three levels each (1500, 3000, 6000 credits)
+- **Dockyard tiers (game upgrade, not historical):** four tiers bought in order, each a choice of fits for the way you fight: I propulsion (turbine overhaul, steering gear or a balance of both), II fire control (turret drives, rangefinders or a secondary director), III protection (added plating or subdivision against flooding), IV armament (heavy shells, capped AP or ready racks). 2000, 4000, 7000 and 10000 credits; changing a tier's fit costs it again
+
+The rating goes up with each upgrade and is shown in the Shipyard and on the single player setup. R in the Shipyard turns on **stock ships**: player 1's captain (online, the host's) then sails every ship in the battle unimproved. Online, each player's ship sails with her own captain's upgrades.
+
 ### Features
 
 - Three 100 km x 100 km seas, picked with the D-pad left/right: Open Atlantic, Archipelago and Coastal Strait; fleets start 45 km apart, out of gun range; map edges marked with posts every 4 km
@@ -100,7 +112,7 @@ Results in Ares, alpha 0.5, 10 ships in combat (measured on the N64's own clock;
 
 ## Not in yet
 
-- Credits and upgrades (each captain's save has room kept for them)
+- A campaign that unlocks more ships, and more ships for each side
 - Deck armour against bombs (a bomb is never stopped by armour yet)
 
 See [CHANGELOG.md](CHANGELOG.md) for what changed in each build.

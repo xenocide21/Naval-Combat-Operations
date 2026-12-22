@@ -44,7 +44,7 @@ static void menu_bg(const char *heading)
 
 static void centre(int y, const char *fmt, const char *s)
 {
-    char line[48];
+    char line[64];
     snprintf(line, sizeof(line), fmt, s);
     int vis = 0;                            /* skip ^NN colour codes when centring */
     for (const char *c = line; *c; c++) { if (*c == '^' && c[1] && c[2]) { c += 2; continue; } vis++; }
@@ -324,6 +324,127 @@ static void captains_input(joypad_buttons_t pr)
     }
 }
 
+
+/* ---------------------------------------------------------------- shipyard
+ * SHIPYARD (from the title): the captain's ships, each with her own
+ * upgrades and rating. A on a ship opens her yard: crew training, her real
+ * refit (where she had one) and the four dockyard tiers, paid in credits.
+ * R on the list switches stock ships (everyone sails unimproved) on or off. */
+static int yard_sel, yard_top, yrow, ych[NUM_TIERS];
+static char yard_msg[40];
+static float yard_msg_t;
+enum { YR_CREW = 0, YR_REFIT = NUM_CREW, YR_TIER = NUM_CREW + 1, YR_ROWS = NUM_CREW + 1 + NUM_TIERS };
+static const char *const CREW_NAME[NUM_CREW] = { "GUNNERY", "LOADING", "DAMAGE CONTROL", "ENGINEERING" };
+static const char *const CREW_TEXT[NUM_CREW] = { "FALL OF SHOT -8% A LEVEL", "RELOADS -5% A LEVEL",
+                                                 "REPAIRS, FIRES, PUMPS +20% A LEVEL", "ENGINE HITS COST -20% A LEVEL" };
+
+static void yard_say(const char *m) { snprintf(yard_msg, sizeof(yard_msg), "%s", m); yard_msg_t = 2.5f; }
+
+static void yard_open_ship(int k)
+{
+    yard_sel = k; yrow = 0;
+    upg_t u = owned_upg(&profiles[cur_profile].owned[k]);
+    for (int t = 0; t < NUM_TIERS; t++) ych[t] = upg_tier(u, t) ? upg_tier(u, t) : 1;
+    menu = M_YARD_SHIP;
+}
+
+static void draw_yard(void)
+{
+    const profile_t *p = &profiles[cur_profile];
+    char line[56];
+    menu_bg("SHIPYARD");
+    snprintf(line, sizeof(line), "CAPTAIN %s   CREDITS %lu", pname(p), (unsigned long)p->credits);
+    centre(56, "^01%s", line);
+    rdpq_text_printf(NULL, FONT_HUD, 24, 70, "^01SHIP                        FIT     RATING");
+    if (yard_sel < yard_top) yard_top = yard_sel;
+    if (yard_sel >= yard_top + 9) yard_top = yard_sel - 8;
+    for (int i = 0; i < 9 && yard_top + i < p->nowned; i++) {
+        int k = yard_top + i;
+        const owned_t *o = &p->owned[k];
+        upg_t u = owned_upg(o);
+        int tiers = 0; for (int t = 0; t < NUM_TIERS; t++) tiers += upg_tier(u, t) != 0;
+        rdpq_text_printf(NULL, FONT_HUD, 16, 83 + i * 11, "%s%c %-27.27s %-7s %4d", k == yard_sel ? "^01" : "",
+                         k == yard_sel ? '>' : ' ', SHIPS[o->cls].name,
+                         (u & UPG_REFIT) && has_refit[o->cls] ? "REFIT" : tiers ? "TIER" : "STOCK", upg_rating(o->cls, u));
+    }
+    snprintf(line, sizeof(line), "STOCK SHIPS FOR EVERYONE: %s", p->stock ? "^02ON" : "OFF");
+    centre(186, "%s", line);
+    footer(NULL, "UP/DN CHOOSE   A OPEN HER YARD   R STOCK SHIPS", "B BACK");
+}
+
+static void draw_yard_ship(void)
+{
+    const profile_t *p = &profiles[cur_profile];
+    const owned_t *o = &p->owned[yard_sel];
+    const shipclass_t *c = &SHIPS[o->cls];
+    upg_t u = owned_upg(o);
+    char line[64];
+    menu_bg("SHIPYARD");
+    snprintf(line, sizeof(line), "%s   RATING %d   CREDITS %lu", c->short_name, upg_rating(o->cls, u), (unsigned long)p->credits);
+    centre(56, "^01%s", line);
+    for (int r = 0; r < YR_ROWS; r++) {
+        int y = 70 + r * 11;
+        const char *hi = r == yrow ? "^01>" : " ";
+        if (r < YR_REFIT) {
+            int lv = upg_crew(u, r);
+            char cost[16] = "TRAINED";
+            if (lv < 3) snprintf(cost, sizeof(cost), "%5u CR", COST_CREW(lv + 1));
+            rdpq_text_printf(NULL, FONT_HUD, 16, y, "%s CREW %-14s %s%s%s%s  %s", hi, CREW_NAME[r],
+                             lv > 0 ? "*" : "-", lv > 1 ? "*" : "-", lv > 2 ? "*" : "-", "", cost);
+        } else if (r == YR_REFIT) {
+            if (!has_refit[o->cls]) rdpq_text_printf(NULL, FONT_HUD, 16, y, "%s REFIT  ^04NONE: HER FIT WAS HER LAST", hi);
+            else rdpq_text_printf(NULL, FONT_HUD, 16, y, "%s REFIT  %s", hi, (u & UPG_REFIT) ? "^03FITTED" : "5000 CR  (HISTORICAL)");
+        } else {
+            int t = r - YR_TIER, have = upg_tier(u, t), ch = r == yrow ? ych[t] : (have ? have : 0);
+            const char *nm = ch ? TIER_CHOICE[t][ch - 1].name : "-";
+            bool locked = t > 0 && !upg_tier(u, t - 1);
+            rdpq_text_printf(NULL, FONT_HUD, 16, y, "%s %-15s %s%-18s%s %s", hi, TIER_NAME[t],
+                             r == yrow ? "<" : " ", nm, r == yrow ? ">" : " ",
+                             locked ? "^04LOCKED" : have && have == ch ? "^03FITTED" : "");
+            if (!locked && !(have && have == ch) && r == yrow)
+                rdpq_text_printf(NULL, FONT_HUD, 262, y, "%5lu CR", (unsigned long)TIER_COST[t]);
+        }
+    }
+    /* what the chosen row does */
+    const char *what;
+    if (yrow < YR_REFIT) what = CREW_TEXT[yrow];
+    else if (yrow == YR_REFIT) what = has_refit[o->cls] ? REFIT_TEXT[o->cls] : "SHE HAD NO LATER WARTIME REFIT";
+    else what = TIER_CHOICE[yrow - YR_TIER][ych[yrow - YR_TIER] - 1].text;
+    centre(176, "^04%s", what);
+    if (yard_msg_t > 0.0f) { yard_msg_t -= 1.0f / 60.0f; centre(187, "^02%s", yard_msg); }
+    else if (yrow == YR_REFIT && has_refit[o->cls]) centre(187, "%s", REFIT[o->cls].fit);
+    else if (yrow < YR_REFIT) centre(187, "%s", "CREW TRAINING (GAME UPGRADE, NOT HISTORICAL)");
+    else if (yrow >= YR_TIER) centre(187, "%s", "DOCKYARD FIT (GAME UPGRADE, NOT HISTORICAL)");
+    footer("UP/DN CHOOSE   LEFT/RIGHT FIT   A BUY", "TIERS IN ORDER: I, II, III, IV", "B BACK");
+}
+
+static void yard_input(joypad_buttons_t pr)
+{
+    profile_t *p = &profiles[cur_profile];
+    if (menu == M_YARD) {
+        if (pr.d_up)   yard_sel = (yard_sel + p->nowned - 1) % p->nowned;
+        if (pr.d_down) yard_sel = (yard_sel + 1) % p->nowned;
+        if (pr.r) { p->stock = !p->stock; save_settings(); }
+        if (pr.a) yard_open_ship(yard_sel);
+        else if (pr.b) menu = M_MAIN;
+        return;
+    }
+    if (pr.d_up)   yrow = (yrow + YR_ROWS - 1) % YR_ROWS;
+    if (pr.d_down) yrow = (yrow + 1) % YR_ROWS;
+    if (yrow >= YR_TIER && (pr.d_left || pr.d_right)) {
+        int t = yrow - YR_TIER, n = 0;
+        while (n < MAX_TIER_CHOICES && TIER_CHOICE[t][n].name) n++;
+        ych[t] = (ych[t] - 1 + (pr.d_right ? 1 : n - 1)) % n + 1;
+    }
+    if (pr.a) {
+        const char *e = yrow < YR_REFIT ? save_buy_crew(yard_sel, yrow)
+                      : yrow == YR_REFIT ? save_buy_refit(yard_sel)
+                      : save_buy_tier(yard_sel, yrow - YR_TIER, ych[yrow - YR_TIER]);
+        yard_say(e ? e : "DONE");
+    }
+    if (pr.b) menu = M_YARD;
+}
+
 /* Going into a mode: a captain first, unless one is sailing or there's no save chip. */
 static void go_mode(int m)
 {
@@ -357,15 +478,19 @@ static void render_menu(void)
         } else {
             menu_bg(NULL);
         }
-        static const char *ITEM[4] = { "SINGLE PLAYER", "SPLIT SCREEN", "NETCART", "CAPTAINS" };
-        gfx_panel(92, 98, 228, 159);
-        for (int i = 0; i < 4; i++) {
+        static const char *ITEM[5] = { "SINGLE PLAYER", "SPLIT SCREEN", "NETCART", "SHIPYARD", "CAPTAINS" };
+        gfx_panel(92, 98, 228, 172);
+        for (int i = 0; i < 5; i++) {
             snprintf(line, sizeof(line), menu_sel == i ? "> %s <" : "%s", ITEM[i]);
             centre(113 + i * 13, menu_sel == i ? "^01%s" : "%s", line);
         }
-        if (cur_profile >= 0) { snprintf(line, sizeof(line), "CAPTAIN %s", pname(&profiles[cur_profile])); centre(172, "^04%s", line); }
-        if (menu_sel == 2 && !net_present()) centre(184, "^02%s", "NO NETCART CONNECTED");
-        else draw_menu_message(184);
+        if (cur_profile >= 0) {
+            snprintf(line, sizeof(line), "CAPTAIN %s   %lu CREDITS", pname(&profiles[cur_profile]), (unsigned long)profiles[cur_profile].credits);
+            centre(184, "^04%s", line);
+        }
+        if (menu_sel == 2 && !net_present()) centre(196, "^02%s", "NO NETCART CONNECTED");
+        else if (menu_sel == 3 && !save_chip()) centre(196, "^02%s", "NO SAVE CHIP: NO SHIPYARD");
+        else draw_menu_message(196);
         gfx_panel(78, 216, 242, 234);
         centre(228, "%s", "UP/DN CHOOSE   A SELECT");
         break;
@@ -373,7 +498,12 @@ static void render_menu(void)
     case M_SINGLE:
         menu_bg("SINGLE PLAYER");
         map_line(54, true);
-        centre(64, "SIDE < %s >", p1_side ? "AXIS" : "ALLIES");
+        if (cur_profile >= 0) {
+            snprintf(line, sizeof(line), "SIDE < %s >   %s %d", p1_side ? "AXIS" : "ALLIES",
+                     profiles[cur_profile].stock ? "STOCK SHIPS, RATING" : "RATING",
+                     profiles[cur_profile].stock ? 100 : upg_rating(player_class[0], save_upg_of(player_class[0])));
+            centre(64, "%s", line);
+        } else centre(64, "SIDE < %s >", p1_side ? "AXIS" : "ALLIES");
         ship_line(74, player_class[0], true);
         draw_controls_panel(85, 84);
         rdpq_set_mode_standard();
@@ -477,6 +607,8 @@ static void render_menu(void)
     case M_NAME:     draw_name(); break;
     case M_RECORDS:  draw_records(); break;
     case M_PAK_LIST: draw_pak_list(); break;
+    case M_YARD:     if (cur_profile >= 0) draw_yard(); break;
+    case M_YARD_SHIP: if (cur_profile >= 0) draw_yard_ship(); break;
     case M_NC_SETUP: {
         menu_bg("BATTLE SETUP");
         bool host = net_role == NET_HOST;
@@ -537,6 +669,7 @@ static void start_cmd(int cmd, uint32_t a0)
 static void start_single(void)
 {
     save_settings();
+    save_load_upgrades();
     joined[0] = true;
     for (int p = 1; p < MAX_PLAYERS; p++) joined[p] = false;
     new_game(1);
@@ -574,17 +707,22 @@ void menu_update(void)
     }
     switch (menu) {
     case M_MAIN:
-        if (pr.d_up)   menu_sel = (menu_sel + 3) % 4;
-        if (pr.d_down) menu_sel = (menu_sel + 1) % 4;
+        if (pr.d_up)   menu_sel = (menu_sel + 4) % 5;
+        if (pr.d_down) menu_sel = (menu_sel + 1) % 5;
         if (pr.a || pr.start) {
             if (menu_sel == 0) go_mode(M_SINGLE);
             else if (menu_sel == 1) go_mode(M_SPLIT);
             else if (menu_sel == 2) { go_mode(M_NC); nc_sel = 0; }
+            else if (menu_sel == 3) { if (save_chip()) { yard_top = 0; go_mode(M_YARD); } }
             else { menu = M_CAPTAINS; after_capt = -1; capt_sel = cur_profile >= 0 ? cur_profile : 0; }
         }
         break;
     case M_CAPTAINS: case M_CAPT_ACT: case M_NAME: case M_RECORDS: case M_PAK_LIST:
         captains_input(pr);
+        break;
+    case M_YARD: case M_YARD_SHIP:
+        if (cur_profile < 0 || profiles[cur_profile].nowned == 0) menu = M_MAIN;
+        else yard_input(pr);
         break;
     case M_SINGLE:
         if (pr.d_left)  set_map(g_map_index - 1);
@@ -612,7 +750,7 @@ void menu_update(void)
         if (pr.b) { save_settings(); menu = M_MAIN; }
         else if (pr.start) {
             if (n < 2) net_message("NEED 2 OR MORE PLAYERS");
-            else { save_settings(); new_game(1); }
+            else { save_settings(); save_load_upgrades(); new_game(1); }
         }
         break;
     }
@@ -687,7 +825,7 @@ void menu_update(void)
             for (int p = 1; p < MAX_PLAYERS; p++) join |= joypad_get_buttons_pressed((joypad_port_t)p).start;
         if (pr.b) sfx_ui(UI_BACK);
         else if (pr.a || pr.start || join) sfx_ui(UI_SELECT);
-        else if (pr.d_up || pr.d_down || pr.d_left || pr.d_right || ((menu == M_SINGLE || menu == M_SPLIT) && pr.r)) sfx_ui(UI_MOVE);
+        else if (pr.d_up || pr.d_down || pr.d_left || pr.d_right || ((menu == M_SINGLE || menu == M_SPLIT || menu == M_YARD) && pr.r)) sfx_ui(UI_MOVE);
     }
     if (shipsel_is_open()) return;          /* it draws from its next frame */
     if (game_state == ST_TITLE) render_menu();

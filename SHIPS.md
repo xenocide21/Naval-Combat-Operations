@@ -274,6 +274,39 @@ How the game uses the figures:
 - **Sweep:** the scope's trace turns once every 6 seconds of real time (1.5 s in game), about 10 rpm. This is a game figure.
 - **Sources:** all from Wikipedia. NavWeaps' radar pages could not be read. Several articles were long and only partly read, so "none" means none was named in what was read. Dates conflict for King George V's Type 271 ("Early 1941" in her refit table, "by September 1941" in the Type 271 article), so she gets only the Type 284 named in the battle.
 
+## Refits
+
+A ship can be given her real later wartime refit in the Shipyard (see the README). Each refit changes only what the sources say changed from her "Fit"; nothing is added that she never had. A ship with no refit listed had none in the sources read, or her fit is already her last wartime one (Iowa, Baltimore, Essex, Ark Royal, Upholder, Bismarck, Z1, Graf Zeppelin, U-47, Akagi, I-58), or the change was a rebuild the game can't show (Mogami's 1943 conversion to an aircraft cruiser). Gato's later fits were not examined.
+
+| Ship | Refit fit | What changes | Source |
+|---|---|---|---|
+| USS Fletcher | After her overhaul, Sep 1943 | Light AA: 10 x 40 mm Bofors (5 twin), 7 x 20 mm Oerlikon | Fletcher-class article: the class standard from mid-1943; her own article: Stateside overhaul 19 Jun - 27 Sep 1943. The 1945 anti-kamikaze refit (14 x 40 mm) was on "some ships" only, so not used |
+| HMS King George V | British Pacific Fleet, 1945 | Type 277 surface radar (20.4 km), Type 274 for the main battery; 64 x 2-pdr pom-pom, 10 x 40 mm Bofors, 24 x 20 mm single and 6 twin Oerlikon; the UP rocket mounts gone | KGV-class article, refit table (Chesneau): Dec 1941, late 1943, Feb-Jul 1944 and 1945 changes, added up; the infobox gives 64 pom-poms. Type 277 article: 1-11 nmi |
+| HMS Belfast | Refitted for the Pacific, May 1945 | Type 277 and Type 274; 36 x 2-pdr pom-pom (2 eight-gun, 4 quad, 4 single), 14 x 20 mm; the two aftmost 4-inch mounts removed | Belfast article, refit of Jul 1944 - Apr 1945 (Watton, Wingate). The 5 Bofors added at Sydney in Aug 1945 came after the war's end and are not used |
+| HMS Tartar | Home Fleet, autumn 1941 | Type 285 gunnery radar on her director | Tartar article: fitted Sep-Oct 1941. Her Nov 1944 - Feb 1945 refit's details were not found |
+| Prinz Eugen | Baltic, 1945 | 20 x 4 cm Flak 28 (Bofors), 18 x 2 cm, in place of her 3.7 cm guns | Admiral Hipper-class article (Gröner): 3.7 cm replaced by 4 cm in 1944, 20 x 4 cm and 18 x 2 cm by 1945. No radar change found |
+| Yamato | Operation Ten-Go, 7 Apr 1945 | 162 x 25 mm, 4 x 13.2 mm | Yamato article's infobox (1945). Its text gives 162 already after the 1944 refits; the game's Oct 1944 figure (about 98) stays flagged as unconfirmed above |
+| Yukikaze | Operation Ten-Go, Apr 1945 | X turret (the superfiring aft mount) landed for 25 mm mounts: 4 x 12.7 cm; 28 x 25 mm (4 triple, 1 twin, 14 single), 4 x 13.2 mm; Type 22 radar | Kagero-class article (Stille): X turret removed 1943-44, late-1944 additions; her infobox: up to 28 x 25 mm; radar by 1943 (she led by radar in July 1943) |
+
+Game figures for the refits: a gunnery radar (Type 274, Type 285) tightens the main battery's fall of shot by 10%; light AA is counted with the same rates and ranges as every other ship's (see "Secondary battery, AA and torpedoes"). The radar range of Type 22 is the game's 25 km, as for Yamato.
+
+### Game upgrades (not historical)
+
+Crew training and the dockyard tiers are game inventions, for building up a ship over a career; they are marked as game upgrades in the Shipyard. Their figures:
+
+| Upgrade | Effect, each level or fit |
+|---|---|
+| Crew gunnery (3 levels) | Main and secondary dispersion -8% a level |
+| Crew loading | Main and secondary reload -5% a level |
+| Crew damage control | Turret repairs, fire fighting, pumping and steering repairs 20% faster a level |
+| Crew engineering | Speed lost to an engine hit -20% a level |
+| I Turbine overhaul / Steering gear / Balanced refit | Top speed +6% / turning circle -15% / +3% and -7% |
+| II Turret drives / Rangefinders / Secondary director | Turret training +30% / main dispersion -10% / secondary reload -15% |
+| III Added plating / Subdivision | All damage taken -8% / flooding damage -35% |
+| IV Heavy shells / Capped AP / Ready racks | Main battery damage +10% / penetration +12% / main reload -8% |
+
+Rating: 100 stock, +15 for the refit, +4 a crew level, +8, +12, +16 and +20 for tiers I to IV (at most 219).
+
 ## Carriers and aircraft
 
 Each carrier has her real air group on the date in her Fit column, in squadrons of fighters, dive bombers and torpedo bombers. A squadron flies in flights of up to 12 planes (a game figure); each flight is one unit in the simulation that loses its planes one at a time.

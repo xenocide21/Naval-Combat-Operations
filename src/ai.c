@@ -204,7 +204,7 @@ static float clearance(const ship_t *s, float h, float ahead)
     float margin = s->c->beam * 0.5f + 8.0f;
     float lim = MAP_HALF - 60.0f;
     float v = fmaxf(ship_speed_ups(s), 2.0f);
-    float turn = STEP / s->c->turn_radius;        /* heading change per step at full rudder */
+    float turn = STEP / (s->c->turn_radius * s->k_turn);        /* heading change per step at full rudder */
     float x = s->x, z = s->z, room = FAR;
     float hl = s->c->length * 0.5f;
     /* the heading turns by a fixed step until it reaches h: rotate the

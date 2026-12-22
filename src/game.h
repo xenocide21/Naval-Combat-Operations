@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+typedef uint32_t upg_t;   /* a ship's upgrades (see class_fit below) */
+
 /*
  * Naval Combat Operations - shared game types.
  *
@@ -206,6 +208,9 @@ typedef struct {
     rgb_t hull, deck, superstructure, turret;
     bool  dazzle;                 /* Bismarck's 1941 black and white bands */
     /* ---- game values, worked out from the figures by ships_init() ---- */
+    uint8_t idx;                  /* her index in SHIPS[] (and REFIT[]) */
+    bool  refit;                  /* this is her refitted fit (REFIT[]), not the one in SHIPS[] */
+    float fc;                     /* main battery dispersion factor from her fire control (1 = as at `fit`) */
     float length, beam;           /* units */
     float hp;
     float turret_rate;            /* radians/s, game time */
@@ -245,6 +250,8 @@ typedef struct {
     uint8_t planes_lost, planes_down;   /* her aircraft lost; enemy aircraft her guns and fighters shot down */
     float dealt, taken;            /* damage done to enemies, and taken */
     uint8_t kills;                 /* enemy ships sunk (the last ship to hit her) */
+    float dealt_h;                 /* of dealt, to ships commanded by people (credits pay more for it) */
+    uint8_t kills_h;               /* of kills, ships commanded by people */
 } battle_stats_t;
 
 /* A computer-controlled ship's state (src/ai.c). */
@@ -362,9 +369,46 @@ typedef struct {
     uint8_t order;
     /* AA: damage her guns have done toward the next plane down, per enemy flight */
     float aa_t;                         /* seconds to her next AA check */
+    /* her crew's training (upgrades): gunnery, loading, damage control,
+     * engineering, 0-3 each, as factors (1 = untrained, as every ship was before) */
+    upg_t upg;
+    float k_disp, k_reload, k_repair, k_engine;
+    /* and the dockyard tiers' (1 = none) */
+    float k_rf, k_main_reload, k_sec_reload, k_turret, k_speed, k_turn, k_dmg, k_pen, k_taken, k_flood;
 } ship_t;
 
 extern shipclass_t SHIPS[NUM_CLASSES];
+/* Each class's real later refit, where she had one (has_refit): a copy of
+ * SHIPS[] with the refit applied (ships.c; sources in SHIPS.md). */
+extern shipclass_t REFIT[NUM_CLASSES];
+extern bool has_refit[NUM_CLASSES];
+extern const char *const REFIT_TEXT[NUM_CLASSES];   /* what the refit changed, for the menus */
+
+/* Upgrades of one ship, as saved and sent online (24 bits):
+ *   bits 0-7   crew training, 2 bits a track (gunnery, loading, damage control, engineering), levels 0-3
+ *   bit  8     her real refit (REFIT[]), where she had one
+ *   bits 9-16  the dockyard tiers, 2 bits each: 0 = none, else the choice taken (1-3)
+ * Crew training and the tiers are game inventions; the refit is history (SHIPS.md). */
+enum { CREW_GUN, CREW_LOAD, CREW_DC, CREW_ENG, NUM_CREW };
+enum { TIER_PROP, TIER_FIRE, TIER_PROT, TIER_ARM, NUM_TIERS };   /* bought in this order */
+#define UPG_REFIT 0x100u
+#define UPG_BITS  0xFFFFFFu
+static inline int upg_crew(upg_t u, int track) { return (int)((u >> (track * 2)) & 3u); }
+static inline upg_t upg_set_crew(upg_t u, int track, int lv) { return (u & ~(3u << (track * 2))) | ((upg_t)(lv & 3) << (track * 2)); }
+static inline int upg_tier(upg_t u, int tier) { return (int)((u >> (9 + tier * 2)) & 3u); }
+static inline upg_t upg_set_tier(upg_t u, int tier, int ch) { return (u & ~(3u << (9 + tier * 2))) | ((upg_t)(ch & 3) << (9 + tier * 2)); }
+/* The dockyard: four tiers, each a choice of two or three fits for the
+ * captain's way of fighting. Game inventions, not history (README, SHIPS.md). */
+#define MAX_TIER_CHOICES 3
+typedef struct {
+    const char *name, *text;
+} tier_choice_t;
+extern const char *const TIER_NAME[NUM_TIERS];
+extern const tier_choice_t TIER_CHOICE[NUM_TIERS][MAX_TIER_CHOICES];
+extern const uint32_t TIER_COST[NUM_TIERS];
+/* A ship's rating, from her refit, crew and dockyard tiers: 100 when stock. */
+int upg_rating(int cls, upg_t u);
+static inline const shipclass_t *class_fit(int cls, upg_t u) { return ((u & UPG_REFIT) && has_refit[cls]) ? &REFIT[cls] : &SHIPS[cls]; }
 #define CLASS_OF(nation, type) (&SHIPS[(nation) * NUM_TYPES + (type)])
 void ships_init(void);
 extern const char *const NATION_NAME[NUM_NATIONS];

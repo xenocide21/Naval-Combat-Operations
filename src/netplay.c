@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "netplay.h"
+#include "save.h"
 #include "sim.h"
 #include "menu.h"
 #include "hud.h"
@@ -31,6 +32,7 @@ enum { PK_START = 'G', PK_CMD = 'C', PK_PICK = 'P', PK_SETUP = 'U',
        PK_STATE = 'S', PK_SHOTS = 'F', PK_TORPS = 'T', PK_DCS = 'D', PK_LOBBY = 'L', PK_AIR = 'A' };
 
 int setup_class[NET_MAX_NODES];
+static upg_t setup_upg[NET_MAX_NODES];   /* the upgrades of each seat's picked ship (host) */
 unsigned setup_conf;
 bool setup_mine_conf;
 uint8_t setup_round;
@@ -55,6 +57,8 @@ static void pk_f32(pk_t *p, float f) { uint32_t u; memcpy(&u, &f, 4); pk_u16(p, 
 typedef struct { const uint8_t *b; int n, i; } rd_t;
 static unsigned rd_u8(rd_t *r) { return r->i < r->n ? r->b[r->i++] : 0; }
 static unsigned rd_u16(rd_t *r) { unsigned h = rd_u8(r); return (h << 8) | rd_u8(r); }
+static void pk_u24(pk_t *p, unsigned v) { pk_u8(p, v >> 16); pk_u16(p, v & 0xFFFF); }
+static unsigned rd_u24(rd_t *r) { unsigned h = rd_u8(r); return (h << 16) | rd_u16(r); }
 static float rd_f32(rd_t *r) { uint32_t u = (uint32_t)rd_u16(r) << 16; u |= rd_u16(r); float f; memcpy(&f, &u, 4); return f; }
 
 void net_message(const char *m) { snprintf(net_msg, sizeof(net_msg), "%s", m); net_msg_timer = 4.0f; sfx_ui(UI_ALERT); }
@@ -229,9 +233,17 @@ void net_host_start(void)
         human[(n & 1) * per_team + (n >> 1)] = c;
     }
     plan_fleets(per_team, human);
+    /* each person's ship sails with her upgrades, unless the host chose stock ships */
+    setup_upg[my_node] = save_upg_of(setup_class[my_node]);
+    save_load_upgrades();                           /* the host captain's stock choice */
+    memset(fleet_upg, 0, sizeof(fleet_upg));
+    for (int n = 0; n < NET_MAX_NODES; n++) {
+        int idx = (n & 1) * per_team + (n >> 1);
+        if ((peers & (1u << n)) && !stock_ships && human[idx] == setup_class[n]) fleet_upg[idx] = setup_upg[n] & UPG_BITS;
+    }
     pk_t p = { .n = 0 };
     pk_u8(&p, PK_START); pk_u8(&p, NET_VERSION); pk_u8(&p, per_team); pk_u8(&p, peers); pk_u8(&p, g_map_index);
-    for (int i = 0; i < per_team * 2; i++) pk_u8(&p, fleet_class[i]);
+    for (int i = 0; i < per_team * 2; i++) { pk_u8(&p, fleet_class[i]); pk_u24(&p, fleet_upg[i]); }
     net_send(NET_BROADCAST, p.b, p.n);
     new_game_net(per_team, peers);
 }
@@ -413,6 +425,7 @@ static void net_send_state(void)
             pk_u8(&p, st->torps); pk_u8(&p, st->torp_hits);
             pk_u8(&p, st->dcs); pk_u8(&p, st->dc_hits);
             pk_u8(&p, st->bombs); pk_u8(&p, st->bomb_hits); pk_u8(&p, st->planes_lost); pk_u8(&p, st->planes_down);
+            pk_f32(&p, st->dealt_h); pk_u8(&p, st->kills_h);
         }
     }
     net_send(NET_BROADCAST, p.b, p.n);
@@ -526,6 +539,7 @@ static void net_client_apply_state(rd_t *r)
             st->torps = (uint8_t)rd_u8(r); st->torp_hits = (uint8_t)rd_u8(r);
             st->dcs = (uint8_t)rd_u8(r); st->dc_hits = (uint8_t)rd_u8(r);
             st->bombs = (uint8_t)rd_u8(r); st->bomb_hits = (uint8_t)rd_u8(r); st->planes_lost = (uint8_t)rd_u8(r); st->planes_down = (uint8_t)rd_u8(r);
+            st->dealt_h = rd_f32(r); st->kills_h = (uint8_t)rd_u8(r);
         }
     }
     if (gs == ST_OVER && game_state == ST_PLAY) { game_state = ST_OVER; winner = win; }
@@ -547,6 +561,7 @@ static void net_poll(void)
                 for (unsigned i = 0; i < per_team * 2; i++) {
                     unsigned c = rd_u8(&r);
                     fleet_class[i] = (c < NUM_CLASSES && SHIPS[c].playable) ? (int)c : 0;
+                    fleet_upg[i] = rd_u24(&r) & UPG_BITS;
                 }
                 new_game_net((int)per_team, peers);
             }
@@ -554,8 +569,11 @@ static void net_poll(void)
         case PK_PICK:                           /* a guest's ship choice in battle setup */
             if (net_role == NET_HOST && src < NET_MAX_NODES) {
                 unsigned c = rd_u8(&r), conf = rd_u8(&r), round = rd_u8(&r);
-                if (c < NUM_CLASSES && SHIPS[c].playable && SIDE_OF_NATION(SHIPS[c].nation) == (src & 1))
+                upg_t u = rd_u24(&r) & UPG_BITS;
+                if (c < NUM_CLASSES && SHIPS[c].playable && SIDE_OF_NATION(SHIPS[c].nation) == (src & 1)) {
                     setup_class[src] = (int)c;
+                    setup_upg[src] = u;
+                }
                 if (conf && round == setup_round) setup_conf |= 1u << src;
                 else setup_conf &= ~(1u << src);
             }
@@ -667,6 +685,7 @@ static void setup_traffic(float dt)
     pk_t p = { .n = 0 };
     if (net_role == NET_CLIENT) {
         pk_u8(&p, PK_PICK); pk_u8(&p, setup_class[my_node]); pk_u8(&p, setup_mine_conf); pk_u8(&p, setup_round);
+        pk_u24(&p, save_upg_of(setup_class[my_node]));
         net_send(host_node, p.b, p.n);
     } else {
         unsigned peers = net_peers();

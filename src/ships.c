@@ -476,12 +476,110 @@ shipclass_t SHIPS[NUM_CLASSES] = {
     },
 };
 
+/* ---------------------------------------------------------------- refits
+ * Each class's real later refit, where she had one: what changed from her
+ * `fit` (radar, light AA, gunnery radar, and anything removed to make room),
+ * and nothing she never had. Sources in SHIPS.md ("Refits"). A ship that was
+ * sunk, never finished, or whose fit is already her last wartime one has none. */
+shipclass_t REFIT[NUM_CLASSES];
+bool has_refit[NUM_CLASSES];
+const char *const REFIT_TEXT[NUM_CLASSES] = {
+    [NAT_US * 5 + TYPE_DD] = "10 X 40 MM BOFORS, 7 X 20 MM",
+    [NAT_UK * 5 + TYPE_BB] = "TYPE 274 + 277 RADAR, 64 POM-POMS, 10 BOFORS",
+    [NAT_UK * 5 + TYPE_CR] = "TYPE 274 + 277 RADAR, 36 POM-POMS, AFT 4-IN OFF",
+    [NAT_UK * 5 + TYPE_DD] = "TYPE 285 GUNNERY RADAR",
+    [NAT_DE * 5 + TYPE_CR] = "20 X 4 CM FLAK 28 (BOFORS), 18 X 2 CM",
+    [NAT_JP * 5 + TYPE_BB] = "162 X 25 MM, 4 X 13.2 MM",
+    [NAT_JP * 5 + TYPE_DD] = "TYPE 22 RADAR, 28 X 25 MM; X TURRET REMOVED",
+};
+
+/* fire control: a gunnery radar tightens the fall of shot 10% (a game figure) */
+#define FC_RADAR 0.9f
+
+static void set_aa(shipclass_t *c, aagroup_t a0, aagroup_t a1, aagroup_t a2, aagroup_t a3)
+{
+    c->aa[0] = a0; c->aa[1] = a1; c->aa[2] = a2; c->aa[3] = a3;
+}
+static const aagroup_t NO_AA = { 0 };
+
+static void drop_turret(shipclass_t *c, int t, const char *letters)
+{
+    for (int i = t; i + 1 < c->nturrets; i++) c->tur[i] = c->tur[i + 1];
+    c->nturrets--;
+    c->turret_letters = letters;
+}
+
+static void drop_sec_def(shipclass_t *c, int d)
+{
+    for (int i = d; i + 1 < c->nsec_defs; i++) c->sec_def[i] = c->sec_def[i + 1];
+    c->nsec_defs--;
+}
+
+static void make_refits(void)
+{
+    for (int i = 0; i < NUM_CLASSES; i++) { REFIT[i] = SHIPS[i]; REFIT[i].refit = true; }
+    shipclass_t *c;
+
+    /* Fletcher: the class's mid-1943 light AA, after her Stateside overhaul
+     * (19 June - 27 September 1943) */
+    c = &REFIT[NAT_US * 5 + TYPE_DD]; has_refit[NAT_US * 5 + TYPE_DD] = true;
+    c->fit = "After her Stateside overhaul, September 1943";
+    set_aa(c, (aagroup_t)AAG(10, 2, 40.0f, "40 mm Bofors"), (aagroup_t)AAG(7, 1, 20.0f, "20 mm Oerlikon"), NO_AA, NO_AA);
+
+    /* King George V: her refits to 1945 (Liverpool, February-July 1944, and 1945) */
+    c = &REFIT[NAT_UK * 5 + TYPE_BB]; has_refit[NAT_UK * 5 + TYPE_BB] = true;
+    c->fit = "British Pacific Fleet, 1945";
+    c->radar = "TYPE 277"; c->radar_km = 20.4f; c->fc = FC_RADAR;          /* Type 274 for the main battery */
+    set_aa(c, (aagroup_t)AAG(64, 8, 40.0f, "2-pdr pom-pom"), (aagroup_t)AAG(10, 4, 40.0f, "40 mm Bofors"),
+           (aagroup_t)AAG(24, 1, 20.0f, "20 mm Oerlikon"), (aagroup_t)AAG(12, 2, 20.0f, "20 mm Oerlikon twin"));
+
+    /* Belfast: her refit of July 1944 - April 1945, as in May 1945 */
+    c = &REFIT[NAT_UK * 5 + TYPE_CR]; has_refit[NAT_UK * 5 + TYPE_CR] = true;
+    c->fit = "Refitted for the Pacific, May 1945";
+    c->radar = "TYPE 277"; c->radar_km = 20.4f; c->fc = FC_RADAR;          /* Type 274 */
+    drop_sec_def(c, 2);                                                     /* the two aftmost 4-inch mounts */
+    set_aa(c, (aagroup_t)AAG(36, 4, 40.0f, "2-pdr pom-pom"), (aagroup_t)AAG(14, 1, 20.0f, "20 mm Oerlikon"), NO_AA, NO_AA);
+
+    /* Tartar: the Type 285 gunnery radar on her director, autumn 1941 */
+    c = &REFIT[NAT_UK * 5 + TYPE_DD]; has_refit[NAT_UK * 5 + TYPE_DD] = true;
+    c->fit = "Home Fleet, autumn 1941 (Type 285 fitted)";
+    c->fc = FC_RADAR;
+
+    /* Prinz Eugen: her light AA by 1945 */
+    c = &REFIT[NAT_DE * 5 + TYPE_CR]; has_refit[NAT_DE * 5 + TYPE_CR] = true;
+    c->fit = "Baltic, 1945";
+    set_aa(c, (aagroup_t)AAG(20, 2, 40.0f, "40 mm Bofors (4 cm Flak 28)"), (aagroup_t)AAG(18, 1, 20.0f, "2 cm C/30"), NO_AA, NO_AA);
+
+    /* Yamato: as in 1945 */
+    c = &REFIT[NAT_JP * 5 + TYPE_BB]; has_refit[NAT_JP * 5 + TYPE_BB] = true;
+    c->fit = "Operation Ten-Go, 7 April 1945";
+    set_aa(c, (aagroup_t)AAG(162, 0, 25.0f, "25 mm Type 96"), (aagroup_t)AAG(4, 1, 13.2f, "13.2 mm Type 93"), NO_AA, NO_AA);
+
+    /* Yukikaze: the superfiring X turret landed for 25 mm mounts (1943-44),
+     * radar, and the late-1944 additions */
+    c = &REFIT[NAT_JP * 5 + TYPE_DD]; has_refit[NAT_JP * 5 + TYPE_DD] = true;
+    c->fit = "Operation Ten-Go, April 1945";
+    c->guns = "4 x 12.7 cm/50 Type 3";
+    c->radar = "TYPE 22"; c->radar_km = 25.0f;
+    drop_turret(c, 1, "13");
+    set_aa(c, (aagroup_t)AAG(28, 0, 25.0f, "25 mm Type 96"), (aagroup_t)AAG(4, 1, 13.2f, "13.2 mm Type 93"), NO_AA, NO_AA);
+}
+
+static void derive(shipclass_t *c, int i);
+
 /* Game values from the real figures. Time runs 4x, so reloads and turret
  * training take a quarter as long in game seconds. */
 void ships_init(void)
 {
-    for (int i = 0; i < NUM_CLASSES; i++) {
-        shipclass_t *c = &SHIPS[i];
+    for (int i = 0; i < NUM_CLASSES; i++) SHIPS[i].fc = 1.0f;
+    make_refits();
+    for (int i = 0; i < NUM_CLASSES; i++) { derive(&SHIPS[i], i); derive(&REFIT[i], i); }
+}
+
+static void derive(shipclass_t *c, int i)
+{
+    {
+        c->idx = (uint8_t)i;
         c->length = c->length_m * 0.1f;
         c->beam = c->beam_m * 0.1f;
         c->hp = c->disp_t / 340.0f;                         /* KGV about 124, Fletcher about 9 */

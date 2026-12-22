@@ -12,6 +12,7 @@
 #include "render.h"
 #include "sim.h"
 #include "netplay.h"
+#include "save.h"
 #include "perf.h"
 #include "damage.h"
 #include "torpedo.h"
@@ -484,6 +485,12 @@ static void draw_battle_report(void)
             y += 10;
         }
         y += 4;
+    }
+    if (last_payout >= 0 && cur_profile >= 0) {
+        char line[48];
+        snprintf(line, sizeof(line), "CAPTAIN %.10s: +%d CREDITS (%lu)", profiles[cur_profile].name, last_payout,
+                 (unsigned long)profiles[cur_profile].credits);
+        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(line) * 3, 214, "^01%s", line);
     }
     const char *next = net_role == NET_CLIENT ? "WAITING FOR THE HOST" :
                        net_role == NET_HOST ? "PRESS START: BATTLE SETUP" : "PRESS START: MENU";

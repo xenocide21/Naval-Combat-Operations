@@ -2,12 +2,19 @@
 
 ## Unreleased
 
+- Credits and the Shipyard:
+  - Credits for every finished battle: the result (1000 / 600 / 300), damage done for the size of your ship (up to 3000), 400 a ship sunk, 5 a hit. Ships commanded by people pay double for damage and 800 more for a sinking; online battles pay half as much again. Shown on the battle report and the title screen
+  - Each captain owns ships, one of each class to start, and each ship keeps her own upgrades (up to 24 ships a captain; captains saved before this get their ships on loading)
+  - SHIPYARD on the title screen: each ship's rating, and her yard: the real later refit where she had one (KGV and Belfast 1945, Tartar's Type 285, Fletcher 1943, Prinz Eugen and Yamato 1945, Yukikaze 1945 with X turret landed), crew training on four tracks, and four dockyard tiers of two or three choices. Crew training and the tiers are game upgrades and are marked so; the refits are sourced in SHIPS.md
+  - Stock ships: a switch in the Shipyard that sails everyone unimproved (player 1's or the host's captain decides)
+  - Online: a guest's pick carries the upgrades of the ship picked, and the host's START carries every ship's; the end-of-battle state carries damage and sinkings against people's ships. NET_VERSION 11
+  - A stock ship fights exactly as before: the SIMCHECK hashes match the previous build. aisim takes `-U HEX` for the Allied ships' upgrades: fully upgraded, KGV beat Bismarck 31 times in 40 against 22 stock
 - Sides: player 1 now picks Allies or Axis (R on the single player and split-screen setup), so one player can sail every ship. In split screen, player 3 sails with player 1 and players 2 and 4 take the other side. Switching sides swaps every player's ship for its counterpart on the other side. Online games keep their fixed seats (odd seats Axis)
 - Saves, on a 16 Kbit cartridge EEPROM:
   - Three captains, each named on a letter grid. Each keeps the side, ships and map it last chose, and a service record: per ship class, battles, wins, losses, ships sunk, damage done (as the battle report counts it) and hits out of rounds fired; and the five best battles by damage done
   - CAPTAINS on the title screen: pick (SAIL AS THIS CAPTAIN), see the SERVICE RECORD (totals, most-sailed ship, best battles, then a page per eight classes sailed), RENAME, COPY TO CONTROLLER PAK, DELETE. An empty slot offers NEW CAPTAIN or LOAD FROM CONTROLLER PAK. The title shows the captain sailing; starting a mode with none asks for one
   - Recorded when a battle ends, for player 1 (online, this console's player). A battle quit from the pause screen isn't recorded
-  - The EEPROM is written in the background, and only the 8-byte blocks that changed. Each captain has a checksum; one that fails it reads as an empty slot. 116 bytes per captain are kept for credits and upgrades
+  - The EEPROM is written in the background, and only the 8-byte blocks that changed. Each captain has a checksum; one that fails it reads as an empty slot. 116 bytes per captain were kept for credits and upgrades
   - Controller Pak: a captain is one note (`NCO <NAME>`) in player 1's controller, so it can be taken to another cartridge
   - With no save chip, captains last until power off. The ROM header asks for EEPROM 16K, so flash carts and emulators that read it set it up
   - The game reads the EEPROM itself with the standard 8-byte read: libdragon's own read asks for a ninth (status) byte, which mupen64plus answers with nothing, so every save read back empty there

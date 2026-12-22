@@ -71,6 +71,10 @@ extern int player_ship[MAX_PLAYERS];    /* ship each player commands */
 extern bool joined[MAX_PLAYERS];
 extern int player_class[MAX_PLAYERS];   /* each player's ship pick */
 extern int fleet_class[MAX_SHIPS];
+extern upg_t fleet_upg[MAX_SHIPS];      /* each ship's upgrades (game.h), 0 = stock */
+extern upg_t player_upg[MAX_PLAYERS];   /* the upgrades of the ship each player sails */
+extern bool stock_ships;                   /* P1 (or the online host) chose stock ships for everyone */
+void ship_set_upg(ship_t *s, upg_t u);
 
 int next_class(int side, int cls, int dir);
 /* Which side player 1 sails for (0 Allies, 1 Axis), in single player and

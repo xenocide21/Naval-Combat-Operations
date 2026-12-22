@@ -78,7 +78,7 @@ static float depth_wanted(const ship_t *s)
 float ship_top_knots(const ship_t *s)
 {
     const shipclass_t *c = s->c;
-    if (!is_sub(s) || !ship_submerged(s)) return c->max_knots;
+    if (!is_sub(s) || !ship_submerged(s)) return c->max_knots * s->k_speed;
     return s->battery > 0.0f ? c->sub_knots : 0.0f;
 }
 

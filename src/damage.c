@@ -109,15 +109,19 @@ static void take_damage(int ti, float dmg, int section)
 {
     ship_t *t = &ships[ti];
     if (t->sinking || dmg <= 0.0f) return;
+    dmg *= t->k_taken;                               /* dockyard plating */
     if (dmg > t->hp) dmg = t->hp;
     t->hp -= dmg;
     t->sect_dmg[section] += dmg;
     t->st.taken += dmg;
     int by = t->last_hit_by;
-    if (by >= 0 && by < num_ships) ships[by].st.dealt += dmg;
+    if (by >= 0 && by < num_ships) {
+        ships[by].st.dealt += dmg;
+        if (!t->ai) ships[by].st.dealt_h += dmg;    /* a person's ship */
+    }
     if (t->hp <= 0.0f) {
         t->hp = 0.0f; t->sinking = true; t->sink_t = 0.0f;
-        if (by >= 0 && by < num_ships) ships[by].st.kills++;
+        if (by >= 0 && by < num_ships) { ships[by].st.kills++; if (!t->ai) ships[by].st.kills_h++; }
         damage_event(ti, EV_SUNK, 0);
     }
 }
@@ -163,7 +167,7 @@ void damage_hit(int ti, const shell_t *sh, float lz)
         break;
     }
     if (pen && section == HS_MID && frand() < 0.3f * k && t->speed_max > 0.41f) {
-        t->speed_max = fmaxf(t->speed_max - 0.15f, 0.4f);
+        t->speed_max = fmaxf(t->speed_max - 0.15f * t->k_engine, 0.4f);   /* engineering training */
         damage_event(ti, EV_ENGINE, (int)(t->speed_max * 100.0f + 0.5f));
     }
     if (pen && section == HS_STERN && frand() < 0.25f * k && t->jam_t <= 0.0f) {
@@ -217,7 +221,7 @@ void damage_depthcharge(int ti, int by, float charge_kg, float lethal_m, float d
         damage_event(ti, EV_HOLED, 0);
     }
     if (f > 0.5f && frand() < 0.5f && t->speed_max > 0.41f) {
-        t->speed_max = fmaxf(t->speed_max - 0.2f, 0.4f);
+        t->speed_max = fmaxf(t->speed_max - 0.2f * t->k_engine, 0.4f);
         damage_event(ti, EV_ENGINE, (int)(t->speed_max * 100.0f + 0.5f));
     }
 }
@@ -240,7 +244,7 @@ void damage_torpedo(int ti, int by, float warhead_kg, float lz)
     t->flood_t = fminf(t->flood_t + FLOOD_S * (1.0f + 0.5f * frand()), FLOOD_S * 3.0f);
     if (!was) damage_event(ti, EV_FLOOD, 0);
     if ((section == HS_MID || section == HS_AFT) && frand() < 0.5f && t->speed_max > 0.41f) {
-        t->speed_max = fmaxf(t->speed_max - 0.2f, 0.4f);
+        t->speed_max = fmaxf(t->speed_max - 0.2f * t->k_engine, 0.4f);
         damage_event(ti, EV_ENGINE, (int)(t->speed_max * 100.0f + 0.5f));
     }
     if (section == HS_STERN && frand() < 0.7f) {
@@ -258,23 +262,24 @@ void damage_update(ship_t *s, float dt)
     if (s->ev_t > 0.0f) s->ev_t -= dt;
     if (s->sinking) { s->fire_t = s->flood_t = s->jam_t = 0.0f; return; }
     if (net_role == NET_CLIENT) return;              /* the host's STATE carries the rest */
+    float rdt = dt * s->k_repair;                    /* damage control training */
     for (int i = 0; i < s->c->nturrets; i++) {
         if (s->tur_state[i] != TUR_OUT) continue;
-        s->tur_fix[i] -= dt;
+        s->tur_fix[i] -= rdt;
         if (s->tur_fix[i] <= 0.0f) { s->tur_state[i] = TUR_OK; damage_event(si, EV_TUR_BACK, i); }
     }
     if (s->fire_t > 0.0f) {
         take_damage(si, s->c->hp * FIRE_DPS * dt, hull_section(s, s->fire_z));
-        s->fire_t -= dt;
+        s->fire_t -= rdt;
         if (s->fire_t <= 0.0f && !s->sinking) { s->fire_t = 0.0f; damage_event(si, EV_FIRE_OUT, 0); }
     }
     if (s->flood_t > 0.0f && !s->sinking) {
-        take_damage(si, s->c->hp * FLOOD_DPS * dt, HS_MID);
-        s->flood_t -= dt;
+        take_damage(si, s->c->hp * FLOOD_DPS * s->k_flood * dt, HS_MID);
+        s->flood_t -= rdt;
         if (s->flood_t <= 0.0f && !s->sinking) { s->flood_t = 0.0f; damage_event(si, EV_FLOOD_OK, 0); }
     }
     if (s->jam_t > 0.0f) {
-        s->jam_t -= dt;
+        s->jam_t -= rdt;
         if (s->jam_t <= 0.0f) { s->jam_t = 0.0f; damage_event(si, EV_JAM_OK, 0); }
     }
 }

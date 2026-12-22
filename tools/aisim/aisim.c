@@ -21,6 +21,7 @@
  *   -l          one line per battle
  *   -d KM       start the fleets KM apart (default: the map's own, 45 km)
  *   -o          the Axis fleet uses the AI as it was before the rework (ai_old.c)
+ *   -U HEX      the Allied ships' upgrades (src/game.h upg_t), e.g. -U 1fffff fully upgraded and refitted
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +29,8 @@
 #include <math.h>
 #include "../../src/battle.h"
 #include "../../src/sim.h"
+
+static upg_t upg_allies;
 #include "../../src/ai.h"
 #include "../../src/netplay.h"
 #include "../../src/audio.h"
@@ -117,6 +120,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "-v")) verbose = 1;
         else if (!strcmp(a, "-l")) lines = 1;
         else if (!strcmp(a, "-o")) old_axis = 1;
+        else if (!strcmp(a, "-U")) { upg_allies = (upg_t)strtoul(v, NULL, 16) & UPG_BITS; i++; }
         else if (!strcmp(a, "-d")) { start_km = (float)atof(v); i++; }
         else { fprintf(stderr, "unknown option %s (see the comment at the top of aisim.c)\n", a); return 2; }
     }
@@ -151,7 +155,10 @@ int main(int argc, char **argv)
         srand(seed0 + b);
         set_map(map < 0 ? b % NUM_MAPS : map);
         for (int t = 0; t < 2; t++)
-            for (int k = 0; k < per_team; k++) fleet_class[t * per_team + k] = fleet[t][k];
+            for (int k = 0; k < per_team; k++) {
+                fleet_class[t * per_team + k] = fleet[t][k];
+                fleet_upg[t * per_team + k] = t == 0 ? upg_allies : 0;
+            }
         start_battle(per_team);
         if (start_km > 0.0f)
             for (int i = 0; i < num_ships; i++) ships[i].z = (ships[i].team ? 0.5f : -0.5f) * start_km * 100.0f;

@@ -41,6 +41,71 @@ int winner = -1;
 
 /* ---------------------------------------------------------------- setup */
 
+/* ---------------------------------------------------------------- upgrades
+ * Crew training, each level: gunnery tightens the fall of shot 8%, loading
+ * cuts reloads 5%, damage control speeds repairs, fire fighting and pumping
+ * 20%, engineering cuts the speed an engine hit costs 20%. The dockyard tiers
+ * below. All are game figures, not history; untrained and stock, every
+ * factor is exactly 1, so a stock ship fights as before. */
+const char *const TIER_NAME[NUM_TIERS] = { "I PROPULSION", "II FIRE CONTROL", "III PROTECTION", "IV ARMAMENT" };
+const uint32_t TIER_COST[NUM_TIERS] = { 2000, 4000, 7000, 10000 };
+const tier_choice_t TIER_CHOICE[NUM_TIERS][MAX_TIER_CHOICES] = {
+    [TIER_PROP] = { { "TURBINE OVERHAUL", "TOP SPEED +6%" },
+                    { "STEERING GEAR",    "TURNING CIRCLE -15%" },
+                    { "BALANCED REFIT",   "SPEED +3%, TURNING -7%" } },
+    [TIER_FIRE] = { { "TURRET DRIVES",    "TURRET TRAINING +30%" },
+                    { "RANGEFINDERS",     "MAIN DISPERSION -10%" },
+                    { "SECONDARY DIRECTOR", "SECONDARY RELOAD -15%" } },
+    [TIER_PROT] = { { "ADDED PLATING",    "DAMAGE TAKEN -8%" },
+                    { "SUBDIVISION",      "FLOODING DAMAGE -35%" } },
+    [TIER_ARM]  = { { "HEAVY SHELLS",     "MAIN DAMAGE +10%" },
+                    { "CAPPED AP",        "PENETRATION +12%" },
+                    { "READY RACKS",      "MAIN RELOAD -8%" } },
+};
+
+int upg_rating(int cls, upg_t u)
+{
+    int r = 100;
+    if ((u & UPG_REFIT) && has_refit[cls]) r += 15;
+    for (int t = 0; t < NUM_CREW; t++) r += 4 * upg_crew(u, t);
+    for (int t = 0; t < NUM_TIERS; t++) if (upg_tier(u, t)) r += 8 + 4 * t;
+    return r;
+}
+
+void ship_set_upg(ship_t *s, upg_t u)
+{
+    s->upg = u;
+    s->k_disp   = 1.0f - 0.08f * upg_crew(u, CREW_GUN);
+    s->k_reload = 1.0f - 0.05f * upg_crew(u, CREW_LOAD);
+    s->k_repair = 1.0f + 0.20f * upg_crew(u, CREW_DC);
+    s->k_engine = 1.0f - 0.20f * upg_crew(u, CREW_ENG);
+    s->k_sec_reload = s->k_turret = s->k_speed = s->k_turn = s->k_dmg = s->k_pen = s->k_taken = s->k_flood = 1.0f;
+    s->k_main_reload = s->k_rf = 1.0f;
+    switch (upg_tier(u, TIER_PROP)) {
+    case 1: s->k_speed = 1.06f; break;
+    case 2: s->k_turn = 0.85f; break;
+    case 3: s->k_speed = 1.03f; s->k_turn = 0.93f; break;
+    }
+    switch (upg_tier(u, TIER_FIRE)) {
+    case 1: s->k_turret = 1.30f; break;
+    case 2: s->k_rf = 0.90f; break;
+    case 3: s->k_sec_reload = 0.85f; break;
+    }
+    switch (upg_tier(u, TIER_PROT)) {
+    case 1: s->k_taken = 0.92f; break;
+    case 2: s->k_flood = 0.65f; break;
+    }
+    switch (upg_tier(u, TIER_ARM)) {
+    case 1: s->k_dmg = 1.10f; break;
+    case 2: s->k_pen = 1.12f; break;
+    case 3: s->k_main_reload = 0.92f; break;
+    }
+}
+
+upg_t fleet_upg[MAX_SHIPS];
+upg_t player_upg[MAX_PLAYERS];
+bool stock_ships;
+
 static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float z, float h, bool ai)
 {
     memset(s, 0, sizeof(*s));
@@ -58,6 +123,7 @@ static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float
     s->target = -1;
     s->cam_target = -1;
     for (int i = 0; i < WAKE_POINTS; i++) s->wake_age[i] = 99.0f;
+    ship_set_upg(s, 0);
     damage_reset(s);
     torp_reset(s);
     sub_reset(s);
@@ -177,8 +243,9 @@ void start_battle(int per_team)
                 z += 400.0f;
                 for (int tries = 0; tries < 20 && island_hit(x, 0.0f, team ? z : -z, NULL); tries++) x += 60.0f;
             }
-            reset_ship(&ships[idx], &SHIPS[fleet_class[idx]], team,
+            reset_ship(&ships[idx], class_fit(fleet_class[idx], fleet_upg[idx]), team,
                        x, team ? z : -z, team ? PI_F : 0.0f, true);
+            ship_set_upg(&ships[idx], fleet_upg[idx]);
             ships[idx].player = -1;
         }
     }
@@ -199,6 +266,10 @@ void new_game(int per_team)
     for (int p = 0; p < MAX_PLAYERS; p++)
         if (joined[p]) human[seat_side_of(p) * per_team + (p >> 1)] = player_class[p];
     plan_fleets(per_team, human);
+    /* the players' ships sail with their upgrades, unless P1 chose stock ships */
+    memset(fleet_upg, 0, sizeof(fleet_upg));
+    for (int p = 0; p < MAX_PLAYERS; p++)
+        if (joined[p] && !stock_ships) fleet_upg[seat_side_of(p) * per_team + (p >> 1)] = player_upg[p];
     start_battle(per_team);
     /* hand ships to joined players: P1 -> ship 0 of P1's side, P2 -> ship 0 of the other, P3 -> 1 of P1's, P4 -> 1 of the other */
     for (int p = 0; p < MAX_PLAYERS; p++) {
