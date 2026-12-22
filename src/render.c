@@ -78,7 +78,7 @@ static void cube(float x, float y, float z, float hw, float h, float r, float g,
 
 /* World geometry recorded once into display lists (see ships.c). */
 #define SEA_SEG_MAX 12
-#define MAX_MAPS 8
+#define MAX_MAPS 12
 static GLuint dl_sea[SEA_SEG_MAX], dl_island[MAX_MAPS][MAX_ISLANDS], dl_island_far[MAX_MAPS][MAX_ISLANDS], dl_island_min[MAX_MAPS][MAX_ISLANDS], dl_post;
 static void emit_island(const island_t *is, int seg, int lod);
 
@@ -109,8 +109,18 @@ static void emit_sea(int k)
  * levels of detail; big islands get more sides. Built the first time the
  * map is drawn, not at boot: there are a lot of them. */
 static bool land_built[MAX_MAPS];
+static void land_free(int m)
+{
+    const map_t *mp = map_get(m);
+    for (int k = 0; k < mp->n; k++) {
+        glDeleteLists(dl_island[m][k], 1); glDeleteLists(dl_island_far[m][k], 1); glDeleteLists(dl_island_min[m][k], 1);
+    }
+    land_built[m] = false;
+}
 static void land_build(int m)
 {
+    /* one map's land at a time: the campaign's coasts are big */
+    for (int o = 0; o < MAX_MAPS && o < NUM_MAPS; o++) if (o != m && land_built[o]) land_free(o);
     const map_t *mp = map_get(m);
     for (int k = 0; k < mp->n; k++) {
         const island_t *is = &mp->isl[k];
@@ -307,7 +317,7 @@ static void emit_island(const island_t *is, int SEG, int lod)
     static const float RF[ISL_RINGS] = { 1.02f, 0.97f, 0.88f, 0.68f, 0.42f, 0.16f };
     static const float HY[ISL_RINGS] = { -0.6f, -1.5f, -2.6f, 0.30f, 0.62f, 0.88f };   /* negative: -(units + 1.1) */
     static const float WB[ISL_RINGS] = { 0.02f, 0.03f, 0.06f, 0.12f, 0.16f, 0.22f };
-    const float COL[ISL_RINGS][3] = {
+    float COL[ISL_RINGS][3] = {
         { 0.58f, 0.60f, 0.52f },                       /* shallows */
         { 0.80f, 0.74f, 0.54f },                       /* beach */
         { 0.42f, 0.56f, 0.30f },                       /* grass */
@@ -315,6 +325,8 @@ static void emit_island(const island_t *is, int SEG, int lod)
         { tall ? 0.30f : 0.22f, tall ? 0.36f : 0.36f, tall ? 0.24f : 0.18f },   /* forest, or scrub and rock up high */
         { tall ? 0.46f : 0.25f, tall ? 0.45f : 0.38f, tall ? 0.39f : 0.20f },
     };
+    if (H < 2.0f)                                      /* a floe of pack ice (Denmark Strait): white */
+        for (int r = 1; r < ISL_RINGS; r++) { COL[r][0] = 0.86f - 0.02f * r; COL[r][1] = 0.90f - 0.02f * r; COL[r][2] = 0.94f - 0.01f * r; }
     /* the rings each level of detail keeps */
     static const int LOD_RINGS[3][ISL_RINGS] = { { 0, 1, 2, 3, 4, 5 }, { 0, 2, 4, 5 }, { 1, 3, 5 } };
     static const int LOD_N[3] = { ISL_RINGS, 4, 3 };
@@ -983,6 +995,23 @@ void render_begin_3d(void)
     glClearColor(SKY[0], SKY[1], SKY[2], SKY[3]);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_SCISSOR_TEST);
+    glEnable(GL_DEPTH_TEST);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_FOG);
+    glShadeModel(GL_FLAT);
+}
+
+/* As render_begin_3d, but clearing only a window (GL coordinates, from the
+ * bottom), so a 3D view can sit inside a 2D screen already drawn. */
+void render_begin_3d_window(int x, int y, int w, int h)
+{
+    glEnable(GL_SCISSOR_TEST);
+    glViewport(x, y, w, h);
+    glScissor(x, y, w, h);
+    glClearColor(SKY[0], SKY[1], SKY[2], SKY[3]);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
     glDisable(GL_LIGHTING);
     glDisable(GL_TEXTURE_2D);

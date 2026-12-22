@@ -12,7 +12,7 @@
 
 /* Open for player `port` (controller port) choosing a ship of `side`
  * (0 Allies, 1 Axis), starting at *cls. A writes the choice to *cls. */
-void shipsel_open(int port, int side, int *cls);
+void shipsel_open(int port, int side, int *cls, int *hull);
 bool shipsel_is_open(void);
 void shipsel_close(void);
 /* One frame: input from its player, then drawing. Returns true on the

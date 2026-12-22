@@ -523,7 +523,7 @@ void draw_full_map(int viewer, int left, int top, int w, int h)
         if (d2 < best) { best = d2; hover = i; }
         if (v->map_zoom >= 2 && !compact)
             rdpq_text_printf(NULL, FONT_HUD, (int)ch_x(&c, t->x) + 6, (int)ch_y(&c, t->z) + 3, "%s%s",
-                             t->team == v->team ? "" : "^02", t->c->short_name);
+                             t->team == v->team ? "" : "^02", t->sname);
     }
     /* zoomed in: each flight's planes, and what they are */
     if (v->map_zoom >= 2 && !compact)
@@ -542,7 +542,7 @@ void draw_full_map(int viewer, int left, int top, int w, int h)
     if (compact) {
         rdpq_text_printf(NULL, FONT_HUD, mx + 2, my + 9, "%4.1fKM %03d", km, brg);
         if (hover >= 0) rdpq_text_printf(NULL, FONT_HUD, mx + 2, my + size - 3, "%s%.12s",
-                                         ships[hover].team == v->team ? "" : "^02", ships[hover].c->short_name);
+                                         ships[hover].team == v->team ? "" : "^02", ships[hover].sname);
         else rdpq_text_printf(NULL, FONT_HUD, mx + 2, my + size - 3, "X%d", v->map_zoom);
         return;
     }
@@ -554,7 +554,7 @@ void draw_full_map(int viewer, int left, int top, int w, int h)
     rdpq_text_printf(NULL, FONT_HUD, px, py, " BRG %03d", brg); py += lh;
     if (hover >= 0) {
         const ship_t *t = &ships[hover];
-        rdpq_text_printf(NULL, FONT_HUD, px, py, "%s%.13s", t->team == v->team ? "" : "^02", t->c->short_name); py += lh;
+        rdpq_text_printf(NULL, FONT_HUD, px, py, "%s%.13s", t->team == v->team ? "" : "^02", t->sname); py += lh;
         if (t->sinking) rdpq_text_printf(NULL, FONT_HUD, px, py, " SINKING");
         else rdpq_text_printf(NULL, FONT_HUD, px, py, " %2.0fKN %03d", fabsf(t->speed_kn), compass(sinf(t->h), cosf(t->h)));
         py += lh;

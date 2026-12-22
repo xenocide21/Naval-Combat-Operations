@@ -43,10 +43,12 @@ typedef struct {
     float spawn_z;              /* fleets start at -spawn_z (Royal Navy) and +spawn_z */
     int n;
     island_t isl[MAX_ISLANDS];
+    bool camp;                  /* a campaign battle's map: not offered for quick battles */
 } map_t;
 extern const map_t *g_map;
 extern const int NUM_MAPS;
 const map_t *map_get(int i);
+int next_quick_map(int i, int dir);   /* the next map for quick battles, skipping the campaign's */
 
 /* Rendering is relative to the camera (the RSP's 16-bit vertices only reach
  * about +/-1024 units) and scaled down for long views: render space =
@@ -138,10 +140,41 @@ enum { DEPTH_SURFACE, DEPTH_PERISCOPE, DEPTH_DEEP };
 #define MAX_AA_GROUPS 4
 typedef struct { uint16_t guns; uint8_t per_mount; float caliber_mm; const char *name; } aagroup_t;
 
-/* Nations and ship types. A class's index in SHIPS[] is nation * 5 + type. */
+/* Nations and ship types. The first 20 classes in SHIPS[] are the ones every
+ * captain starts with, one of each nation and type, at nation * 5 + type;
+ * the classes after them are unlocked in the campaign. Their numbers are
+ * kept in saves and sent online, so a class keeps its number for good. */
 enum { NAT_US, NAT_UK, NAT_DE, NAT_JP, NUM_NATIONS };
 enum { TYPE_BB, TYPE_CR, TYPE_DD, TYPE_CV, TYPE_SS, NUM_TYPES };
-#define NUM_CLASSES (NUM_NATIONS * NUM_TYPES)
+#define NUM_BASE_CLASSES (NUM_NATIONS * NUM_TYPES)
+enum {
+    CL_DEUTSCHLAND = NUM_BASE_CLASSES,   /* Admiral Graf Spee */
+    CL_SCHARNHORST,
+    CL_HOOD,
+    CL_YORK,                             /* Exeter */
+    CL_LEANDER,                          /* Ajax, Achilles */
+    CL_FIJI,                             /* Jamaica */
+    CL_COUNTY,                           /* Norfolk */
+    CL_S_CLASS,                          /* Saumarez, Savage, Scorpion, Stord */
+    CL_NORTH_CAROLINA,                   /* Washington */
+    CL_SOUTH_DAKOTA,
+    CL_YORKTOWN,                         /* Yorktown, Enterprise, Hornet */
+    CL_CASABLANCA,                       /* Gambier Bay, St. Lo */
+    CL_KONGO,                            /* Kirishima, Haruna */
+    CL_TAKAO,                            /* Atago, Chokai */
+    CL_KAGA,
+    CL_SORYU,
+    CL_HIRYU,
+    NUM_CLASSES
+};
+#define MAX_CLASSES 64                   /* room in the save */
+
+/* One named ship of a class: hull 0 is the class's own (name, short_name,
+ * hull_id); hulls 1.. are her sisters, in shipclass_t.sisters. */
+typedef struct {
+    const char *name, *short_name, *hull_id;
+} hull_t;
+#define MAX_HULLS 8
 #define SIDE_OF_NATION(n) ((n) >= NAT_DE)          /* 0 = Allies, 1 = Axis */
 
 typedef struct {
@@ -152,6 +185,8 @@ typedef struct {
     const char *guns;             /* main battery, e.g. "9 x 16-in/50" */
     const char *notes;            /* carriers and submarines: what they carry */
     const char *fit;              /* the date and battle the armament is taken from */
+    const hull_t *sisters;        /* her sister ships, hulls 1.. (NULL = none) */
+    int   nsisters;
     int   nation, type;
     bool  playable;               /* has a model and the systems it needs */
     float length_m, beam_m;
@@ -204,7 +239,7 @@ typedef struct {
     int8_t island_side;
     squadron_t air[MAX_SQUADRONS];     /* her air group on `fit`, by role (fighters, dive bombers, torpedo bombers) */
     int   funnels;
-    float funnel_z[2];
+    float funnel_z[3];
     rgb_t hull, deck, superstructure, turret;
     bool  dazzle;                 /* Bismarck's 1941 black and white bands */
     /* ---- game values, worked out from the figures by ships_init() ---- */
@@ -285,6 +320,8 @@ typedef struct {
 
 typedef struct {
     const shipclass_t *c;
+    const char *name, *sname, *hid;   /* her own name, short name and hull number (her class's, or a sister's) */
+    uint8_t hull;
     int team;                  /* 0 = Allies, 1 = Axis */
     int target;                /* index of the enemy ship being engaged, or -1 */
     int player;                /* human player 0-3 commanding this ship, or -1 */
@@ -378,6 +415,12 @@ typedef struct {
 } ship_t;
 
 extern shipclass_t SHIPS[NUM_CLASSES];
+_Static_assert(NUM_CLASSES <= MAX_CLASSES, "more classes than the save has room for");
+/* A class's named ships: 1 + its sisters. */
+static inline int class_hulls(int cls) { return 1 + SHIPS[cls].nsisters; }
+const char *hull_name(int cls, int hull);
+const char *hull_short(int cls, int hull);
+const char *hull_id(int cls, int hull);
 /* Each class's real later refit, where she had one (has_refit): a copy of
  * SHIPS[] with the refit applied (ships.c; sources in SHIPS.md). */
 extern shipclass_t REFIT[NUM_CLASSES];

@@ -28,6 +28,7 @@ void render_begin_3d(void);
 extern bool g_showroom;
 extern float g_show_angle;
 
+void render_begin_3d_window(int x, int y, int w, int h);
 void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t *out);
 
 #endif

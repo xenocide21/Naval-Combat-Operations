@@ -335,8 +335,9 @@ static bool aim(ship_t *s, const ship_t *t)
     float dx = px - s->x, dz = pz - s->z, d = sqrtf(dx * dx + dz * dz);
     float miss = 1.0f - b->sol;
     /* range error: up to 4% of the range unranged, 1% scatter ranged in */
-    float rd = d * (1.0f + 0.04f * miss * b->bias_r + 0.01f * b->jit);
-    b->aim_yaw = atan2f(dx, dz) + 0.006f * miss * b->bias_b;
+    float k = ai_err[s->team];                          /* difficulty */
+    float rd = d * (1.0f + 0.04f * miss * b->bias_r * k + 0.01f * b->jit * k);
+    b->aim_yaw = atan2f(dx, dz) + 0.006f * miss * b->bias_b * k;
     if (e < 0.0f) return false;
     float el = elev_for_range(s->c->shell_speed, rd);
     if (el < 0.0f) el = DEG2RAD(45.0f);
@@ -389,7 +390,7 @@ static void gunnery(int si, float dt)
     for (int k = 0; k < n; k++) fire_main(si);
     b->salvo_wait = 0.0f;
     /* spotting the fall of shot: each salvo halves the error, more or less */
-    b->sol += (1.0f - b->sol) * (ranging ? 0.3f : 0.2f);
+    b->sol += (1.0f - b->sol) * (ranging ? 0.3f : 0.2f) / ai_err[s->team];
     b->jit = srand1();
 }
 

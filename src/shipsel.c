@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "shipsel.h"
+#include "save.h"
 #include "gfx.h"
 #include "battle.h"
 #include "render.h"
@@ -30,44 +31,64 @@
 #define TAB_X0 10
 
 static struct {
-    bool open;
+    bool open, owned;              /* owned: the list is the captain's own ships */
     int port, side, tab, pick;     /* pick: index within the tab */
-    int *cls;
+    int *cls, *hull;
     float angle, msg_t;
 } sel;
+
+typedef struct { uint8_t cls, hull; } entry_t;
+#define MAX_ENTRIES 32
 
 static const int SIDE_NATIONS[2][2] = { { NAT_US, NAT_UK }, { NAT_DE, NAT_JP } };
 static const char *const TAB_NAME[NUM_TYPES] = { "BATTLESHIP", "CRUISER", "DESTROYER", "CARRIER", "SUBMARINE" };
 
-/* Ships of our side in tab `type`; returns how many, writes class indices. */
-static int tab_ships(int side, int type, int *out)
+/* Ships of our side in tab `type`: the captain's own (each ship of a class
+ * she owns), or with no captain the base classes. Returns how many. */
+static int tab_ships(int side, int type, entry_t *out)
 {
     int n = 0;
+    if (sel.owned) {
+        const profile_t *p = &profiles[cur_profile];
+        for (int k = 0; k < p->nowned && n < MAX_ENTRIES; k++) {
+            int c = p->owned[k].cls;
+            if (c < NUM_CLASSES && SHIPS[c].type == type && SIDE_OF_NATION(SHIPS[c].nation) == side)
+                out[n++] = (entry_t){ (uint8_t)c, p->owned[k].hull };
+        }
+        return n;
+    }
     for (int k = 0; k < 2; k++) {
         int c = SIDE_NATIONS[side][k] * NUM_TYPES + type;
-        if (SHIPS[c].name) out[n++] = c;
+        if (SHIPS[c].name) out[n++] = (entry_t){ (uint8_t)c, 0 };
     }
     return n;
 }
 
+static entry_t cur_entry;
 static int current_class(void)
 {
-    int list[8], n = tab_ships(sel.side, sel.tab, list);
+    entry_t list[MAX_ENTRIES];
+    int n = tab_ships(sel.side, sel.tab, list);
     if (n == 0) return -1;
     if (sel.pick >= n) sel.pick = n - 1;
-    return list[sel.pick];
+    cur_entry = list[sel.pick];
+    return list[sel.pick].cls;
 }
 
-void shipsel_open(int port, int side, int *cls)
+static upg_t cur_upg(void) { return sel.owned ? save_upg_of(cur_entry.cls, cur_entry.hull) : 0; }
+
+void shipsel_open(int port, int side, int *cls, int *hull)
 {
     sel.open = true;
-    sel.port = port; sel.side = side; sel.cls = cls;
+    sel.owned = port == 0 && cur_profile >= 0;
+    sel.port = port; sel.side = side; sel.cls = cls; sel.hull = hull;
     sel.tab = SHIPS[*cls].type; sel.pick = 0;
-    int list[8], n = tab_ships(side, sel.tab, list);
-    for (int i = 0; i < n; i++) if (list[i] == *cls) sel.pick = i;
+    entry_t list[MAX_ENTRIES];
+    int n = tab_ships(side, sel.tab, list);
+    for (int i = 0; i < n; i++) if (list[i].cls == *cls && list[i].hull == (hull ? *hull : 0)) sel.pick = i;
     sel.angle = 2.4f;              /* start on her bow quarter */
     sel.msg_t = 0.0f;
-    showroom_setup(current_class());
+    if (current_class() >= 0) showroom_setup(cur_entry.cls, cur_entry.hull, cur_upg());
 }
 
 bool shipsel_is_open(void) { return sel.open; }
@@ -124,7 +145,8 @@ static int wrap_text(int x, int y, const char *style, const char *s, int maxl)
 static void draw(void)
 {
     int cls = current_class();
-    const shipclass_t *c = cls >= 0 ? &SHIPS[cls] : NULL;
+    upg_t u = cls >= 0 ? cur_upg() : 0;
+    const shipclass_t *c = cls >= 0 ? class_fit(cls, u) : NULL;
     const int VT = 38, VH = 112;                     /* the 3D window: rows VT .. VT+VH */
 
     surface_t *disp = display_get();
@@ -163,9 +185,10 @@ static void draw(void)
     snprintf(line, sizeof(line), "SHIP SELECT: %s", sel.side ? "AXIS" : "ALLIES");
     gfx_head(160, 15, line);
     for (int t = 0; t < NUM_TYPES; t++) {
-        int list[8], n = tab_ships(sel.side, t, list);
+        entry_t list[MAX_ENTRIES];
+        int n = tab_ships(sel.side, t, list);
         bool any = false;
-        for (int i = 0; i < n; i++) any |= SHIPS[list[i]].playable;
+        for (int i = 0; i < n; i++) any |= SHIPS[list[i].cls].playable;
         const char *nm = TAB_NAME[t];
         int x = TAB_X0 + t * TAB_W + TAB_W / 2 - (int)strlen(nm) * CW / 2;
         rdpq_text_printf(NULL, FONT_HUD, x, 32, t == sel.tab ? "^01%s" : any ? "%s" : "^02%s", nm);
@@ -173,12 +196,24 @@ static void draw(void)
 
     if (!c) { centre(VT + VH / 2, "NONE IN THIS NAVY YET"); }
     else {
-        int list[8], n = tab_ships(sel.side, sel.tab, list);
+        entry_t list[MAX_ENTRIES];
+        int n = tab_ships(sel.side, sel.tab, list);
         if (!c->playable) centre(VT + VH / 2, "^02NOT YET IN SERVICE");
         /* name, with arrows when there are others in the tab */
-        snprintf(line, sizeof(line), "%s%s%s%s%s", n > 1 ? "< " : "", c->name, c->hull_id[0] ? " " : "",
-                 c->hull_id, n > 1 ? " >" : "");
+        const char *hid = hull_id(cls, cur_entry.hull);
+        snprintf(line, sizeof(line), "%s%s%s%s%s", n > 1 ? "< " : "", hull_name(cls, cur_entry.hull), hid[0] ? " " : "",
+                 hid, n > 1 ? " >" : "");
         centre(VT + VH + 11, line);
+        /* her upgrades and rating, over the picture */
+        if (sel.owned) {
+            int crew = 0, tiers = 0;
+            for (int t = 0; t < NUM_CREW; t++) crew += upg_crew(u, t);
+            for (int t = 0; t < NUM_TIERS; t++) tiers += upg_tier(u, t) != 0;
+            bool stock = profiles[cur_profile].stock;
+            snprintf(line, sizeof(line), stock ? "^04RATING %d  (STOCK SHIPS ON)" : "^01RATING %d^00  %s CREW %d/12  TIERS %d/4",
+                     stock ? 100 : upg_rating(cls, u), (u & UPG_REFIT) && has_refit[cls] ? "REFIT " : "", crew, tiers);
+            rdpq_text_printf(NULL, FONT_HUD, 8, VT + 9, "%s", line);
+        }
         int y = VT + VH + 22, L = 8;
         rdpq_text_printf(NULL, FONT_HUD, L, y, "%s %s  %.0f T  %.0f KN  %d/%d",
                          NATION_NAME[c->nation], TYPE_NAME[c->type], c->disp_t, c->max_knots, sel.pick + 1, n);
@@ -221,8 +256,9 @@ bool shipsel_update(void)
     joypad_buttons_t b = joypad_get_buttons_pressed((joypad_port_t)sel.port);
     joypad_inputs_t in = joypad_get_inputs((joypad_port_t)sel.port);
     bool chose = false;
-    int before = current_class();
-    int list[8];
+    current_class();
+    entry_t before = cur_entry;
+    entry_t list[MAX_ENTRIES];
     if (b.l || b.r) {
         sel.tab = (sel.tab + (b.r ? 1 : NUM_TYPES - 1)) % NUM_TYPES;
         sel.pick = 0;
@@ -234,10 +270,11 @@ bool shipsel_update(void)
         sfx_ui(UI_MOVE);
     }
     int cls = current_class();
-    if (cls != before && cls >= 0) showroom_setup(cls);
+    if (cls >= 0 && (cur_entry.cls != before.cls || cur_entry.hull != before.hull)) showroom_setup(cls, cur_entry.hull, cur_upg());
     if (b.a) {
         if (cls >= 0 && SHIPS[cls].playable) {
             *sel.cls = cls;
+            if (sel.hull) *sel.hull = cur_entry.hull;
             chose = true;
             sfx_ui(UI_SELECT);
             shipsel_close();

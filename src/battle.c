@@ -4,6 +4,7 @@
 #include <libdragon.h>
 #include <string.h>
 #include "battle.h"
+#include "save.h"
 #include "sim.h"
 #include "perf.h"
 #include "damage.h"
@@ -30,6 +31,14 @@ void set_map(int i)
 {
     g_map_index = ((i % NUM_MAPS) + NUM_MAPS) % NUM_MAPS;
     g_map = map_get(g_map_index);
+}
+int next_quick_map(int i, int dir)
+{
+    for (int k = 1; k <= NUM_MAPS; k++) {
+        int m = ((i + dir * k) % NUM_MAPS + NUM_MAPS) % NUM_MAPS;
+        if (!map_get(m)->camp) return m;
+    }
+    return 0;
 }
 bool paused = false;
 
@@ -124,6 +133,7 @@ static void reset_ship(ship_t *s, const shipclass_t *c, int team, float x, float
     s->cam_target = -1;
     for (int i = 0; i < WAKE_POINTS; i++) s->wake_age[i] = 99.0f;
     ship_set_upg(s, 0);
+    ship_set_hull(s, 0);
     damage_reset(s);
     torp_reset(s);
     sub_reset(s);
@@ -154,9 +164,22 @@ int player_class[MAX_PLAYERS] = {
     AUTOTEST_PCLASS, NAT_DE * NUM_TYPES + TYPE_BB,                  /* KGV (unless a test build says otherwise), Bismarck */
     NAT_US * NUM_TYPES + TYPE_BB, NAT_JP * NUM_TYPES + TYPE_BB,     /* Iowa, Yamato  */
 };
+int player_hull[MAX_PLAYERS];
 int fleet_class[MAX_SHIPS];
+uint8_t fleet_hull[MAX_SHIPS];
 
-static int counterpart(int cls) { return (NAT_JP - cls / NUM_TYPES) * NUM_TYPES + cls % NUM_TYPES; }
+/* The base class of the same type in the other side's matching navy (US for
+ * Japan, UK for Germany). */
+static int counterpart(int cls) { return (NAT_JP - SHIPS[cls].nation) * NUM_TYPES + SHIPS[cls].type; }
+
+/* Give a ship (cls, hull) its own name. */
+void ship_set_hull(ship_t *s, int hull)
+{
+    int cls = s->c->idx;
+    if (hull < 0 || hull >= class_hulls(cls)) hull = 0;
+    s->hull = (uint8_t)hull;
+    s->name = hull_name(cls, hull); s->sname = hull_short(cls, hull); s->hid = hull_id(cls, hull);
+}
 
 int p1_side;
 void set_p1_side(int side)
@@ -168,17 +191,38 @@ void set_p1_side(int side)
         int c = counterpart(player_class[p]);
         if (!SHIPS[c].playable) c = next_class(seat_side_of(p), c, 1);
         player_class[p] = c;
+        player_hull[p] = p == 0 ? save_first_hull(c) : 0;
     }
 }
 
-/* Next playable class on a side after cls, stepping by dir (D-pad). */
+/* Next playable base class on a side after cls, stepping by dir (D-pad):
+ * for the players with no captain, who sail the ships every captain starts with. */
 int next_class(int side, int cls, int dir)
 {
-    for (int k = 0; k < NUM_CLASSES; k++) {
-        cls = (cls + dir + NUM_CLASSES) % NUM_CLASSES;
+    if (cls >= NUM_BASE_CLASSES) cls = counterpart(counterpart(cls));
+    for (int k = 0; k < NUM_BASE_CLASSES; k++) {
+        cls = (cls + dir + NUM_BASE_CLASSES) % NUM_BASE_CLASSES;
         if (SHIPS[cls].playable && SIDE_OF_NATION(SHIPS[cls].nation) == side) return cls;
     }
     return cls;
+}
+
+/* Player p's next ship (D-pad): P1 with a captain goes through the ships
+ * the captain owns on her side, others through the base classes. */
+void next_ship(int p, int side, int dir)
+{
+    if (p != 0 || cur_profile < 0) { player_class[p] = next_class(side, player_class[p], dir); player_hull[p] = 0; return; }
+    const profile_t *pr = &profiles[cur_profile];
+    int list[SAVE_OWNED], n = 0, at = -1;
+    for (int k = 0; k < pr->nowned; k++) {
+        int c = pr->owned[k].cls;
+        if (c >= NUM_CLASSES || !SHIPS[c].playable || SIDE_OF_NATION(SHIPS[c].nation) != side) continue;
+        if (c == player_class[0] && pr->owned[k].hull == player_hull[0]) at = n;
+        list[n++] = k;
+    }
+    if (!n) return;
+    int k = list[at < 0 ? 0 : (at + dir + n) % n];
+    player_class[0] = pr->owned[k].cls; player_hull[0] = pr->owned[k].hull;
 }
 
 /* human[slot] = class or -1; fills fleet_class for both teams */
@@ -188,7 +232,7 @@ void plan_fleets(int per_team, const int *human)
     for (int team = 0; team < 2; team++) {
         const int nat[2] = { team ? NAT_DE : NAT_UK, team ? NAT_JP : NAT_US };
         int first = -1;                               /* the side's first human sets its lead navy */
-        for (int k = 0; k < per_team && first < 0; k++) if (human[team * per_team + k] >= 0) first = human[team * per_team + k] / NUM_TYPES;
+        for (int k = 0; k < per_team && first < 0; k++) if (human[team * per_team + k] >= 0) first = SHIPS[human[team * per_team + k]].nation;
         for (int k = 0; k < per_team; k++) {
             int idx = team * per_team + k, opp = (1 - team) * per_team + k;
             if (human[idx] >= 0)      fleet_class[idx] = human[idx];
@@ -204,19 +248,20 @@ void plan_fleets(int per_team, const int *human)
 
 /* Ship select: one ship alone, stopped, guns trained fore and aft, for the
  * close-up view (render.c's showroom camera). */
-void showroom_setup(int cls)
+void showroom_setup(int cls, int hull, upg_t u)
 {
-    const shipclass_t *c = &SHIPS[cls];
+    const shipclass_t *c = class_fit(cls, u);
     num_ships = 1;
     reset_ship(&ships[0], c, SIDE_OF_NATION(c->nation), 0.0f, 0.0f, 0.0f, false);
+    ship_set_hull(&ships[0], hull);
     ships[0].telegraph = TELEGRAPH_STOP;
     ships[0].speed_kn = 0.0f;
     ships[0].player = -1;
     ships[0].aim_elev = ships[0].cur_elev = DEG2RAD(3.0f);
 }
 
-/* Set up a battle from fleet_class. */
-void start_battle(int per_team)
+/* A clear sea: no shells, smoke, torpedoes, contacts or aircraft. */
+void battle_clear(void)
 {
     battle_time = 0.0f;
     memset(shells, 0, sizeof(shells));
@@ -225,6 +270,37 @@ void start_battle(int per_team)
     sonar_reset();
     air_reset();
     num_players = 0;
+    for (int t = 0; t < 2; t++) { ai_err[t] = 1.0f; dmg_taken[t] = 1.0f; }
+}
+
+/* One ship of a scenario: class, which ship of it, upgrades, side, where
+ * (units), heading (radians, game) and speed. */
+void battle_spawn(int idx, int cls, int hull, upg_t u, int team, float x, float z, float h, float kn, bool ai)
+{
+    ship_t *s = &ships[idx];
+    reset_ship(s, class_fit(cls, u), team, x, z, h, ai);
+    ship_set_upg(s, u);
+    ship_set_hull(s, hull);
+    s->player = -1;
+    s->speed_kn = kn;
+    int tg = 0;
+    while (tg < 6 && TELEGRAPH_FRAC[tg] * s->c->max_knots < kn - 0.5f) tg++;
+    s->telegraph = tg;                            /* the telegraph nearest her speed */
+}
+
+void battle_go(void)
+{
+    winner = -1;
+    paused = false;
+    game_state = ST_PLAY;
+}
+
+float ai_err[2] = { 1.0f, 1.0f }, dmg_taken[2] = { 1.0f, 1.0f };
+
+/* Set up a battle from fleet_class. */
+void start_battle(int per_team)
+{
+    battle_clear();
     num_ships = per_team * 2;
     for (int team = 0; team < 2; team++) {
         for (int k = 0; k < per_team; k++) {
@@ -246,6 +322,7 @@ void start_battle(int per_team)
             reset_ship(&ships[idx], class_fit(fleet_class[idx], fleet_upg[idx]), team,
                        x, team ? z : -z, team ? PI_F : 0.0f, true);
             ship_set_upg(&ships[idx], fleet_upg[idx]);
+            ship_set_hull(&ships[idx], fleet_hull[idx]);
             ships[idx].player = -1;
         }
     }
@@ -268,8 +345,13 @@ void new_game(int per_team)
     plan_fleets(per_team, human);
     /* the players' ships sail with their upgrades, unless P1 chose stock ships */
     memset(fleet_upg, 0, sizeof(fleet_upg));
-    for (int p = 0; p < MAX_PLAYERS; p++)
-        if (joined[p] && !stock_ships) fleet_upg[seat_side_of(p) * per_team + (p >> 1)] = player_upg[p];
+    memset(fleet_hull, 0, sizeof(fleet_hull));
+    for (int p = 0; p < MAX_PLAYERS; p++) {
+        if (!joined[p]) continue;
+        int idx = seat_side_of(p) * per_team + (p >> 1);
+        if (!stock_ships) fleet_upg[idx] = player_upg[p];
+        fleet_hull[idx] = (uint8_t)player_hull[p];
+    }
     start_battle(per_team);
     /* hand ships to joined players: P1 -> ship 0 of P1's side, P2 -> ship 0 of the other, P3 -> 1 of P1's, P4 -> 1 of the other */
     for (int p = 0; p < MAX_PLAYERS; p++) {

@@ -378,3 +378,43 @@ Aerial torpedoes:
 - **AI ships:** they fill the rest of each fleet.
   - An AI ship facing a human gets that ship's counterpart: the same type from the opposing navy, US against Japan and UK against Germany.
   - Other AI slots go battleship, carrier, destroyer, cruiser, submarine. A carrier starts 4 km behind her fleet.
+
+## Campaign ships
+
+These 17 classes came with the campaign ([CAMPAIGN.md](CAMPAIGN.md)). Each one is armed as she was in the battle she fights in, shown as "as fought" below. Figures are from each ship's and gun's Wikipedia article. Rates of fire come from NavWeaps where Wikipedia gives none. Displacements are full load unless marked otherwise.
+
+| Ship | As fought | Main guns | Gun range | Shell | Reload | Belt | Speed | Displacement |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Admiral Graf Spee | River Plate, Dec 1939 | 6 x 28 cm SK C/28 | 36.5 km | 300 kg | 24 s | 100 mm | 28.5 kn | 16,277 t |
+| Scharnhorst | North Cape, Dec 1943 | 9 x 28 cm SK C/34 | 40.9 km | 330 kg | 17 s (NavWeaps 3.5 rpm) | 320 mm | 31 kn | 38,712 t |
+| HMS Hood | Denmark Strait, May 1941 | 8 x 15-in/42 Mk I | 30.7 km | 871 kg | 30 s | 305 mm | 30 kn (as worn in 1941) | 47,430 t |
+| HMS Exeter (York class) | River Plate | 6 x 8-in/50 Mk VIII | 28 km | 116 kg | 15 s (NavWeaps 3-6 rpm) | 76 mm | 32 kn | 10,790 t |
+| HMS Ajax (Leander class; Achilles) | River Plate | 8 x 6-in/50 Mk XXIII | 23.3 km | 51 kg | 8 s | 102 mm | 32.5 kn | 9,896 t |
+| HMS Jamaica (Fiji class) | North Cape | 12 x 6-in/50 Mk XXIII | 23.3 km | 51 kg | 8 s | 83 mm | 32.25 kn | 10,618 t |
+| HMS Norfolk (County class) | North Cape | 8 x 8-in/50 Mk VIII | 28 km | 116 kg | 15 s | 25 mm | 32.25 kn | 13,666 t |
+| HMS Saumarez (S class; Scorpion, Stord) | North Cape | 4 x 4.7-in/45 QF Mk IX | 15.5 km | 22.7 kg | 4 s | - | 36.75 kn | 2,571 t |
+| USS North Carolina (Washington) | Guadalcanal, Nov 1942 | 9 x 16-in/45 Mk 6 | 33.7 km | 1,225 kg | 30 s | 305 mm | 28 kn | 45,518 t |
+| USS South Dakota | Guadalcanal | 9 x 16-in/45 Mk 6 | 33.7 km | 1,225 kg | 30 s | 310 mm | 27.5 kn | 45,233 t |
+| USS Yorktown (Enterprise, Hornet) | Midway, Jun 1942 | 8 x 5-in/38 | - | - | - | 102 mm | 32.5 kn | 25,909 t |
+| USS Gambier Bay (Casablanca class; St. Lo and others) | Samar, Oct 1944 | 1 x 5-in/38 | - | - | - | - | 19 kn | 11,077 t |
+| Kongō (Hiei, Haruna, Kirishima) | Guadalcanal | 8 x 36 cm/45 41st Year Type | 35.45 km | 673.5 kg | 30 s | 203 mm | 29.8 kn | 32,156 t (standard) |
+| Takao (Atago, Maya, Chōkai) | Guadalcanal | 10 x 20 cm/50 3rd Year Type No. 2 | 29 km | 126 kg | 15 s | 127 mm | 34.25 kn | 14,851 t |
+| Kaga | Midway | 10 x 20 cm/50 casemates | 29 km | 110 kg | 15 s | 152 mm | 28 kn | 38,813 t (standard) |
+| Sōryū | Midway | 12 x 12.7 cm/40 Type 89 | 14.8 km | 23 kg | 5 s | 25 mm | 34 kn | 19,100 t (normal) |
+| Hiryū | Midway | 12 x 12.7 cm/40 Type 89 | 14.8 km | 23 kg | 5 s | 90 mm | 34 kn | 20,575 t (normal) |
+
+Air groups at Midway, as each carrier's article gives them: Yorktown had 25 F4F-4 Wildcats, 37 SBD-3 Dauntlesses and 13 TBD-1 Devastators. Kaga had 18 Zeros, 18 Vals and 27 Kates, Sōryū 18, 16 and 18, and Hiryū 18 each. At Samar, Gambier Bay carried 13 FM-2 Wildcats and 13 TBM Avengers; the battle's article gives "12 to 14" of each. The new aircraft (F4F, FM-2, SBD with its 454 kg bomb, TBD with the Mark 13) use the figures from their articles, as the earlier ones do.
+
+Other guns: Exeter and Ajax have the 4-in QF Mark V (14.06 kg shell, 14.9 km, 12 rpm, anti-aircraft). Kongō has the 15 cm/50 41st Year Type casemate guns (45.36 kg, 18 km, 6 rpm, surface only).
+
+Radar on the day: Hood and Duke of York had the Type 284, Jamaica and Norfolk the Type 273, the American battleships the SG, Graf Spee the FMG 39 G (Seetakt), and Scharnhorst the FuMO 27. The Japanese ships had none in 1942, and Exeter, Ajax and Saumarez none that the game models.
+
+### Gaps and approximations
+
+- **Torpedoes:** Exeter, Ajax and Jamaica carried the 21-inch Mark VII. NavWeaps' torpedo page couldn't be read (it serves a script check), so they carry the Mark IX's figures for now. Hood's and Norfolk's torpedo tubes are not modelled.
+- **Radar ranges:** the FMG 39 G (14 km) and FuMO 27 (19 km) ranges are approximate; no source gave a firm figure against a ship.
+- **Displacements:** Kongō and Kaga are standard and Sōryū and Hiryū normal, not full load, because those are the figures their articles give. Their hit points are a little low as a result.
+- **Light AA:** South Dakota carries her November 1942 fit (28 x 1.1-in and 34 x 20 mm). Washington (North Carolina class) carries her as-built fit.
+- **Sisters:** each sister shares her class's figures. Chōkai and Maya were not rebuilt like Takao and Atago; Hiei kept her 1940 fit; St. Lo and the other Casablancas match Gambier Bay. The S class list leaves out Savage, which carried 4.5-in guns.
+- **Turret traverse rates** for the new classes are estimates, in line with ships of the same period.
+- **Flugzeugträger B**, Graf Zeppelin's never-finished sister, sails with Graf Zeppelin's design figures.

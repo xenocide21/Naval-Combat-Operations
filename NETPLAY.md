@@ -9,7 +9,7 @@ other modes play as usual.
 
 ## Menus
 
-- **Main menu:** SINGLE PLAYER, SPLIT SCREEN, NETCART.
+- **Main menu:** DASHBOARD (or CAPTAINS), QUICK PLAY, MULTIPLAYER, NETCART. NETCART BATTLE on the captain's Dashboard leads to the same screen.
 - **Single player:** A opens Ship Select to pick your ship (D-pad up/down
   also steps through them), D-pad left/right picks the map, Start begins. Your fleet against an AI fleet.
 - **Split screen:** up to 4 players on one console. Players 2 to 4 press Start

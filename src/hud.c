@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "hud.h"
+#include "campaign.h"
 #include "render.h"
 #include "sim.h"
 #include "netplay.h"
@@ -243,13 +244,13 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
     if (t) { float dx = t->x - s->x, dz = t->z - s->z; tgt_km = sqrtf(dx * dx + dz * dz) * 0.01f; }
 
     if (compact) {
-        rdpq_text_printf(NULL, FONT_HUD, L, top + 12, "%s %d%%", c->short_name, hull_pct);
+        rdpq_text_printf(NULL, FONT_HUD, L, top + 12, "%s %d%%", s->sname, hull_pct);
         rdpq_text_printf(NULL, FONT_HUD, L, top + 22, "%s %2.0fkn R%d%s", TELEGRAPH_SHORT[s->telegraph], s->speed_kn, rud, rs);
         if (t) rdpq_text_printf(NULL, FONT_HUD, L, top + h - 20, "RNG%4.1f TGT%4.1f", rng_km, tgt_km);
         else   rdpq_text_printf(NULL, FONT_HUD, L, top + h - 20, "RNG%4.1f TGT --", rng_km);
     } else {
-        if (c->hull_id[0]) rdpq_text_printf(NULL, FONT_HUD, L, top + 16, "%s (%s)  HULL %d%%", c->name, c->hull_id, hull_pct);
-        else               rdpq_text_printf(NULL, FONT_HUD, L, top + 16, "%s  HULL %d%%", c->name, hull_pct);
+        if (s->hid[0]) rdpq_text_printf(NULL, FONT_HUD, L, top + 16, "%s (%s)  HULL %d%%", s->name, s->hid, hull_pct);
+        else               rdpq_text_printf(NULL, FONT_HUD, L, top + 16, "%s  HULL %d%%", s->name, hull_pct);
         rdpq_text_printf(NULL, FONT_HUD, L, top + 26, "%s %4.1fkn  RUD %2d%s",
                          TELEGRAPH_NAME[s->telegraph], s->speed_kn, rud, rs);
         int brg = (int)(RAD2DEG(-s->aim_rel) + 360.5f) % 360;
@@ -443,7 +444,7 @@ static void draw_hud(int viewer, int left, int top, int w, int h, const view_t *
     if (v->bullet)
         rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 40, top + 40, "^01BULLET CAM");
     if (s->sinking)
-        rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 60, top + h / 2 + 24, "^02%s SINKING", c->short_name);
+        rdpq_text_printf(NULL, FONT_HUD, left + w / 2 - 60, top + h / 2 + 24, "^02%s SINKING", s->sname);
 }
 
 /* After the battle: the result, how long it lasted (real time, at 4x) and
@@ -461,7 +462,15 @@ static void draw_battle_report(void)
     const char *msg = winner == 0 ? "VICTORY: ALLIES" : winner == 1 ? "VICTORY: AXIS" : "BOTH FLEETS LOST: DRAW";
     gfx_head(160, 45, msg);
     int mins = (int)(battle_time * 4.0f / 60.0f + 0.5f);       /* time runs 4x */
-    rdpq_text_printf(NULL, FONT_HUD, 160 - 51, 56, "BATTLE %d MINUTES", mins);
+    if (campaign_active) {
+        char line[56];
+        bool won = winner == camp_side;
+        snprintf(line, sizeof(line), "%s  %d MIN  %s", CAMP[camp_battle].name, mins, won ? "^01WON: SHIPS FOR SALE" : "^02LOST");
+        int vis = (int)strlen(line) - 3;
+        rdpq_text_printf(NULL, FONT_HUD, 160 - vis * 3, 56, "%s", line);
+    } else {
+        rdpq_text_printf(NULL, FONT_HUD, 160 - 51, 56, "BATTLE %d MINUTES", mins);
+    }
     rdpq_text_printf(NULL, FONT_HUD, 14, 66, "SHIP       HULL  MAIN    SEC     TT  DMG K");
     int y = 76;
     for (int team = 0; team < 2; team++) {
@@ -479,7 +488,7 @@ static void draw_battle_report(void)
             bool cv = s->c->type == TYPE_CV;          /* a carrier: her aircraft's bombs and torpedoes */
             if (s->c->torp || cv) snprintf(tt, sizeof(tt), "%2d/%-2d", s->st.torp_hits, s->st.torps);
             rdpq_text_printf(NULL, FONT_HUD, 14, y, "%s%-10.10s %4s %3d/%-4d%3d/%-4d%s%4d %d",
-                             you ? "^01" : "", s->c->short_name, hull,
+                             you ? "^01" : "", s->sname, hull,
                              cv ? s->st.bomb_hits : s->st.hits, cv ? s->st.bombs : s->st.shots, s->st.sec_hits, s->st.sec_shots, tt,
                              (int)(s->st.dealt * 10.0f + 0.5f), s->st.kills);
             y += 10;
@@ -502,6 +511,13 @@ static void draw_center_text(void)
     net_draw_message();
     if (game_state == ST_OVER) {
         draw_battle_report();
+    } else if (campaign_active && battle_time < 12.0f && !paused) {
+        char line[64];                       /* the campaign battle's objective, at the start */
+        camp_objective_text(camp_battle, camp_side, line, sizeof(line));
+        gfx_panel(30, 84, 290, 116);
+        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(CAMP[camp_battle].name) * 3, 96, "^01%s", CAMP[camp_battle].name);
+        rdpq_text_printf(NULL, FONT_HUD, 160 - (int)strlen(line) * 3, 108, "%s", line);
+        rdpq_set_mode_standard();
     } else if (paused) {
         gfx_panel(8, 20, 312, 220);
         gfx_head(160, 42, "PAUSED");

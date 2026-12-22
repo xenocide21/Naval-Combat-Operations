@@ -34,6 +34,7 @@
 #include "gfx.h"
 #include "menu.h"
 #include "save.h"
+#include "campaign.h"
 #include "netplay.h"
 #include "perf.h"
 #include "audio.h"
@@ -239,6 +240,7 @@ int main(void)
                     game_state = ST_OVER;
                     winner = afloat[0] == 0 && afloat[1] == 0 ? 2 : (afloat[0] == 0 ? 1 : 0);
                 }
+                camp_update();                   /* a campaign battle's own objectives */
             }
         }
         if (paused || game_state == ST_OVER) {

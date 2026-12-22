@@ -29,6 +29,12 @@
 #include <math.h>
 #include "../../src/battle.h"
 #include "../../src/sim.h"
+#include "../../src/save.h"
+
+/* the save, which battle.c reads for player 1's ships: none here */
+int cur_profile = -1;
+profile_t profiles[SAVE_PROFILES];
+int save_first_hull(int cls) { (void)cls; return 0; }
 
 static upg_t upg_allies;
 #include "../../src/ai.h"

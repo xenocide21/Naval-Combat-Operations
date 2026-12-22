@@ -52,6 +52,11 @@ endif
 ifeq ($(SAVETEST),1)
   CFLAGS += -DAUTOTEST_SAVE
 endif
+# CAMPTEST=n (with AUTOTEST=1): campaign battle n (1-6) instead of the demo battle,
+# as the Allies (CAMPSIDE=1: the Axis)
+ifneq ($(CAMPTEST),)
+  CFLAGS += -DCAMPTEST=$(CAMPTEST) -DCAMPSIDE=$(or $(CAMPSIDE),0)
+endif
 # NETPLAYERS=n (with AUTOTEST=1): an online host starts the battle once n consoles are in
 ifneq ($(NETPLAYERS),)
   CFLAGS += -DNET_AUTOSTART_PLAYERS=$(NETPLAYERS) -DNET_TEST
@@ -158,8 +163,8 @@ OBJS := $(addprefix $(BUILD_DIR)/,$(C_FILES:.c=.o))
 $(BUILD_DIR)/$(ROMNAME).elf: $(OBJS)
 
 $(ROMNAME).z64: N64_ROM_TITLE = "NAVAL COMBAT OPS"
-# saves: three captain profiles on a 16 Kbit EEPROM (src/save.c)
-$(ROMNAME).z64: N64_ROM_SAVETYPE = eeprom16k
+# saves: three captain profiles in 32 KB of SRAM (src/save.c)
+$(ROMNAME).z64: N64_ROM_SAVETYPE = sram256k
 
 clean:
 	$(RM) -r $(BUILD_DIR) *.z64 filesystem

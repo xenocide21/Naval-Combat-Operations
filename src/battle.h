@@ -70,13 +70,17 @@ extern int num_players;                 /* human players = split-screen views */
 extern int player_ship[MAX_PLAYERS];    /* ship each player commands */
 extern bool joined[MAX_PLAYERS];
 extern int player_class[MAX_PLAYERS];   /* each player's ship pick */
+extern int player_hull[MAX_PLAYERS];    /* which ship of the class (hull, game.h) */
 extern int fleet_class[MAX_SHIPS];
+extern uint8_t fleet_hull[MAX_SHIPS];
 extern upg_t fleet_upg[MAX_SHIPS];      /* each ship's upgrades (game.h), 0 = stock */
 extern upg_t player_upg[MAX_PLAYERS];   /* the upgrades of the ship each player sails */
 extern bool stock_ships;                   /* P1 (or the online host) chose stock ships for everyone */
 void ship_set_upg(ship_t *s, upg_t u);
 
 int next_class(int side, int cls, int dir);
+void next_ship(int p, int side, int dir);   /* side: seat_side_of(p), or the online seat's */
+void ship_set_hull(ship_t *s, int hull);
 /* Which side player 1 sails for (0 Allies, 1 Axis), in single player and
  * split screen. Seats follow: P1 and P3 on P1's side, P2 and P4 on the
  * other. Online, seats keep their fixed sides (odd seats Axis). */
@@ -87,7 +91,12 @@ static inline int seat_side_of(int p) { return (p & 1) ^ p1_side; }
 void set_p1_side(int side);
 void plan_fleets(int per_team, const int *human);
 void start_battle(int per_team);
+void battle_clear(void);
+void battle_spawn(int idx, int cls, int hull, upg_t u, int team, float x, float z, float h, float kn, bool ai);
+void battle_go(void);
+/* difficulty, by team: the AI's gunnery error (1 = as it is), and the damage her ships take */
+extern float ai_err[2], dmg_taken[2];
 void new_game(int per_team);
-void showroom_setup(int cls);
+void showroom_setup(int cls, int hull, upg_t u);
 
 #endif

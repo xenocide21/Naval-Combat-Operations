@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Campaign (see CAMPAIGN.md):
+  - Six real battles on maps of the real places, in two theatres played in date order, from either side. Atlantic: the River Plate (1939), the Denmark Strait (1941) and the North Cape (1943). Pacific: Midway (1942), Guadalcanal (November 1942) and off Samar (1944). Each has the real ships on both sides, a briefing, and each side's real objective: sink the flagship or the carriers, escape, reach Lunga Point, or keep the escort carriers afloat for 25 minutes. A win opens the next battle
+  - Difficulty per captain: Easy, Medium or Hard sets the enemy's gunnery, the damage your side takes and the pay (75 / 100 / 150%)
+  - Winning a battle puts every ship that fought in it, on both sides, up for sale, and the first win on each side pays a bonus
+  - 17 new classes, each armed as in her battle: Graf Spee, Scharnhorst, Hood, Exeter, Ajax, Jamaica, Norfolk, Saumarez, North Carolina, South Dakota, Yorktown, Gambier Bay, Kongō, Takao, Kaga, Sōryū and Hiryū, with new aircraft (F4F, FM-2, SBD, TBD) and guns. Sources and the flagged gaps are in SHIPS.md
+  - Sister ships: every class has its real sisters (Prince of Wales and Duke of York, Washington, Enterprise and Hornet, Kirishima, Atago, Johnston and Hoel…), each her own ship with her own upgrades, and Flugzeugträger B, Graf Zeppelin's sister. A captain can own up to 64 ships
+  - Maps: the six battle maps are drawn from the real coastlines, with pack ice in the Denmark Strait, and are kept for the campaign; quick battles still use the three open seas
+- Captain's dashboard: choosing a captain from the title opens the Dashboard, with the captain's credits, fleet, best rating, battles and campaign progress. From it: CAMPAIGN, SHIPYARD (upgrades), BUY SHIPS, NETCART BATTLE, SERVICE RECORD and CHANGE CAPTAIN. The title screen is now DASHBOARD (CAPTAINS until one is loaded), QUICK PLAY (formerly Single Player), MULTIPLAYER (split screen) and NETCART
+- Buy Ships: the list of ships for sale beside a window showing the chosen ship in the water, turning, with her name, hull number, class, side, speed, tonnage and price
+- Ship Select shows the rating, crew training, refit and tiers of each of the captain's ships
+- Saves moved from EEPROM to 32 KB SRAM, to fit the larger fleets. Captains saved on the EEPROM in alpha 0.10 don't carry over, but a copy on a Controller Pak converts when loaded
+- Netplay: the ship's hull travels with each pick, so two players can sail different ships of one class. NET_VERSION 12
+- Test builds: `CAMPTEST=n` (with `AUTOTEST=1`, and `CAMPSIDE=1` for the Axis) starts campaign battle n directly; with `SAVETEST=1` the enemy starts nearly sunk
 - Credits and the Shipyard:
   - Credits for every finished battle: the result (1000 / 600 / 300), damage done for the size of your ship (up to 3000), 400 a ship sunk, 5 a hit. Ships commanded by people pay double for damage and 800 more for a sinking; online battles pay half as much again. Shown on the battle report and the title screen
   - Each captain owns ships, one of each class to start, and each ship keeps her own upgrades (up to 24 ships a captain; captains saved before this get their ships on loading)

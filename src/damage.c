@@ -64,23 +64,23 @@ void damage_event(int si, int ev, int param)
     char tl = (param >= 0 && param < s->c->nturrets) ? s->c->turret_letters[param] : '?';
     own[0] = foe[0] = 0;
     switch (ev) {
-    case EV_TUR_OUT:     snprintf(own, 36, "^02%c TURRET KNOCKED OUT", tl); snprintf(foe, 36, "^01%s: %c TURRET OUT", s->c->short_name, tl); break;
-    case EV_TUR_WRECKED: snprintf(own, 36, "^02%c TURRET WRECKED", tl);     snprintf(foe, 36, "^01%s: %c TURRET WRECKED", s->c->short_name, tl); break;
+    case EV_TUR_OUT:     snprintf(own, 36, "^02%c TURRET KNOCKED OUT", tl); snprintf(foe, 36, "^01%s: %c TURRET OUT", s->sname, tl); break;
+    case EV_TUR_WRECKED: snprintf(own, 36, "^02%c TURRET WRECKED", tl);     snprintf(foe, 36, "^01%s: %c TURRET WRECKED", s->sname, tl); break;
     case EV_TUR_BACK:    snprintf(own, 36, "%c TURRET BACK IN ACTION", tl); break;
-    case EV_FIRE:        snprintf(own, 36, "^02FIRE ABOARD");               snprintf(foe, 36, "^01%s: ON FIRE", s->c->short_name); break;
+    case EV_FIRE:        snprintf(own, 36, "^02FIRE ABOARD");               snprintf(foe, 36, "^01%s: ON FIRE", s->sname); break;
     case EV_FIRE_OUT:    snprintf(own, 36, "FIRE PUT OUT"); break;
-    case EV_FLOOD:       snprintf(own, 36, "^02FLOODING");                  snprintf(foe, 36, "^01%s: FLOODING", s->c->short_name); break;
+    case EV_FLOOD:       snprintf(own, 36, "^02FLOODING");                  snprintf(foe, 36, "^01%s: FLOODING", s->sname); break;
     case EV_FLOOD_OK:    snprintf(own, 36, "FLOODING UNDER CONTROL"); break;
     case EV_ENGINE:      snprintf(own, 36, "^02ENGINE ROOM HIT: %d%% SPEED", param);
-                         snprintf(foe, 36, "^01%s: ENGINES HIT", s->c->short_name); break;
-    case EV_JAM:         snprintf(own, 36, "^02STEERING GEAR JAMMED");      snprintf(foe, 36, "^01%s: STEERING JAMMED", s->c->short_name); break;
+                         snprintf(foe, 36, "^01%s: ENGINES HIT", s->sname); break;
+    case EV_JAM:         snprintf(own, 36, "^02STEERING GEAR JAMMED");      snprintf(foe, 36, "^01%s: STEERING JAMMED", s->sname); break;
     case EV_JAM_OK:      snprintf(own, 36, "STEERING REPAIRED"); break;
-    case EV_TORP:        snprintf(own, 36, "^02TORPEDO HIT");               snprintf(foe, 36, "^01%s: TORPEDO HIT", s->c->short_name); break;
+    case EV_TORP:        snprintf(own, 36, "^02TORPEDO HIT");               snprintf(foe, 36, "^01%s: TORPEDO HIT", s->sname); break;
     case EV_HOLED:       snprintf(own, 36, "^02PRESSURE HULL HOLED: CAN'T DIVE");
-                         snprintf(foe, 36, "^01%s: HULL HOLED", s->c->short_name); break;
+                         snprintf(foe, 36, "^01%s: HULL HOLED", s->sname); break;
     case EV_DC:          snprintf(own, 36, "^02DEPTH CHARGES CLOSE ABOARD");
-                         snprintf(foe, 36, "^01%s: DEPTH CHARGE DAMAGE", s->c->short_name); break;
-    case EV_SUNK:        snprintf(foe, 36, "^01%s SUNK", s->c->short_name); break;
+                         snprintf(foe, 36, "^01%s: DEPTH CHARGE DAMAGE", s->sname); break;
+    case EV_SUNK:        snprintf(foe, 36, "^01%s SUNK", s->sname); break;
     }
     if (own[0]) say(s, own);
     if (foe[0] && s->last_hit_by >= 0 && s->last_hit_by < num_ships) say(&ships[s->last_hit_by], foe);
@@ -109,7 +109,7 @@ static void take_damage(int ti, float dmg, int section)
 {
     ship_t *t = &ships[ti];
     if (t->sinking || dmg <= 0.0f) return;
-    dmg *= t->k_taken;                               /* dockyard plating */
+    dmg *= t->k_taken * dmg_taken[t->team];          /* dockyard plating; campaign difficulty */
     if (dmg > t->hp) dmg = t->hp;
     t->hp -= dmg;
     t->sect_dmg[section] += dmg;

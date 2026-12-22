@@ -33,6 +33,7 @@ enum { PK_START = 'G', PK_CMD = 'C', PK_PICK = 'P', PK_SETUP = 'U',
 
 int setup_class[NET_MAX_NODES];
 static upg_t setup_upg[NET_MAX_NODES];   /* the upgrades of each seat's picked ship (host) */
+static uint8_t setup_hull[NET_MAX_NODES]; /* and which ship of the class */
 unsigned setup_conf;
 bool setup_mine_conf;
 uint8_t setup_round;
@@ -234,16 +235,20 @@ void net_host_start(void)
     }
     plan_fleets(per_team, human);
     /* each person's ship sails with her upgrades, unless the host chose stock ships */
-    setup_upg[my_node] = save_upg_of(setup_class[my_node]);
+    setup_upg[my_node] = save_upg_of(setup_class[my_node], player_hull[0]);
+    setup_hull[my_node] = (uint8_t)player_hull[0];
     save_load_upgrades();                           /* the host captain's stock choice */
     memset(fleet_upg, 0, sizeof(fleet_upg));
+    memset(fleet_hull, 0, sizeof(fleet_hull));
     for (int n = 0; n < NET_MAX_NODES; n++) {
         int idx = (n & 1) * per_team + (n >> 1);
-        if ((peers & (1u << n)) && !stock_ships && human[idx] == setup_class[n]) fleet_upg[idx] = setup_upg[n] & UPG_BITS;
+        if (!(peers & (1u << n)) || human[idx] != setup_class[n]) continue;
+        if (!stock_ships) fleet_upg[idx] = setup_upg[n] & UPG_BITS;
+        fleet_hull[idx] = setup_hull[n] < class_hulls(setup_class[n]) ? setup_hull[n] : 0;
     }
     pk_t p = { .n = 0 };
     pk_u8(&p, PK_START); pk_u8(&p, NET_VERSION); pk_u8(&p, per_team); pk_u8(&p, peers); pk_u8(&p, g_map_index);
-    for (int i = 0; i < per_team * 2; i++) { pk_u8(&p, fleet_class[i]); pk_u24(&p, fleet_upg[i]); }
+    for (int i = 0; i < per_team * 2; i++) { pk_u8(&p, fleet_class[i]); pk_u8(&p, fleet_hull[i]); pk_u24(&p, fleet_upg[i]); }
     net_send(NET_BROADCAST, p.b, p.n);
     new_game_net(per_team, peers);
 }
@@ -561,6 +566,8 @@ static void net_poll(void)
                 for (unsigned i = 0; i < per_team * 2; i++) {
                     unsigned c = rd_u8(&r);
                     fleet_class[i] = (c < NUM_CLASSES && SHIPS[c].playable) ? (int)c : 0;
+                    unsigned h = rd_u8(&r);
+                    fleet_hull[i] = (uint8_t)(h < (unsigned)class_hulls(fleet_class[i]) ? h : 0);
                     fleet_upg[i] = rd_u24(&r) & UPG_BITS;
                 }
                 new_game_net((int)per_team, peers);
@@ -570,9 +577,11 @@ static void net_poll(void)
             if (net_role == NET_HOST && src < NET_MAX_NODES) {
                 unsigned c = rd_u8(&r), conf = rd_u8(&r), round = rd_u8(&r);
                 upg_t u = rd_u24(&r) & UPG_BITS;
+                unsigned h = rd_u8(&r);
                 if (c < NUM_CLASSES && SHIPS[c].playable && SIDE_OF_NATION(SHIPS[c].nation) == (src & 1)) {
                     setup_class[src] = (int)c;
                     setup_upg[src] = u;
+                    setup_hull[src] = (uint8_t)(h < (unsigned)class_hulls(c) ? h : 0);
                 }
                 if (conf && round == setup_round) setup_conf |= 1u << src;
                 else setup_conf &= ~(1u << src);
@@ -621,7 +630,15 @@ static void setup_begin(void)
 {
     set_p1_side(0);                         /* online, seats keep their sides: odd seats Axis */
     for (int n = 0; n < NET_MAX_NODES; n++) setup_class[n] = player_class[n];
-    if (my_node >= 0) setup_class[my_node] = player_class[0] = player_class[my_node & 3];
+    if (my_node >= 0) {
+        int side = my_node & 1;
+        if (SIDE_OF_NATION(SHIPS[player_class[0]].nation) != side || !save_can_sail(player_class[0])) {
+            player_class[0] = next_class(side, player_class[my_node & 3], 0);
+            if (SIDE_OF_NATION(SHIPS[player_class[0]].nation) != side) player_class[0] = next_class(side, player_class[0], 1);
+            player_hull[0] = save_first_hull(player_class[0]);
+        }
+        setup_class[my_node] = player_class[0];
+    }
     setup_conf = 0;
     setup_mine_conf = false;
     menu = M_NC_SETUP;
@@ -685,7 +702,8 @@ static void setup_traffic(float dt)
     pk_t p = { .n = 0 };
     if (net_role == NET_CLIENT) {
         pk_u8(&p, PK_PICK); pk_u8(&p, setup_class[my_node]); pk_u8(&p, setup_mine_conf); pk_u8(&p, setup_round);
-        pk_u24(&p, save_upg_of(setup_class[my_node]));
+        pk_u24(&p, save_upg_of(setup_class[my_node], player_hull[0]));
+        pk_u8(&p, player_hull[0]);
         net_send(host_node, p.b, p.n);
     } else {
         unsigned peers = net_peers();

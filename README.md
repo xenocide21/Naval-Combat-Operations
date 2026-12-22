@@ -10,33 +10,38 @@ Pick one from the main menu:
 
 | Mode | Players | How it works |
 | --- | --- | --- |
-| **Single Player** | 1 | Choose your side (R: Allies or Axis), your ship in Ship Select and the map, then fight an AI fleet |
-| **Split Screen** | 2 to 4 on one console | Players 2 to 4 press Start to join; each picks a ship in Ship Select (one player at a time), player 1 picks the map and the sides (R swaps them). Players 1 and 3 sail for player 1's side, 2 and 4 for the other; AI ships even out the fleets |
-| **NetCart** | 2 to 4 consoles, one player and screen each | Host or join a lobby, mark ready, then everyone picks a ship in Ship Select (choosing it confirms) and the host picks the map. Needs a [NetCart](https://github.com/xenocide21/N64-NetCart) adapter, or an emulator that models one. See [NETPLAY.md](NETPLAY.md) |
+| **Dashboard** | 1 | Your captain's home: their credits, fleet and record, and the way to the Campaign, the Shipyard, Buy Ships, NetCart battles and the service record. Shown as CAPTAINS until a captain is loaded |
+| **Quick Play** | 1 | Choose your side (R: Allies or Axis), your ship in Ship Select and the map, then fight an AI fleet |
+| **Multiplayer** | 2 to 4 on one console | Split screen. Players 2 to 4 press Start to join; each picks a ship in Ship Select (one player at a time), player 1 picks the map and the sides (R swaps them). Players 1 and 3 sail for player 1's side, 2 and 4 for the other; AI ships even out the fleets |
+| **NetCart** | 2 to 4 consoles, one player and screen each | Host or join a lobby, mark ready, then everyone picks a ship in Ship Select (choosing it confirms) and the host picks the map. Needs a [NetCart](https://github.com/xenocide21/N64-NetCart) adapter, or an emulator that models one. See [NETPLAY.md](NETPLAY.md). Also on the Dashboard |
 
-Without a NetCart plugged in, the NetCart menu says so and the other two modes play as usual.
+Without a NetCart plugged in, the NetCart menu says so and the other modes play as usual.
+
+### Campaign
+
+Real battles on maps of the real places: the River Plate, the Denmark Strait and the North Cape in the Atlantic, and Midway, Guadalcanal and Samar in the Pacific. Each is fought with the real ships on both sides and each side's real objective, and you can play either side. Winning opens the next battle in the theatre and puts every ship that fought up for sale in BUY SHIPS. Each captain picks Easy, Medium or Hard, which sets the enemy's gunnery, the damage you take and the pay. See [CAMPAIGN.md](CAMPAIGN.md), which also lays out the ships planned for each faction.
 
 ### Captains and saves
 
-The cartridge (a 16 Kbit EEPROM) keeps three captains. Each one keeps the side, ships and map it last chose and a service record: battles, wins, losses, ships sunk, damage done and hits for every ship class sailed, and its five best battles (most damage done). CAPTAINS on the title screen picks, names, renames and deletes them and shows the record; the first time you start a mode you're asked to pick one. A finished battle goes on the record of player 1's captain (online, of this console's player); a battle you quit doesn't. A captain can be copied to a Controller Pak in player 1's controller, as one note, and loaded from one into an empty slot, to take it to another cartridge. Without a save chip (some flash carts and emulators need the save type set to EEPROM 16K), everything still works but is lost at power off.
+The cartridge (32 KB of SRAM) keeps three captains. Each one keeps the side, ships and map it last chose and a service record: battles, wins, losses, ships sunk, damage done and hits for every ship class sailed, and its five best battles (most damage done). CAPTAINS on the title screen picks, names, renames and deletes them and shows the record. Picking one opens their Dashboard, and the title then shows DASHBOARD. Quick Play and Multiplayer ask for a captain the first time. A finished battle goes on the record of player 1's captain (online, of this console's player); a battle you quit doesn't. A captain can be copied to a Controller Pak in player 1's controller, as one note, and loaded from one into an empty slot, to take it to another cartridge. Without a save chip (some flash carts and emulators need the save type set to SRAM 256K), everything still works but is lost at power off.
 
 ### Credits and the Shipyard
 
 Every finished battle pays the captain credits: 1000 for a win, 600 for a draw, 300 for a loss, plus up to 3000 for damage done (a whole hull of your own ship's size pays 1000), 400 for each ship sunk and 5 for each hit. Damage to ships commanded by people pays double and sinking one pays 800 more; an online battle pays half as much again on top. A battle quit from the pause screen pays nothing. The battle report shows what was paid.
 
-A new captain owns one ship of each class, and each ship keeps her own upgrades: if a captain one day owns two of a class (the campaign will bring more ships), each is upgraded separately. SHIPYARD on the title screen lists them with their ratings (100 stock); A opens a ship's yard:
+A new captain owns one ship of each class, and each ship keeps her own upgrades: if a captain owns two of a class, each is upgraded separately. More ships are bought in BUY SHIPS (on the Dashboard, or Z in the Shipyard): sisters of the ships you own, and every ship of a campaign battle you have won. SHIPYARD on the Dashboard lists them with their ratings (100 stock); A opens a ship's yard:
 
 - **Refit (historical):** where the real ship had a later wartime refit, she can be given it, and nothing she never had: King George V as in 1945 (Type 277 and Type 274 gunnery radar, 64 pom-poms, Bofors), Belfast as in May 1945, Tartar with her Type 285 gunnery radar, Fletcher's 1943 Bofors, Prinz Eugen's and Yamato's 1945 light AA, and Yukikaze as in 1945, X turret landed for 25 mm guns and radar fitted. Ships whose fit was already their last get none. Sources in [SHIPS.md](SHIPS.md#refits). 5000 credits
 - **Crew training (game upgrade):** gunnery, loading, damage control and engineering, three levels each (1500, 3000, 6000 credits)
 - **Dockyard tiers (game upgrade, not historical):** four tiers bought in order, each a choice of fits for the way you fight: I propulsion (turbine overhaul, steering gear or a balance of both), II fire control (turret drives, rangefinders or a secondary director), III protection (added plating or subdivision against flooding), IV armament (heavy shells, capped AP or ready racks). 2000, 4000, 7000 and 10000 credits; changing a tier's fit costs it again
 
-The rating goes up with each upgrade and is shown in the Shipyard and on the single player setup. R in the Shipyard turns on **stock ships**: player 1's captain (online, the host's) then sails every ship in the battle unimproved. Online, each player's ship sails with her own captain's upgrades.
+The rating goes up with each upgrade and is shown in the Shipyard, in Ship Select and on the Quick Play setup. R in the Shipyard turns on **stock ships**: player 1's captain (online, the host's) then sails every ship in the battle unimproved. Online, each player's ship sails with her own captain's upgrades.
 
 ### Features
 
 - Three 100 km x 100 km seas, picked with the D-pad left/right: Open Atlantic, Archipelago and Coastal Strait; fleets start 45 km apart, out of gun range; map edges marked with posts every 4 km
 - Real gun ranges (King George V about 33.5 km, Bismarck about 36.5 km) with time running 4x: ships and shells move 4 times faster than real life, the speed readout shows real knots
-- 16 playable WWII ships, Allies (US, UK) vs Axis (Germany, Japan): Iowa, Baltimore, Fletcher, King George V, Belfast, Tartar, Bismarck, Prinz Eugen, Z1 Leberecht Maass, Yamato, Mogami and Yukikaze, and the submarines Gato, Upholder, U-47 and I-58, with real speeds, gun ranges, reloads and armour (see [SHIPS.md](SHIPS.md)); pick yours in Ship Select
+- 37 playable WWII classes, Allies (US, UK) vs Axis (Germany, Japan), and their sister ships: Iowa, Baltimore, Fletcher, King George V, Belfast, Tartar, Bismarck, Prinz Eugen, Z1 Leberecht Maass, Yamato, Mogami and Yukikaze, the submarines Gato, Upholder, U-47 and I-58, the carriers, and the 17 classes of the campaign (Hood, Scharnhorst, Graf Spee, Kongō, North Carolina, Yorktown, Kaga and more), with real speeds, gun ranges, reloads and armour (see [SHIPS.md](SHIPS.md)); pick yours in Ship Select
 - Engine telegraph from Full Astern to Full Ahead, rudder, island grounding
 - Main battery: turrets train toward your gun bearing within their firing arcs, barrels elevate, shells fly real arcs with dispersion and flight time
 - Secondary battery: the ship's real secondary guns (not the main turrets, not AA), mounted where they were on the real ship. R fires every loaded mount that bears on the nearest enemy; each gun aims itself with lead and has its real range and rate of fire. Ships that had no secondaries (destroyers) have none
@@ -151,8 +156,9 @@ Recommended for testing: Ares, or real hardware via a flash cart. libdragon's Op
 | `src/hud.c` | 2D overlay (HUD, scope, warnings, controls diagram) and the whole battle frame |
 | `src/tacmap.c` | The full map (L), the HUD minimap and the radar scope; carriers' air orders |
 | `src/air.c` | Aircraft: flights, launches and landings, strikes, fighters, air combat, anti-aircraft fire, the AI air officer |
-| `src/menu.c` | Menus, the captains and service record screens |
-| `src/save.c` | Saves: the three captains on the EEPROM, battle records, Controller Pak copies |
+| `src/menu.c` | Menus: the title, the captain's Dashboard, captains and service record, Shipyard, Buy Ships, the campaign screens |
+| `src/campaign.c`, `src/campaign_data.c` | The campaign: its battles (fleets, positions, briefings, objectives), difficulty, unlocks |
+| `src/save.c` | Saves: the three captains in SRAM, battle records, owned ships, campaign progress, Controller Pak copies |
 | `src/shipsel.c` | Ship Select: tabs by ship type, close-up of the ship in the water, its particulars |
 | `src/netplay.c` | Online play: the game's packets over NetCart (see NETPLAY.md) |
 | `src/netcart.c` | NetCart driver |
