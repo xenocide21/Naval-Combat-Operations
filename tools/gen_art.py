@@ -202,10 +202,12 @@ def stencil(text, size):
     return ImageFont.truetype(STENCIL, size)
 
 
-def logo():
+def logo(size=(296, 56)):
     """The name in stencil letters: a steel face lit from above, a dark
-    outline and a drop shadow, with amber rules either side of OPERATIONS."""
-    S = 3
+    outline and a drop shadow, with amber rules either side of OPERATIONS.
+    Drawn large and scaled down to size (the game's is 296x56; the itch.io
+    cover asks for a bigger one)."""
+    S = max(3, -(-size[0] // 296) * 2)
     w, h = 296 * S, 56 * S
     big, small = stencil("", 31 * S), stencil("", 15 * S)
     mask = Image.new("L", (w, h), 0)
@@ -232,7 +234,7 @@ def logo():
         x1 = w // 2 + side * (tw / 2 + 52 * S)
         d.rectangle([min(x0, x1), 45 * S, max(x0, x1), 47 * S], fill=(10, 14, 24, 255))
         d.rectangle([min(x0, x1) + S, 45 * S + S // 2, max(x0, x1) - S, 46 * S + S // 2], fill=(240, 180, 60, 255))
-    return out.resize((296, 56), Image.LANCZOS)
+    return out.resize(size, Image.LANCZOS)
 
 
 def menu_background(title_scene):

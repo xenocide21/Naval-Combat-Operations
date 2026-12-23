@@ -24,6 +24,21 @@ step when either changes.
 | Community | Comments |
 | Content | Not adult content |
 
+## Cover and screenshots
+
+- **Cover:** `python3 itch/cover.py [out dir]` writes `cover.png` (1260x1000)
+  and `cover-630x500.png` (itch.io's size): the title scene, the logo and
+  "WWII naval battles for the Nintendo 64 / Online play with NetCart".
+- **Screenshots** (1280x960, upload in this order): title screen; Bismarck
+  burning under fire; gunnery with the HUD (King George V, on fire); King
+  George V straddled; Fletcher's torpedo attack; a submarine's torpedo spread;
+  Ship Select; the Pacific campaign; a briefing (Scapa Flow); the Dashboard;
+  the battle report. All are real frames from the NetCart reference emulator:
+  the battles from the TRAILER test builds (`tools/trailer/s_still.js`, with
+  the trailer's camera hooks), the menus from the release ROM driven by
+  scripted button presses (`tools/trailer/s_menu.js`). They are 640x240
+  frames doubled to 4:3 in whole pixels.
+
 ## Description
 
 **Command a warship of the Second World War, on the Nintendo 64.**
