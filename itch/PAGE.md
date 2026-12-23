@@ -1,8 +1,9 @@
 # itch.io page: Naval Combat Operations
 
-Text and settings for the game's itch.io page. Paste the description into
-the page's Description box (itch.io takes Markdown-like formatting through
-its editor; headings and lists paste fine).
+Settings and text for the game's itch.io page. itch.io's description is an
+HTML block: paste **description.html** into the Description box (in its HTML
+view). The description below is the same text, for reading; keep the two in
+step when either changes.
 
 ## Settings
 
