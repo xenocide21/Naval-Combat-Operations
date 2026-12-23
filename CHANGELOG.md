@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Ship select and Buy Ships, which draw a ship in 3D, are drawn at 30 fps like battles (the other menus stay at 60): the heaviest screens in the game for a software-rendering emulator. On the Orion web emulator, ship select's cost per TV frame fell by about 30% in our measure. The showroom's turning and the yard's messages count time, not frames
 - Campaign difficulty also scales the damage the enemy takes from every weapon (Easy x1.2, Hard x0.9), so it counts in battles won by torpedoes, bombs and depth charges; milder gunnery and damage figures (Easy x1.4 aim error, x0.8 damage taken; Hard x0.8 and x1.15). Easy pays 60% (was 75%) so it no longer out-earns Medium. Measured: the side you play wins 87/63/45% (Allies) and 77/37/17% (Axis) on Easy/Medium/Hard (CAMPAIGN.md)
 - Upgrades: the turbine overhaul is +4% top speed (was +6%; the balanced refit +2%, was +3%), and a scripted jam (Bismarck's rudder) lasts its set time whatever the damage-control training: both let a lone raider escape far more often than history allows. Measured effect of upgrades on the odds in CAMPAIGN.md
 - Campaign re-balanced with a sounder measure (the computer's own targeting for every ship, starts nudged per run): Scapa's destroyers raise steam 3.5 minutes after the first hit; Guadalcanal's hold 4.9 minutes; Surigao's 4.5 (the 3.2 merged before was a leftover from tuning); Midway's limit 15 minutes. History's side wins 53-77% in all 14

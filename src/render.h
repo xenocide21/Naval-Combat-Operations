@@ -27,6 +27,11 @@ void render_begin_3d(void);
  * g_show_angle; no islands, markers or reticles. */
 extern bool g_showroom;
 extern float g_show_angle;
+/* Menus: set when a frame drew a ship in 3D (ship select, Buy Ships), so main.c
+ * caps those frames at 30 fps as it does battles; and the last frame's length in
+ * seconds, for the showrooms' turning. Both set by main.c around menu_update(). */
+extern bool g_menu_3d;
+extern float g_menu_dt;
 
 void render_begin_3d_window(int x, int y, int w, int h);
 void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t *out);

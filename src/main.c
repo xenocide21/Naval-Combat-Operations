@@ -139,12 +139,14 @@ int main(void)
     while (1) {
         /* Battles draw every other TV frame (30 fps on NTSC). That halves the
          * RSP and RDP work per second, which keeps emulators at full speed;
+         * so do menus that draw a ship in 3D (ship select, Buy Ships: the
+         * heaviest screens in the game for a software renderer); the other
          * menus stay at 60. Test builds that step a fixed 1/60 s per frame
          * keep every frame. */
 #if !defined(TRAILER) && !defined(SIMCHECK) && !defined(PERFTEST)
         {
             static int limited = -1;
-            int want = game_state != ST_TITLE;
+            int want = game_state != ST_TITLE || g_menu_3d;
             if (want != limited) { display_set_fps_limit(want ? display_get_refresh_rate() * 0.5f : 0.0f); limited = want; }
         }
 #endif
@@ -171,6 +173,8 @@ int main(void)
             last_state = game_state;
         }
         if (game_state == ST_TITLE) {
+            g_menu_dt = dt;
+            g_menu_3d = false;                 /* set again if this frame draws a ship in 3D */
             menu_update();
             continue;
         }

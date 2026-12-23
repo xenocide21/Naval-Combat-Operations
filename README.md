@@ -101,7 +101,7 @@ The HUD also shows `BRG` gun bearing from the bow, `EL` elevation, `RNG` where s
 
 ## Performance
 
-Battles are drawn at 30 fps: every other TV frame, 25 fps on PAL. Menus are drawn at 60 fps. Drawing half as many frames halves the RSP and RDP work per second. That keeps emulators at full speed, so the sound doesn't stutter, and leaves the console room in heavy scenes. The limit is `display_set_fps_limit` in `main.c`. The benchmark, trailer and fixed-step test builds draw every frame. Target: 20 fps minimum in heavy scenes. Pause and press **L** to show the frame counter.
+Battles are drawn at 30 fps: every other TV frame, 25 fps on PAL. So are ship select and Buy Ships, which draw a ship in 3D; the other menus are drawn at 60 fps. Drawing half as many frames halves the RSP and RDP work per second. That keeps emulators at full speed, so the sound doesn't stutter, and leaves the console room in heavy scenes. The limit is `display_set_fps_limit` in `main.c`. The benchmark, trailer and fixed-step test builds draw every frame. Target: 20 fps minimum in heavy scenes. Pause and press **L** to show the frame counter.
 
 Benchmark ROM: `make PERFTEST=1 BUILD_DIR=build_perf ROMNAME=naval_perf` runs a 5 vs 5 AI battle, cycling 1, 2 and 4 views with the chase camera and the scope, and shows a results table. Add `PROFILE=1` for per-section timings (these pause at each step, so frame rates read lower).
 

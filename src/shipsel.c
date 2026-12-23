@@ -288,9 +288,9 @@ bool shipsel_update(void)
         return false;
     }
     /* the camera circles slowly; the stick turns it */
-    sel.angle += 1.0f / 60.0f * (0.25f + in.stick_x / 85.0f * 1.5f);
+    sel.angle += g_menu_dt * (0.25f + in.stick_x / 85.0f * 1.5f);
     g_show_angle = sel.angle;
-    if (sel.msg_t > 0.0f) sel.msg_t -= 1.0f / 60.0f;
+    if (sel.msg_t > 0.0f) sel.msg_t -= g_menu_dt;
     draw();
     return chose;
 }

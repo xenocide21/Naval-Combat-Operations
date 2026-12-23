@@ -918,6 +918,8 @@ static void draw_markers(int viewer, const float eye[3])
 
 bool g_showroom;
 float g_show_angle;
+bool g_menu_3d;
+float g_menu_dt = 1.0f / 60.0f;
 
 #ifdef TRAILER
 /* Trailer capture build (TRAILER=1): the recorder sets these through RAM to
@@ -1193,6 +1195,7 @@ static void draw_land(const view_t *v, int vw, int vh, const cull_t *cull)
 
 void render_world_view(int viewer, int vx, int vy, int vw, int vh, view_t *out)
 {
+    if (g_showroom) g_menu_3d = true;
     ships_trim_models();       /* free the models of classes no longer shown */
 #ifdef HEAPTEST
     heap_now = mallinfo().uordblks; if (heap_now > heap_peak) heap_peak = heap_now;

@@ -424,7 +424,7 @@ static void draw_yard_ship(void)
     else if (yrow == YR_REFIT) what = has_refit[o->cls] ? REFIT_TEXT[o->cls] : "SHE HAD NO LATER WARTIME REFIT";
     else what = TIER_CHOICE[yrow - YR_TIER][ych[yrow - YR_TIER] - 1].text;
     centre(176, "^04%s", what);
-    if (yard_msg_t > 0.0f) { yard_msg_t -= 1.0f / 60.0f; centre(187, "^02%s", yard_msg); }
+    if (yard_msg_t > 0.0f) { yard_msg_t -= g_menu_dt; centre(187, "^02%s", yard_msg); }
     else if (yrow == YR_REFIT && has_refit[o->cls]) centre(187, "%s", REFIT[o->cls].fit);
     else if (yrow < YR_REFIT) centre(187, "%s", "CREW TRAINING (GAME UPGRADE, NOT HISTORICAL)");
     else if (yrow >= YR_TIER) centre(187, "%s", "DOCKYARD FIT (GAME UPGRADE, NOT HISTORICAL)");
@@ -473,7 +473,7 @@ static void draw_yard_buy(void)
             showroom_setup(cls, hull, 0);                   /* as she comes: no upgrades */
             buy_shown_cls = cls; buy_shown_hull = hull;
         }
-        g_show_angle += 0.25f / 60.0f;
+        g_show_angle += 0.25f * g_menu_dt;
         rdpq_set_mode_standard();
         gl_context_begin();
         render_begin_3d_window(WX, 240 - WY - WH, WW, WH);
@@ -511,7 +511,7 @@ static void draw_yard_buy(void)
         rdpq_text_printf(NULL, FONT_HUD, x, y, "%.0f KN  %.0f T", c->max_knots, c->disp_t); y += 10;
         rdpq_text_printf(NULL, FONT_HUD, x, y, "PRICE ^01%lu^00 CR", (unsigned long)ship_price(cls));
     }
-    if (yard_msg_t > 0.0f) { yard_msg_t -= 1.0f / 60.0f; rdpq_text_printf(NULL, FONT_HUD, 8, 196, "^02%.26s", yard_msg); }
+    if (yard_msg_t > 0.0f) { yard_msg_t -= g_menu_dt; rdpq_text_printf(NULL, FONT_HUD, 8, 196, "^02%.26s", yard_msg); }
     footer(NULL, "UP/DN CHOOSE   A BUY   SISTERS OF YOUR SHIPS, AND", "B BACK         SHIPS OF CAMPAIGN BATTLES WON");
 #ifdef AUTOTEST
     {   heap_stats_t hs; sys_get_heap_stats(&hs);
