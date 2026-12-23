@@ -120,7 +120,7 @@ Results in Ares, alpha 0.5, 10 ships in combat (measured on the N64's own clock;
 - More campaign battles, and more ships for each side
 - Deck armour against bombs (a bomb is never stopped by armour yet)
 
-See [CHANGELOG.md](CHANGELOG.md) for what changed in each build.
+See [MANUAL.md](MANUAL.md) for the player's manual and [CHANGELOG.md](CHANGELOG.md) for what changed in each build.
 
 ## Fonts
 
