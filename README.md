@@ -2,6 +2,10 @@
 
 A WWII naval battle game for the Nintendo 64, built with [libdragon](https://github.com/DragonMinded/libdragon) (preview branch, OpenGL). By Xenocide21, built with AI assistance (Claude).
 
+Rated T (Teen, 13+) for Violence: ships fire on, burn and sink each other; no blood or gore. A self-assigned rating in the ESRB style, not a rating by the ESRB.
+
+The itch.io downloads (the ROM with NetCart Desktop for Windows and Linux) are built with `itch/package.sh`; `itch/PAGE.md` holds the store page's text and settings.
+
 ## Alpha 0.10
 
 ### Game modes

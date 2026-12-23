@@ -1,0 +1,83 @@
+NAVAL COMBAT OPERATIONS  -  Alpha 0.10
+A WWII naval battle game for the Nintendo 64, by Xenocide21
+Rated T (Teen, 13+) for Violence. Self-rated, ESRB style; not rated by the ESRB.
+
+------------------------------------------------------------------------
+PLAYING
+------------------------------------------------------------------------
+This download has the game's N64 ROM and NetCart Desktop, an N64 emulator
+with NetCart online play, set up to start the game.
+
+  Windows:  double-click "Play Naval Combat Operations.bat"
+  Linux:    run ./play.sh   (x86-64; if it closes at once, see below)
+
+WINDOWS WARNINGS: NetCart Desktop is not code-signed (signing certificates
+cost money), so Windows will ask whether you trust it the first time:
+  - SmartScreen ("Windows protected your PC"): click More info, then
+    Run anyway.
+  - Windows Firewall, when you host or join online: allow it, or online
+    play cannot connect.
+  - Some antivirus programs flag unsigned apps they haven't seen before.
+    If yours blocks or quarantines NetCart Desktop, add an exception for
+    the folder you unzipped the game into.
+The app's full source is public (see below) if you want to check it.
+
+NetCart Desktop opens with the game chosen. Press Start, and pick:
+  Play offline       - the game on its own: Quick Play, Campaign,
+                       split screen for up to 4 players
+  Host online game   - others join you over the internet (UDP port 6464);
+                       then NETCART > HOST A GAME in the game's menu
+  Join online game   - type the host's address; then NETCART > JOIN A GAME
+
+Esc opens the emulator's pause menu. F11 is fullscreen. Your captains are
+saved by NetCart Desktop automatically.
+
+The ROM (NavalCombatOperations.z64) also runs on a real N64 from a flash
+cart (save type SRAM 256K) and in the Ares emulator. Online play needs
+NetCart Desktop (or a NetCart adapter, once the hardware exists).
+
+------------------------------------------------------------------------
+CONTROLS IN BATTLE
+------------------------------------------------------------------------
+N64 button            Keyboard        Gamepad (Xbox layout)
+Aim (stick)           W A S D         Left stick
+Engine up / down      I / K           Right stick up / down, Y / B
+Rudder left / right   J / L           Right stick left / right
+Fire main guns (Z)    Space           Left trigger
+Secondary guns (R)    E (tap)         Right bumper
+Torpedoes             hold E + Space  hold RB + LT
+Full map (L)          Q               Left bumper
+Zoom in / out (A/B)   U / O           A / X
+D-pad                 Arrow keys      D-pad
+Start / pause         Enter           Start
+
+In menus: arrows to move, U (A) to choose, O (B) to go back, Enter to start.
+The full guide to every mode, ship and battle is MANUAL.md.
+
+------------------------------------------------------------------------
+MAKE YOUR OWN NETCART GAME
+------------------------------------------------------------------------
+NetCart is an open design for online play on the N64: a cartridge-port
+adapter, its specification, a reference emulator and this desktop app, all
+MIT licensed. Naval Combat Operations is the first game to use it, and we
+would love to see more.
+  NetCart (spec, emulator, NetCart Desktop):
+    https://github.com/xenocide21/N64-NetCart
+  This game's source:
+    https://github.com/xenocide21/naval-combat-operations
+
+------------------------------------------------------------------------
+LINUX NOTES
+------------------------------------------------------------------------
+play.sh starts the app with --no-sandbox, because Ubuntu 24.04 and later
+block Chromium's sandbox for programs not installed by the package
+manager. The app loads only its own files and your ROMs.
+
+------------------------------------------------------------------------
+CREDITS
+------------------------------------------------------------------------
+Game and NetCart by Xenocide21, built with AI assistance (Claude).
+Made with libdragon. Emulator core: mupen64plus-nx, from Orion's emulator
+build, with Angrylion, CXD4 and GLideN64; NetCart Desktop runs on Electron.
+Fonts under the SIL Open Font License 1.1. Ship data from published
+sources; see SHIPS.md in the game's repository.
