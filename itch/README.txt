@@ -1,4 +1,4 @@
-NAVAL COMBAT OPERATIONS  -  Alpha 0.10
+NAVAL COMBAT OPERATIONS  -  Alpha 0.10.1
 A WWII naval battle game for the Nintendo 64, by Xenocide21
 Rated T (Teen, 13+) for Violence. Self-rated, ESRB style; not rated by the ESRB.
 
@@ -32,9 +32,20 @@ NetCart Desktop opens with the game chosen. Press Start, and pick:
 Esc opens the emulator's pause menu. F11 is fullscreen. Your captains are
 saved by NetCart Desktop automatically.
 
-The ROM (NavalCombatOperations.z64) also runs on a real N64 from a flash
-cart (save type SRAM 256K) and in the Ares emulator. Online play needs
-NetCart Desktop (or a NetCart adapter, once the hardware exists).
+The ROM (NavalCombatOperations.z64) also runs in the Ares emulator. Online
+play needs NetCart Desktop (or a NetCart adapter, once the hardware exists).
+
+Updating? Your captains carry on, as long as the ROM keeps its name.
+
+------------------------------------------------------------------------
+ON A REAL N64
+------------------------------------------------------------------------
+The ROM is made for a real N64 too: put it on a flash cart and set the save
+type to SRAM 256K. Version 0.10.1 has a repair for a freeze that our other
+N64 game, Street Racer 64, had on a real console while sound played. We
+have no report yet of this game on a real console. If you try it, tell us
+in a comment on the itch.io page how it went, with your console (NTSC or
+PAL) and flash cart.
 
 ------------------------------------------------------------------------
 CONTROLS IN BATTLE
@@ -52,7 +63,7 @@ D-pad                 Arrow keys      D-pad
 Start / pause         Enter           Start
 
 In menus: arrows to move, U (A) to choose, O (B) to go back, Enter to start.
-The full guide to every mode, ship and battle is MANUAL.md.
+The full guide to every mode, ship and battle is Manual.pdf.
 
 ------------------------------------------------------------------------
 MAKE YOUR OWN NETCART GAME
@@ -71,13 +82,17 @@ LINUX NOTES
 ------------------------------------------------------------------------
 play.sh starts the app with --no-sandbox, because Ubuntu 24.04 and later
 block Chromium's sandbox for programs not installed by the package
-manager. The app loads only its own files and your ROMs.
+manager. The app loads only its own files and your ROMs. The fast core,
+ares, needs a graphics card with a Vulkan driver and a system from about
+2022 or newer (Ubuntu 22.04, Debian 12, a current SteamOS). Without them
+the app plays on Mupen64Plus, which needs a faster PC.
 
 ------------------------------------------------------------------------
 CREDITS
 ------------------------------------------------------------------------
 Game and NetCart by Xenocide21, built with AI assistance (Claude).
-Made with libdragon. Emulator core: mupen64plus-nx, from Orion's emulator
-build, with Angrylion, CXD4 and GLideN64; NetCart Desktop runs on Electron.
+Made with libdragon. Emulator cores: ares, and mupen64plus-nx from Orion's
+emulator build, with Angrylion, CXD4 and GLideN64; NetCart Desktop runs on
+Electron.
 Fonts under the SIL Open Font License 1.1. Ship data from published
 sources; see SHIPS.md in the game's repository.
