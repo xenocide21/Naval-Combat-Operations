@@ -9,6 +9,10 @@ ifeq ($(N64_INST),)
   $(error N64_INST is not set: point it at your libdragon install)
 endif
 include $(N64_INST)/include/n64.mk
+# Without this fix the RDP can stop on a real console while sound plays (no emulator shows it)
+ifeq ($(shell grep -c SYNC_FULL_GUARD $(N64_INST)/mips64-elf/include/rsp_queue.inc),0)
+  $(error this libdragon lacks the SYNC_FULL fix: update the fork xenocide21/libdragon (branch preview) and install it again, or apply patches/libdragon-syncfull.patch)
+endif
 
 # `make AUTOTEST=1 BUILD_DIR=build_test ROMNAME=naval_autotest` builds a
 # hands-free demo ROM for emulator screenshots (AI drives both ships).
