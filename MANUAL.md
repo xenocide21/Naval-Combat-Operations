@@ -1,6 +1,6 @@
 # Naval Combat Operations: Player's Manual
 
-Alpha 0.10, for the Nintendo 64.
+Alpha 0.10.1, for the Nintendo 64.
 
 You command a WWII warship: a battleship, cruiser, destroyer, aircraft carrier or submarine of the United States, Britain, Germany or Japan. Every ship sails with her real speed, guns, gun range, reload, armour, torpedoes and radar. Fight the computer, up to three friends on one console, or up to three more consoles online, and play through fourteen real battles of the war.
 
@@ -29,9 +29,9 @@ You command a WWII warship: a battleship, cruiser, destroyer, aircraft carrier o
 
 ## 1. Getting started
 
-**On a console:** put the ROM on a flash cart and set its save type to **SRAM 256K** (32 KB) if your cart asks. The game keeps your captains there. Without a save, everything still works but is lost when you switch off. A Rumble Pak and a Controller Pak are optional. An Expansion Pak is detected but not needed.
+**On a console:** put the ROM on a flash cart and set its save type to **SRAM 256K** (32 KB) if your cart asks. The game keeps your captains there. Without a save, everything still works but is lost when you switch off. A Rumble Pak and a Controller Pak are optional. An Expansion Pak is detected but not needed. Nobody has confirmed the game on a real console yet; versions before 0.10.1 may freeze there while sound plays, so use 0.10.1 or later. If you try it, tell us in a comment on the itch.io page how it went.
 
-**In an emulator:** the game is built with libdragon and needs an accurate emulator. It runs in Ares, in NetCart Desktop and on the Orion web player. Set the save type to SRAM if your emulator asks. No BIOS file is needed.
+**In an emulator:** the game is built with libdragon and needs an accurate emulator. It runs in Ares, in NetCart Desktop and on the Orion web player. Set the save type to SRAM if your emulator asks. No BIOS file is needed. NetCart Desktop picks its fast core, ares, by itself where the graphics card has Vulkan; without it, it plays on a slower one.
 
 **Speed:** battles are drawn at 30 frames a second, which is normal and keeps emulators at full speed. Menus run at 60.
 

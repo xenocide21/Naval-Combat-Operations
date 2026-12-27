@@ -1,8 +1,13 @@
 # Changelog
 
-## Unreleased
+## Alpha 0.10.1 (2026-12-27)
 
 - Built with a libdragon fix for a freeze on real consoles (`patches/libdragon-syncfull.patch`, in the fork since 73df9c6): with sound mixed while pictures overlap, the graphics chip could be given its next work too early and stop. Found and cured in Street Racer 64 on a PAL N64; NCO has the same pattern, but has not been seen to freeze and this build is not yet tried on a console. The Makefile refuses a libdragon without the fix
+- Downloads come with NetCart Desktop 0.5.0 (was 0.2.1): the native ares core where the PC has Vulkan, a launch error fixed, steadier sound, a Controls menu, a controller test and controllers known by model
+- The player's manual as a PDF (`manual/`, made from MANUAL.md), and everything for the itch.io page (texts, pictures, devlog) in `itch/`
+
+## Released on itch.io as Alpha 0.10 (2026-12-23)
+
 - Ship select and Buy Ships, which draw a ship in 3D, are drawn at 30 fps like battles (the other menus stay at 60): the heaviest screens in the game for a software-rendering emulator. On the Orion web emulator, ship select's cost per TV frame fell by about 30% in our measure. The showroom's turning and the yard's messages count time, not frames
 - Campaign difficulty also scales the damage the enemy takes from every weapon (Easy x1.2, Hard x0.9), so it counts in battles won by torpedoes, bombs and depth charges; milder gunnery and damage figures (Easy x1.4 aim error, x0.8 damage taken; Hard x0.8 and x1.15). Easy pays 60% (was 75%) so it no longer out-earns Medium. Measured: the side you play wins 87/63/45% (Allies) and 77/37/17% (Axis) on Easy/Medium/Hard (CAMPAIGN.md)
 - Upgrades: the turbine overhaul is +4% top speed (was +6%; the balanced refit +2%, was +3%), and a scripted jam (Bismarck's rudder) lasts its set time whatever the damage-control training: both let a lone raider escape far more often than history allows. Measured effect of upgrades on the odds in CAMPAIGN.md

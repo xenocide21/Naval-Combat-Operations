@@ -29,7 +29,7 @@ int pending_cmd;
 static int menu_sel, nc_sel, scan_sel;
 static bool scanned;
 
-#define VERSION_LINE "ALPHA 0.10  BY XENOCIDE21"
+#define VERSION_LINE "ALPHA 0.10.1  BY XENOCIDE21"
 
 /* The menus' backdrop: the dark sea with the name at the top and the footer
  * band, then the screen's heading in stencil letters. (The version line is

@@ -17,15 +17,25 @@
 <p>NetCart is an open design for online play on the N64: an adapter for the cartridge port, its specification, a reference emulator and NetCart Desktop, all MIT licensed. Naval Combat Operations is the first game made for it. The downloads come with <strong>NetCart Desktop</strong>: start it, choose <strong>Host online game</strong> or <strong>Join online game</strong>, and meet in the game's NETCART menu.</p>
 <p><strong>Make your own NetCart game:</strong> everything you need, from the spec to the emulator, is at <a href="https://github.com/xenocide21/N64-NetCart">github.com/xenocide21/N64-NetCart</a>. The game's own source is at <a href="https://github.com/xenocide21/naval-combat-operations">github.com/xenocide21/naval-combat-operations</a>.</p>
 
+<h2>Play in Browser</h2>
+<p>Play Naval Combat Operations on Orion at <a href="https://orion.frjoga.com/play/naval-combat-operations-alpha-n64">orion.frjoga.com</a>. Send a link to your friend, to battle online! Start by pressing play first, not the link play button. Once a NetCart game is started, the NetCart link appears.</p>
+
 <h2>Downloads</h2>
+<p>This is version <strong>Alpha 0.10.1</strong>, with NetCart Desktop 0.5.0.</p>
 <ul>
-  <li><strong>Windows</strong> and <strong>Linux</strong> (x86-64): the game with NetCart Desktop. Unzip and run <em>Play Naval Combat Operations.bat</em> (Windows) or <em>play.sh</em> (Linux).</li>
-  <li><strong>ROM only</strong> (.z64): for a real N64 with a flash cart (save type SRAM 256K) or another accurate emulator such as Ares.</li>
+  <li><strong>Windows</strong> and <strong>Linux</strong> (x86-64): the game with NetCart Desktop. Unzip and run <em>Play Naval Combat Operations.bat</em> (Windows) or <em>play.sh</em> (Linux). Its fast core, ares, uses your graphics card through Vulkan; without Vulkan it plays on a slower one.</li>
+  <li><strong>ROM only</strong> (.z64): for a real N64 with a flash cart (save type SRAM 256K) or another accurate emulator such as Ares. Only works on emulators that support libdragon games. NetCart play will not be available without an Orion based NetCart emulator.</li>
+  <li><strong>Player's Manual</strong> (PDF).</li>
 </ul>
 
+<h2>On a real N64</h2>
+<p>Version 0.10.1 has a repair for real consoles. Our other N64 game, Street Racer 64, froze on one: with sound playing, the graphics chip could be handed the next picture before it had finished the last. Naval Combat Operations was built the same way, so it now has the same repair. No emulator shows this freeze, and <strong>we have no report yet of this game on a real console</strong>. If you have a flash cart, please try a battle with the sound on and tell us in a comment how it went, with your console (NTSC or PAL) and flash cart.</p>
+<p>Your captains carry on, as long as you keep the ROM's name.</p>
+
+<h2>Windows warnings</h2>
 <p><strong>Windows will ask whether you trust it.</strong> NetCart Desktop is not code-signed, so the first time you run it SmartScreen says "Windows protected your PC": click <strong>More info</strong>, then <strong>Run anyway</strong>. Allow it through the firewall when asked, for online play. Some antivirus programs flag unsigned apps they haven't seen before; if yours blocks NetCart Desktop, add an exception for the game's folder. Its full source is on GitHub.</p>
 
-<p>Keyboard and gamepad both work; the controls are in README.txt, and the full manual is MANUAL.md.</p>
+<p>Keyboard and gamepad both work; the controls are in README.txt, and the full guide is the Player's Manual, which also comes with the downloads.</p>
 
 <h2>Credits</h2>
-<p>By Xenocide21, built with AI assistance (Claude). Made with libdragon. NetCart Desktop runs the mupen64plus-nx core from Orion's emulator build (Angrylion, CXD4, GLideN64) in Electron.</p>
+<p>By Xenocide21, built with AI assistance (Claude). Made with libdragon. NetCart Desktop runs the ares core, and mupen64plus-nx from Orion's emulator build (Angrylion, CXD4, GLideN64), in Electron. Orion is a web based emulator project. Check it out <a href="https://orion.frjoga.com/">here</a>.</p>

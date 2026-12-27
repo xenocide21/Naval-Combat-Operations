@@ -6,7 +6,7 @@ Rated T (Teen, 13+) for Violence: ships fire on, burn and sink each other; no bl
 
 The itch.io downloads (the ROM with NetCart Desktop for Windows and Linux) are built with `itch/package.sh`; `itch/PAGE.md` holds the store page's text and settings.
 
-## Alpha 0.10
+## Alpha 0.10.1
 
 ### Game modes
 
@@ -124,7 +124,7 @@ Results in Ares, alpha 0.5, 10 ships in combat (measured on the N64's own clock;
 - More campaign battles, and more ships for each side
 - Deck armour against bombs (a bomb is never stopped by armour yet)
 
-See [MANUAL.md](MANUAL.md) for the player's manual and [CHANGELOG.md](CHANGELOG.md) for what changed in each build.
+See [MANUAL.md](MANUAL.md) for the player's manual (as a PDF: [manual/](manual/NavalCombatOperations-Manual.pdf)) and [CHANGELOG.md](CHANGELOG.md) for what changed in each build.
 
 ## Fonts
 
