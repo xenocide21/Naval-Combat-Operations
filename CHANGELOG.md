@@ -4,6 +4,7 @@
 
 - Built with a libdragon fix for a freeze on real consoles (`patches/libdragon-syncfull.patch`, in the fork since 73df9c6): with sound mixed while pictures overlap, the graphics chip could be given its next work too early and stop. Found and cured in Street Racer 64 on a PAL N64; NCO has the same pattern, but has not been seen to freeze and this build is not yet tried on a console. The Makefile refuses a libdragon without the fix
 - Downloads come with NetCart Desktop 0.5.0 (was 0.2.1): the native ares core where the PC has Vulkan, a launch error fixed, steadier sound, a Controls menu, a controller test and controllers known by model
+- A download for Intel Macs (macOS 12 or newer) with NetCart Desktop 0.5.1, not yet tried on a real Mac
 - The player's manual as a PDF (`manual/`, made from MANUAL.md), and everything for the itch.io page (texts, pictures, devlog) in `itch/`
 
 ## Released on itch.io as Alpha 0.10 (2026-12-23)

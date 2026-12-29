@@ -10,4 +10,6 @@
 - a launch error fixed, and steadier sound
 - a Controls menu where you press the button you want, and a page that tests your controller
 
+**A Mac download**, for Intel Macs with macOS 12 or newer, with NetCart Desktop 0.5.1. It is untested: we have not run the game on a real Mac yet, so tell us how it goes.
+
 **The game itself plays the same.** Your captains carry on, as long as the ROM keeps its name, and online it still plays with 0.10.

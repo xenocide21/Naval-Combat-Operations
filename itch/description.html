@@ -21,9 +21,10 @@
 <p>Play Naval Combat Operations on Orion at <a href="https://orion.frjoga.com/play/naval-combat-operations-alpha-n64">orion.frjoga.com</a>. Send a link to your friend, to battle online! Start by pressing play first, not the link play button. Once a NetCart game is started, the NetCart link appears.</p>
 
 <h2>Downloads</h2>
-<p>This is version <strong>Alpha 0.10.1</strong>, with NetCart Desktop 0.5.0.</p>
+<p>This is version <strong>Alpha 0.10.1</strong>, with NetCart Desktop 0.5.0 (Windows, Linux) and 0.5.1 (Mac).</p>
 <ul>
   <li><strong>Windows</strong> and <strong>Linux</strong> (x86-64): the game with NetCart Desktop. Unzip and run <em>Play Naval Combat Operations.bat</em> (Windows) or <em>play.sh</em> (Linux). Its fast core, ares, uses your graphics card through Vulkan; without Vulkan it plays on a slower one.</li>
+  <li><strong>Mac (untested):</strong> the game with NetCart Desktop for Intel Macs. See the requirements below.</li>
   <li><strong>ROM only</strong> (.z64): for a real N64 with a flash cart (save type SRAM 256K) or another accurate emulator such as Ares. Only works on emulators that support libdragon games. NetCart play will not be available without an Orion based NetCart emulator.</li>
   <li><strong>Player's Manual</strong> (PDF).</li>
 </ul>
@@ -31,6 +32,16 @@
 <h2>On a real N64</h2>
 <p>Version 0.10.1 has a repair for real consoles. Our other N64 game, Street Racer 64, froze on one: with sound playing, the graphics chip could be handed the next picture before it had finished the last. Naval Combat Operations was built the same way, so it now has the same repair. No emulator shows this freeze, and <strong>we have no report yet of this game on a real console</strong>. If you have a flash cart, please try a battle with the sound on and tell us in a comment how it went, with your console (NTSC or PAL) and flash cart.</p>
 <p>Your captains carry on, as long as you keep the ROM's name.</p>
+
+<h2>Mac version: untested</h2>
+<p>This game has not been tried on a real Mac yet. If you try it, tell us in a comment how it runs. <strong>Requirements:</strong></p>
+<ul>
+  <li><strong>macOS 12 Monterey or newer</strong></li>
+  <li><strong>An Intel processor.</strong> A Mac with an Apple processor may run it through Rosetta; that is untested too.</li>
+  <li><strong>Graphics with Metal</strong> for full speed. Without it the game plays on a slower core, which may be too slow on old Macs.</li>
+  <li>About 400 MB of free disk space</li>
+</ul>
+<p><strong>The first start:</strong> right-click <em>NetCart Desktop</em> and choose Open, because it has no Apple signature. From macOS 15, allow it under System Settings, Privacy &amp; Security. Then click <em>Choose ROM</em> and pick <em>NavalCombatOperations.z64</em> from the same folder; the app remembers it.</p>
 
 <h2>Windows warnings</h2>
 <p><strong>Windows will ask whether you trust it.</strong> NetCart Desktop is not code-signed, so the first time you run it SmartScreen says "Windows protected your PC": click <strong>More info</strong>, then <strong>Run anyway</strong>. Allow it through the firewall when asked, for online play. Some antivirus programs flag unsigned apps they haven't seen before; if yours blocks NetCart Desktop, add an exception for the game's folder. Its full source is on GitHub.</p>

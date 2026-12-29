@@ -10,6 +10,25 @@ with NetCart online play, set up to start the game.
 
   Windows:  double-click "Play Naval Combat Operations.bat"
   Linux:    run ./play.sh   (x86-64; if it closes at once, see below)
+  Mac:      UNTESTED, see MAC below   (Intel, macOS 12 or newer)
+
+MAC (UNTESTED): this game has not been tried on a real Mac yet. Please tell
+us in a comment on the itch.io page how it runs on yours.
+Requirements:
+  - macOS 12 Monterey or newer
+  - an Intel processor. A Mac with an Apple processor may run it through
+    Rosetta; that is untested too
+  - for full speed, graphics with Metal (System Report > Graphics/Displays
+    shows it). Without Metal it plays on the slower core, which may be too
+    slow on old Macs
+  - about 400 MB of free disk space
+The first time:
+  1. Right-click "NetCart Desktop" and choose Open, then Open again. The app
+     has no Apple signature, so macOS blocks a normal double-click.
+     From macOS 15: double-click it once, then go to System Settings,
+     Privacy & Security, and click Open Anyway.
+  2. Click "Choose ROM..." and pick NavalCombatOperations.z64 from this
+     folder. The app remembers it: next time, open it and press Start.
 
 WINDOWS WARNINGS: NetCart Desktop is not code-signed (signing certificates
 cost money), so Windows will ask whether you trust it the first time:
