@@ -12,11 +12,11 @@ HTML block: paste [description.html](description.html) into the Description box
 | Short description | WWII naval battles for the Nintendo 64, with online play through NetCart |
 | Classification | Games |
 | Kind of project | Downloadable |
-| Release status | Released |
+| Release status | In development |
 | Genre | Simulation (and the tag strategy) |
 | Tags | n64, nintendo-64, homebrew, world-war-ii, naval, ships, multiplayer, online, local-multiplayer, split-screen, retro, historical |
-| Platforms | Windows, Linux (mark the uploads) |
-| Uploads | `NavalCombatOperations-alpha-0.10.1-windows.zip` (Windows), `NavalCombatOperations-alpha-0.10.1-linux.tar.gz` (Linux), and the bare `NavalCombatOperations.z64` (no platform; for flash carts and other emulators); `Naval Combat Operations - Players Manual.pdf` (no platform; type: book or document) |
+| Platforms | Windows, Linux, macOS (mark the uploads) |
+| Uploads | `NavalCombatOperations-alpha-0.10.1-windows.zip` (Windows), `NavalCombatOperations-alpha-0.10.1-linux.tar.gz` (Linux), `NavalCombatOperations-alpha-0.10.1-mac-intel.zip` (macOS; display name: for Intel Macs, macOS 12 or newer, UNTESTED), and the bare `NavalCombatOperations.z64` (no platform; for flash carts and other emulators); `Naval Combat Operations - Players Manual.pdf` (no platform; type: book or document) |
 | Trailer | `trailer/NavalCombatOperations_trailer.mp4`, uploaded to YouTube; itch.io takes a YouTube or Vimeo link |
 | Multiplayer | Local (up to 4, split screen) and online (2 to 4) |
 | Inputs | Keyboard, Xbox controller, Gamepad (any) |
